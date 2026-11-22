@@ -28,7 +28,16 @@ const server = http.createServer((req, res) => {
   const file = path.join(root, rel);
 
   // /classic/web/* must resolve to web/classic/web/*
-  const candidates = [file, path.join(root, 'classic', rel), path.join(root, 'classic', 'web', rel)];
+  // The classic page fetches /generals/roster.json and /generals/bots/*.js.
+  // In production those live under web/classic, so mirror that mapping here.
+  const runtime = rel.startsWith('/generals/') ? rel.slice('/generals'.length) : rel;
+  const candidates = [
+    file,
+    path.join(root, 'classic', runtime),
+    path.join(root, 'classic', 'web', runtime),
+    path.join(root, 'classic', rel),
+    path.join(root, 'classic', 'web', rel),
+  ];
 
   for (const c of candidates) {
     let stat;

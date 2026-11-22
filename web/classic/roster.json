@@ -1,0 +1,62 @@
+[
+  {
+    "id": "locust",
+    "name": "蝗虫",
+    "sha256": "36088866d1e6979da63bbd75019c014da94eb03f421bcda34a9a64aa400bf870"
+  },
+  {
+    "id": "blitz",
+    "name": "闪电战",
+    "sha256": "b1cfcafa1e876188e4fe8b2e08f602df860b0d1558083270eee83c21e011870e"
+  },
+  {
+    "id": "fortress",
+    "name": "铁壁",
+    "sha256": "044ff9d73caf87aca7436f6ece3ede2f815b69598e507c2e49915d80c24eba7f"
+  },
+  {
+    "id": "random",
+    "name": "随机走子",
+    "sha256": "cdc8fc25f2ac1aeb967c013a3d651ea5d9501f81bbbde87c75c6714b8766fff8"
+  },
+  {
+    "id": "luna-sentinel",
+    "name": "月澄 · 哨戒",
+    "sha256": "e179bf5b61817a85e90470051ba9bfd51d4537fe0de4c99dfec40b4017753374"
+  },
+  {
+    "id": "sol-vanguard",
+    "name": "Sol · 先锋",
+    "sha256": "6c1e093853f365be4ac946fc5688f3c68d08b19ea94bf9068df0be4560876673"
+  },
+  {
+    "id": "terra-bastion",
+    "name": "Terra · 堡垒",
+    "sha256": "d90ef92c00d6768e1998fb783976708d78e0f1e368762bc169bd03a433e4e09a"
+  },
+  {
+    "id": "trial-astra-high",
+    "name": "Astra · 高阶",
+    "sha256": "78e422425ebbec2881d5cfc5194df09daa277db75b8c03174b04af6f6426c5e6"
+  },
+  {
+    "id": "trial-luna6-max",
+    "name": "Luna6 · 满配",
+    "sha256": "2f611b440bf895110e98d10dac1315cba3123e900d6170da92aa084f7503487e"
+  },
+  {
+    "id": "trial-sol56-high",
+    "name": "Sol5.6 · 高阶",
+    "sha256": "b1f9acc4e3d27a27ba3265abf74f1cbdf570409e0615c9ab79e58876dcf1385e"
+  },
+  {
+    "id": "trial-sol61-high",
+    "name": "Sol6.1 · 高阶",
+    "sha256": "05a9086beafef15f741d323cad018e0628a7c2f25a7769cf16fc83c13fb22a73"
+  },
+  {
+    "id": "trial-terra56-high",
+    "name": "Terra5.6 · 高阶",
+    "sha256": "c48d00e3fac4f2b28f98acc8146a0921768cb13cdf0a178de11f821f15e0310b"
+  }
+]
