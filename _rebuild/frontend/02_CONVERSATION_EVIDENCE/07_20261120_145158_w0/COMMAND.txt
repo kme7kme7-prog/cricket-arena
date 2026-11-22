@@ -1,0 +1,7 @@
+"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -Command '$qa=Join-Path $env:TEMP 'cricket-elo-qa-20261120'
+"'$p="$qa/diagnose-download.cjs"
+$c=Get-Content -Raw -LiteralPath $p
+$c.Replace('browser.newPage()','browser.newPage({viewport:{width:390,height:870}})').Replace(\"await page.locator('#export').click();\",\"console.log(await page.locator('#export').boundingBox()); await page.locator('#export').click({timeout:2500});\") | Set-Content -LiteralPath "'$p -Encoding UTF8
+node $p *> "$qa/diagnose-download-mobile.log"
+Get-Content "$qa/diagnose-download-mobile.log"
+rg -n '\\.export|canvas|\\.dialog-sheet|overflow' web/ladder/style.css"

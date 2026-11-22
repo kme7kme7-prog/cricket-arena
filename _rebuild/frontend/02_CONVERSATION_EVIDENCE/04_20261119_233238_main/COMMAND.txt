@@ -1,0 +1,78 @@
+"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -Command '$file = Resolve-Path 'web/index.html'
+"'$html = [IO.File]::ReadAllText($file)
+$league = $html.Substring($html.IndexOf('  <section class=\"panel sheet league trial\"')).Replace('</main>','</div>')
+"'$invite = $html.Substring($html.IndexOf('  <section id=\"invite-panel\"'),"'$html.IndexOf('  <form id=\"setup\"')-"'$html.IndexOf('  <section id=\"invite-panel\"'))
+"'$upper = @'
+<"'!doctype html>
+<html lang="zh-CN" data-theme="paper">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>将军对垒 · 蛐蛐场</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/classic/web/style.css">
+  <link rel="stylesheet" href="/style.css">
+  <script>try{const t=localStorage.getItem('aob-theme');document.documentElement.dataset.theme=t==='ink'||(t==='system'&&matchMedia('(prefers-color-scheme: dark)').matches)?'ink':'paper';}catch{}</script>
+  <script defer src=\"/show1-board.js\"></script>
+  <script defer src=\"/watch-events.js\"></script>
+  <script defer src=\"/app.js\"></script>
+</head>
+<body>
+<div class=\"desk\" id=\"play\">
+  <header>
+    <a class=\"brand\" href=\"/\" aria-label=\"蛐蛐场首页\"><span class=\"brand-mark\" aria-hidden=\"true\"><i></i><i></i><i></i></span>蛐蛐场</a>
+    <span class=\"header-caption\">将军对垒 <i>/</i> 战术沙盘</span>
+    <nav class=\"header-actions\" aria-label=\"观赛导航\"><a class=\"text-button\" href=\"#season\">战绩榜</a><a class=\"text-button\" href=\"/classic/?tutorial=1\">新手教学</a><button id=\"theme\" class=\"text-button\" aria-label=\"切换纸面与墨色主题\">◐ 纸面</button></nav>
+  </header>
+  <main>
+    <aside class=\"briefing\">
+      <h1>寸土必争<span>将军对垒。</span></h1>
+      <nav class=\"mode-tabs\" aria-label=\"观赛模式\"><button id=\"gallery\" aria-pressed=\"true\">正式对局</button><button id=\"duel\" aria-pressed=\"false\">自由约战</button><button id=\"demo\" aria-pressed=\"false\">断粮战例</button></nav>
+      <div id=\"gallery-setup\" class=\"fields\" hidden>
+        <label>对阵与地图<select id=\"gallery-scene\"></select></label>
+        <label>观看方式<select id=\"gallery-game\"></select></label>
+        <span id=\"gallery-distance\" class=\"quiet\"></span>
+      </div>
+      <label id=\"compare-control\" class=\"field-stack\" hidden>对照回放<select id=\"compare-record\"></select></label>
+      <form id=\"setup\" class=\"fields\" hidden>
+        <label>对局规则<select id=\"rules\"><option value=\"standard\">原版将军棋</option><option value=\"supply\">断粮</option></select></label>
+        <label>蓝方选手<select id=\"blue\"></select></label><label>红方选手<select id=\"red\"></select></label>
+        <div class=\"seed-field\"><label for=\"seed\">地图种子</label><input id=\"seed\" type=\"number\" min=\"0\" max=\"4294967295\" value=\"42\" required><button id=\"shuffle\" type=\"button\" aria-label=\"换个种子\">⤨</button></div>
+        <details><summary>选手简介</summary><p id=\"work-notes\" hidden></p></details>
+        <button id=\"start\" class=\"primary\">开始交锋 <i aria-hidden=\"true\">↗</i></button>
+      </form>
+      <p id=\"status\" role=\"status\" hidden></p>
+      <div class=\"desk-tools\"><a class=\"classic-link\" href=\"/classic/\">真人与多人场 ↗</a>
+        <details><summary>规则与回放</summary><p>夺取对方主城即获胜。《断粮》中，领土与己方主城连通时才产兵。</p>
+          <div class=\"files\"><button type=\"button\" id=\"open-file\">打开回放</button><button type=\"button\" id=\"save-file\" disabled>保存本局</button></div>
+          <p>可同时打开两份回放，在相同回合对照。</p>
+        </details>
+        <input id=\"record-file\" type=\"file\" accept=\".json,application/json\" multiple hidden>
+      </div>
+    </aside>
+    <section class=\"arena\" aria-label=\"对局棋盘\">
+      <div class=\"arena-heading\"><div><span class=\"badge\" id=\"board-mode\">正式对局</span><span id=\"board-size\"></span></div><output id=\"counter\">等待对局</output></div>
+      <div class=\"board-wrap\" id=\"board-wrap\"><canvas id=\"board\" tabindex=\"0\" aria-label=\"棋盘，点击格子或使用方向键查看地块\"></canvas><div id=\"board-empty\" hidden>选择两位选手，开始交锋</div></div>
+      <div class=\"arena-bottom\">
+        <div class=\"transport\"><button id=\"prev\" aria-label=\"上一回合\">‹</button><button id=\"play\">播放</button><button id=\"next\" aria-label=\"下一回合\">›</button><input type=\"range\" id=\"seek\" aria-label=\"回合进度\" min=\"0\" max=\"0\" value=\"0\"><select id=\"speed\" aria-label=\"播放速度\"><option value=\"1\">1×</option><option value=\"4\" selected>4×</option><option value=\"16\">16×</option><option value=\"32\">32×</option></select></div>
+        <div class=\"board-foot\"><div class=\"legend\"><span><i class=\"legend-mark command\"></i>将军</span><span><i class=\"legend-mark castle\"></i>城池</span><span><i class=\"legend-mark mountain\"></i>山地</span><span id=\"supply-key\" hidden><i class=\"cut-mark\"></i>断供</span></div><select id=\"view\" aria-label=\"棋盘视角\"><option value=\"-1\">观众全图</option><option value=\"0\">蓝方视野</option><option value=\"1\">红方视野</option></select></div>
+      </div>
+    </section>
+    <aside class=\"roster-side\">
+      <div class=\"section-head\"><h2>本场选手</h2></div>
+      <div id=\"roster\">
+        <article class=\"entrant blue-seat\"><div class=\"entrant-title\"><small>蓝方</small><b id=\"blueName\">蓝方</b></div><div class=\"entrant-bottom stats\"><span><b id=\"blueLand\">—</b>格</span><span><b id=\"blueArmy\">—</b>兵</span></div></article>
+        <article class=\"entrant\"><div class=\"entrant-title\"><small>红方</small><b id=\"redName\">红方</b></div><div class=\"entrant-bottom stats\"><span><b id=\"redLand\">—</b>格</span><span><b id=\"redArmy\">—</b>兵</span></div></article>
+      </div>
+      <h2 id=\"title\" class=\"quiet\">对局棋盘</h2>
+      <div id=\"finish\" class=\"finish\" hidden><strong id=\"finish-result\"></strong><button type=\"button\" id=\"watch-ending\">回看最后十回合</button></div>
+      <div class=\"section-head notes-head\"><h2>战场纪事</h2></div>
+      <p id=\"event\">等待对局</p><div id=\"moments\" hidden></div><p id=\"event-empty\"></p><div id=\"event-log\" class=\"event-log\" aria-label=\"最近战报，可点选回看\"></div>
+      <div class=\"tile-readout\"><div class=\"section-head\"><h2>地块详情</h2></div><p id=\"tile\">选择地块查看详情。</p></div>
+    </aside>
+  </main>
+</div>
+'@
+"'$league = $league.Replace('<section class=\"panel sheet league trial\"','<section class=\"panel sheet league trial\"')
+[IO.File]::WriteAllText("'$file, $upper + [Environment]::NewLine + $invite + '<div id=\"season\" aria-label=\"联赛与参赛工作区\">' + [Environment]::NewLine + "'$league, [Text.UTF8Encoding]::new($false))
+'

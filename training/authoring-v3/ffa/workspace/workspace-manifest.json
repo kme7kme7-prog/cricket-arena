@@ -1,0 +1,272 @@
+{
+  "schema": "cricket-arena/authoring-workspace/3",
+  "rules": "cricket-arena/ffa-standard-1.0.0",
+  "node": ">=22",
+  "core_sha256": "1b5d7debef3ce563430655a76bd62cad4211bf9b7d1d6cd7575e9a615d3a8e0f",
+  "runtime_sha256": "660f70232d963e88f5c4682c50fc54e5aa887470fb006f7363c461ab3a2f559e",
+  "runtime_hashes": {
+    "budget.mjs": "0570875dd5ef75b267c5de7b907d27eac7bb4f67629ea5eccec415f210bf8ded",
+    "child.mjs": "3b916f0f0ee3009e93beb8b23d359d39d98e74957e3080f3632c89dd2032f02f",
+    "ffa.mjs": "0ecdd15d40a645c1afd45a105486abcf0cdbfdb7527e5901739b8c5465062dc7",
+    "match.mjs": "0121d4cc2334600534412ee73f67aa660fca34238712e245d66047869eab72d2",
+    "shared.mjs": "827012cabc7902b688d727ff2ab6f7040f0e50a115de3cd8c16414c54462d640",
+    "streams.mjs": "5b9729ee8fc3022c85f8526b201b963ab4998557a5674bbcde604a87ca23e523",
+    "manifest.json": "689a47f62d50ecb90bf857d10be1000aba67ba725b06b32ce9167a52b20e0042"
+  },
+  "opponents": [
+    {
+      "id": "locust",
+      "name": "蝗虫",
+      "api": "show1",
+      "group": "basic",
+      "tier": "basic-practice",
+      "sha256": "68f7f2b58623df18e0ee2fee960d115ff80b5f17375d24fd4e74e1783a0775fb"
+    },
+    {
+      "id": "blitz",
+      "name": "闪电战",
+      "api": "show1",
+      "group": "basic",
+      "tier": "basic-practice",
+      "sha256": "7bf6fa1f877a7064f35867f8aae02f1a5bb551abb38d352b1fa5756b33e895d7"
+    },
+    {
+      "id": "fortress",
+      "name": "铁壁",
+      "api": "show1",
+      "group": "basic",
+      "tier": "basic-practice",
+      "sha256": "1fd1f311a1af0f5f889651bd1161948b5924b737f4debe381559a6fb725dd810"
+    },
+    {
+      "id": "luna6",
+      "name": "月澄",
+      "api": "modern",
+      "group": "modern-accepted",
+      "tier": "fixed-competitor",
+      "sha256": "384e0cc754e5f75c861e9c2b16dee34e60bb79f019afe418bad31cad166a091f"
+    },
+    {
+      "id": "terra56",
+      "name": "Terra",
+      "api": "modern",
+      "group": "modern-accepted",
+      "tier": "fixed-competitor",
+      "sha256": "e2528d194dd2ff7d5f634bee556941f867a9405db59a4821242556d7f6cf2b67"
+    },
+    {
+      "id": "sol6",
+      "name": "Sol",
+      "api": "modern",
+      "group": "modern-accepted",
+      "tier": "fixed-competitor",
+      "sha256": "759eea957a4bcf46d5bf413b95fc6ff903c34ee8f8c2e52feb46cffa6b47aa13"
+    }
+  ],
+  "files": [
+    {
+      "path": "AGENTS.md",
+      "sha256": "e40ffdb9a496db7eecacef91eb6680b9c00eb52c464a4df0ac9c61e51dc13d42"
+    },
+    {
+      "path": "README.md",
+      "sha256": "06881858240209afe60cac36e1b1c205dbbf75ea998f9919b35c363454480171"
+    },
+    {
+      "path": "RULES.md",
+      "sha256": "57937f905e02d6ea39926a20ff5b4274a983d1efe4b23ab09c3311351b44b201"
+    },
+    {
+      "path": "bot-authoring/authoring-policy.json",
+      "sha256": "f39af1326b1e99020d457adc5dbd874183727c07657391653bf6881964d94d9b"
+    },
+    {
+      "path": "bot-authoring/opponents/luna6.js",
+      "sha256": "384e0cc754e5f75c861e9c2b16dee34e60bb79f019afe418bad31cad166a091f"
+    },
+    {
+      "path": "bot-authoring/opponents/sol.js",
+      "sha256": "321aeaaf3f85313d0b57824c3b44f9f94cbdf8136b8d1312ab1ad04bd3601576"
+    },
+    {
+      "path": "bot-authoring/opponents/sol6.js",
+      "sha256": "759eea957a4bcf46d5bf413b95fc6ff903c34ee8f8c2e52feb46cffa6b47aa13"
+    },
+    {
+      "path": "bot-authoring/opponents/terra56.js",
+      "sha256": "e2528d194dd2ff7d5f634bee556941f867a9405db59a4821242556d7f6cf2b67"
+    },
+    {
+      "path": "bot-authoring/完整提示词.md",
+      "sha256": "585c2fc32d636c4f051610d49d50bb36a62c22e8f7aa701cfb68dd1dbae94a27"
+    },
+    {
+      "path": "bot-authoring/训练对手清单.json",
+      "sha256": "830a6ecf04b152544c4c40e698c695e91968abc045838a8910d9abf5a2ca9921"
+    },
+    {
+      "path": "engine/API.md",
+      "sha256": "046c690b818251e5309e3dd10b13492a03a45b3e93038499c68b9e91318ee323"
+    },
+    {
+      "path": "engine/budget.mjs",
+      "sha256": "0570875dd5ef75b267c5de7b907d27eac7bb4f67629ea5eccec415f210bf8ded"
+    },
+    {
+      "path": "engine/child.mjs",
+      "sha256": "3b916f0f0ee3009e93beb8b23d359d39d98e74957e3080f3632c89dd2032f02f"
+    },
+    {
+      "path": "engine/engine/LICENSE-JAX.txt",
+      "sha256": "c616dbd4408af7175ffd6d0a395ec8336bb4472b3c53624fe8f39d3abd9f69e3"
+    },
+    {
+      "path": "engine/engine/bot-worker.js",
+      "sha256": "642c7fa7aee71ac2b112db33d5168b6f1b721e3c1b02c05af796d9e226f65fa5"
+    },
+    {
+      "path": "engine/engine/browser-worker.js",
+      "sha256": "3c559afc56b0fa92f81cbb6ad62f16485728efd1a485ac7b340892dda616ad99"
+    },
+    {
+      "path": "engine/engine/core-runtime.js",
+      "sha256": "1b5d7debef3ce563430655a76bd62cad4211bf9b7d1d6cd7575e9a615d3a8e0f"
+    },
+    {
+      "path": "engine/engine/core.js",
+      "sha256": "31024a14cb1d9df1f2e4efd3f744995bdf158706defdb3845d3043f5398d26e2"
+    },
+    {
+      "path": "engine/engine/replay.js",
+      "sha256": "25980e5f81c3c4caae47f49fc62b14ee01f5d246e4bf914660e5890b1c63bbf0"
+    },
+    {
+      "path": "engine/engine/runtime.js",
+      "sha256": "41b4de25727470bd9bbcb0770cb1f94171d7a7c9f8b520287c0ba1811748fbdf"
+    },
+    {
+      "path": "engine/ffa.mjs",
+      "sha256": "0ecdd15d40a645c1afd45a105486abcf0cdbfdb7527e5901739b8c5465062dc7"
+    },
+    {
+      "path": "engine/manifest.json",
+      "sha256": "689a47f62d50ecb90bf857d10be1000aba67ba725b06b32ce9167a52b20e0042"
+    },
+    {
+      "path": "engine/match.mjs",
+      "sha256": "0121d4cc2334600534412ee73f67aa660fca34238712e245d66047869eab72d2"
+    },
+    {
+      "path": "engine/opponents/blitz.js",
+      "sha256": "7bf6fa1f877a7064f35867f8aae02f1a5bb551abb38d352b1fa5756b33e895d7"
+    },
+    {
+      "path": "engine/opponents/fortress.js",
+      "sha256": "1fd1f311a1af0f5f889651bd1161948b5924b737f4debe381559a6fb725dd810"
+    },
+    {
+      "path": "engine/opponents/locust.js",
+      "sha256": "68f7f2b58623df18e0ee2fee960d115ff80b5f17375d24fd4e74e1783a0775fb"
+    },
+    {
+      "path": "engine/opponents/roster.json",
+      "sha256": "47421c77af53638832ac1283cb2762516377d06a15411e5a836de174c568e268"
+    },
+    {
+      "path": "engine/shared.mjs",
+      "sha256": "827012cabc7902b688d727ff2ab6f7040f0e50a115de3cd8c16414c54462d640"
+    },
+    {
+      "path": "engine/streams.mjs",
+      "sha256": "5b9729ee8fc3022c85f8526b201b963ab4998557a5674bbcde604a87ca23e523"
+    },
+    {
+      "path": "tools/check-workspace.mjs",
+      "sha256": "4ddb48a94844faa6448d95344fcaead7a288456849a3f7cb25cf825045516d69"
+    },
+    {
+      "path": "tools/compare-sources.mjs",
+      "sha256": "619b99de5d4f3ed2af9dfc9eb7f6487d3aa444aff8c33df23cb9939406c06fd5"
+    },
+    {
+      "path": "tools/evaluate.mjs",
+      "sha256": "84410ad524063c571c9fef6a57e596f5eb0a321015bc393dce1a8b3047ff5316"
+    },
+    {
+      "path": "tools/feedback.mjs",
+      "sha256": "71f6420777ef907a746c1d87a62dc173f53135302f05bc2745e82c1d6e6288a1"
+    },
+    {
+      "path": "tools/freeze.mjs",
+      "sha256": "c75d3fa18fa82c9ed2ddab607d24dfbb1cdbe52d4a88c7db768ce3b6db43702a"
+    },
+    {
+      "path": "tools/holdout.mjs",
+      "sha256": "478192c306c3611d7f409692ae8da5e40dead98f4e9248a8e915128e6dcca781"
+    },
+    {
+      "path": "tools/init.mjs",
+      "sha256": "a22fc470fcedc60e87fecfb2aee3bcf2b71cd6c062a6c33be1b0079443e2eba6"
+    },
+    {
+      "path": "tools/lib/batch.mjs",
+      "sha256": "321bf574810bb68ce73eadb5bae9aae536b9af1d3615689bec26d05cbada09e6"
+    },
+    {
+      "path": "tools/lib/common.mjs",
+      "sha256": "cc7733265aaccd14f05f2177b24f9e9ac289d7e6ec6bc448310d7b87ba39b4a8"
+    },
+    {
+      "path": "tools/lib/export-verify.mjs",
+      "sha256": "63a7e90146277f46980a2b3f2c0f7c79d2b2f7ecc003dfb6843300fc991d9d8f"
+    },
+    {
+      "path": "tools/lib/host.mjs",
+      "sha256": "e29368499c61ece42b65161badaedf5ef94bbbb86ba4403eb0e30eb9cacfa5ee"
+    },
+    {
+      "path": "tools/lib/inspect.mjs",
+      "sha256": "3af7493f4542d4449d3ecc2670e97e337093a4f824ef2a83546280132331a4c4"
+    },
+    {
+      "path": "tools/lib/store.mjs",
+      "sha256": "6671d63a2e325503898302f994767f2269d81c7f227de5368c9a592ae3ce1211"
+    },
+    {
+      "path": "tools/lib/view.mjs",
+      "sha256": "e830943180030b457b02d2bcbacf19316c3e84517df5e1a9ea7af23ef520829e"
+    },
+    {
+      "path": "tools/lib/zip.mjs",
+      "sha256": "fb854575d46412062148b1397f0c195e8b61e572a688ef8781e7f810595afaa2"
+    },
+    {
+      "path": "tools/promote.mjs",
+      "sha256": "d5c19597ac2394780cea939d39e858dfb1d284edc1e58d5bed1a746d011a4530"
+    },
+    {
+      "path": "tools/status.mjs",
+      "sha256": "3947973df0beb0c2d6b886e035c1dcb6c4822f0966f573d6a1ec40d2bcc30162"
+    },
+    {
+      "path": "tools/submit.mjs",
+      "sha256": "2ced51b68da4dc7b6bcb796190210c1eb7c749dc7583aaef8d8cc9e442c64489"
+    },
+    {
+      "path": "tools/verify-entry.mjs",
+      "sha256": "27b234db2b289df1a122de19d368d2502836e6b90a8457f7cb5181c42d5e29e0"
+    },
+    {
+      "path": "tools/verify-export.mjs",
+      "sha256": "6c359df921eebf9e06de1b88c72af967f22e0d9184ebf579dfa41fe8190b2b07"
+    },
+    {
+      "path": "workspace-manifest.json",
+      "sha256": "4e6196fd3cab1e98adba7cde4500fbc837aee8183652c718d196b04c755f58d7"
+    },
+    {
+      "path": "开始任务.md",
+      "sha256": "dc0909e8225bb0083d4d332ad00cf5198c773b7cf2f8829af2691bf880168d82"
+    }
+  ]
+}

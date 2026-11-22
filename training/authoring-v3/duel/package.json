@@ -1,0 +1,9 @@
+{
+  "name": "cricket-arena-authoring-duel",
+  "version": "3.0.0",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  }
+}

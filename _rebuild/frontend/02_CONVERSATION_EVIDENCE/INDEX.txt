@@ -1,0 +1,11 @@
+Frontend material, strict extraction.
+FULL-BODY = a real complete file content captured.
+PATCH     = only old/new string replacements; needs a base file.
+
+01_20261118_190745_main          PATCH       body=0     web/app.js
+02_20261118_191236_main          PATCH       body=0     web/app.js
+03_20261118_191849_main          PATCH       body=0     web/app.js,web/style.css
+04_20261119_233238_main          PATCH       body=0     web/index.html,web/style.css
+05_20261119_233322_main          FULL-BODY   body=5494  web/style.css
+06_20261119_233608_main          PATCH       body=0     web/classic/index.html,web/classic/web/app.js
+07_20261120_145158_w0            PATCH       body=0     web/ladder/style.css

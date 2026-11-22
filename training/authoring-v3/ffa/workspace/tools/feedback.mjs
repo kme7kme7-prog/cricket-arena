@@ -1,0 +1,149 @@
+﻿import fs from 'node:fs';
+import path from 'node:path';
+import {checkWorkspace,entryDir,policy,hash} from './lib/common.mjs';
+import {batches} from './lib/store.mjs';
+
+// Author-facing Chinese summary. Pure aggregation of recorded reports; it never
+// runs games, never rewrites reports and never assigns a formal score.
+
+const args = process.argv.slice(2);
+const entry = args.find(a => a.startsWith('--entry='))?.slice(8)
+  ?? (args.includes('--entry') ? args[args.indexOf('--entry') + 1] : null);
+const parent = args.find(a => a.startsWith('--parent='))?.slice(9)
+  ?? (args.includes('--parent') ? args[args.indexOf('--parent') + 1] : null);
+if (!entry) { console.error('用法: node tools/feedback.mjs --entry <作品> [--parent <源码SHA>]'); process.exit(1); }
+
+function aggregate(rows) {
+  const out = {reports: rows.length, games: 0, faults: 0, points: 0, comparisons: 0, sole_wins: 0,
+    ties_or_shared: 0, alive_at_cap: 0, by_group: {}, by_map: {}, by_seat: {}, by_source: {}, sizes: {}, ends: {}};
+  for (const row of rows) {
+    const report = row.report, source = report.source_sha256;
+    const src = out.by_source[source] ??= {games: 0, faults: 0, points: 0, comparisons: 0, reports: 0};
+    src.reports++; src.faults += report.faults.length;
+    out.faults += report.faults.length;
+    for (const game of report.games) {
+      out.games++;
+      src.games++;
+      out.ends[game.reason] = (out.ends[game.reason] ?? 0) + 1;
+      out.sizes[game.size] = (out.sizes[game.size] ?? 0) + 1;
+      const seat = game.seats.indexOf('current');
+      if (seat < 0) continue;
+      let score = 0;
+      for (let i = 0; i < game.ranks.length; i++) {
+        if (i === seat) continue;
+        out.comparisons++; src.comparisons++;
+        const value = game.ranks[seat] < game.ranks[i] ? 1 : game.ranks[seat] === game.ranks[i] ? 0.5 : 0;
+        score += value; out.points += value; src.points += value;
+      }
+      if (game.winner === seat) out.sole_wins++;
+      if (new Set(game.ranks).size < 4) out.ties_or_shared++;
+      if (game.reason === 'turn-limit' && game.alive.includes(seat)) out.alive_at_cap++;
+      const group = game.seats.filter(id => id !== 'current').sort().join('+');
+      const map = String(game.requested_seed);
+      for (const [table, key] of [[out.by_group, group], [out.by_map, map], [out.by_seat, String(seat)]]) {
+        table[key] ??= {games: 0, points: 0, comparisons: 0};
+        table[key].games++; table[key].points += score; table[key].comparisons += 3;
+      }
+    }
+  }
+  for (const table of [out.by_group, out.by_map, out.by_seat, out.by_source]) {
+    for (const value of Object.values(table)) value.rate = value.comparisons ? value.points / value.comparisons : null;
+  }
+  return out;
+}
+
+function compare(dir, parentSha, currentSha) {
+  const table = new Map();
+  for (const row of batches(dir, 'challenge')) {
+    const sha = row.report.source_sha256;
+    if (sha !== parentSha && sha !== currentSha) continue;
+    for (const game of row.report.games) {
+      const seat = game.seats.indexOf('current');
+      if (seat < 0) continue;
+      const key = [game.requested_seed, game.size, game.seats.filter(id => id !== 'current').join(',')].join('|');
+      const item = table.get(key) ?? {seed: game.requested_seed, size: game.size, parent: null, current: null};
+      const side = sha === parentSha ? 'parent' : 'current';
+      const points = game.ranks.reduce((sum, other, i) => i === seat ? sum : sum +
+        (game.ranks[seat] < other ? 1 : game.ranks[seat] === other ? 0.5 : 0), 0);
+      item[side] ??= {points: 0, wins: 0, games: 0};
+      item[side].points += points;
+      item[side].wins += game.winner === seat ? 1 : 0;
+      item[side].games++;
+      table.set(key, item);
+    }
+  }
+  const pairs = [...table.values()].filter(item => item.parent && item.current);
+  return {
+    current: currentSha,
+    shared_conditions: pairs.length,
+    note: '只有两版都实际跑过的同种子、同尺寸、同对手排列才计入差值。',
+    delta_points: pairs.reduce((n, item) => n + item.current.points - item.parent.points, 0),
+    delta_wins: pairs.reduce((n, item) => n + item.current.wins - item.parent.wins, 0),
+    worsened: pairs.filter(item => item.current.points < item.parent.points).length,
+    improved: pairs.filter(item => item.current.points > item.parent.points).length,
+  };
+}
+
+function markdown(out) {
+  const lines = ['# 反馈', ''];
+  for (const [stage, data] of Object.entries(out.stages)) {
+    lines.push('## ' + stage, '');
+    if (!data.reports) { lines.push('尚无记录。', ''); continue; }
+    lines.push('- 批次 ' + data.reports + '，有效局 ' + data.games + '，技术故障 ' + data.faults,
+      '- 两两比较得分 ' + data.points + ' / ' + data.comparisons + '（每局与另外三席各比一次）',
+      '- 独胜 ' + data.sole_wins + '，并列/共享 ' + data.ties_or_shared + '，到顶仍存活 ' + data.alive_at_cap,
+      '- 地图尺寸 ' + JSON.stringify(data.sizes) + '，席位 ' + Object.keys(data.by_seat).join('、'), '');
+    for (const [key, value] of Object.entries(data.by_source)) {
+      const rate = value.rate === null ? '-' : (value.rate * 100).toFixed(1) + '%';
+      lines.push('- 源码 ' + key + '：' + value.games + ' 局，得分率 ' + rate + '，故障 ' + value.faults);
+    }
+    lines.push('');
+    for (const [seed, value] of Object.entries(data.by_map).sort((a, b) => Number(a[0]) - Number(b[0]))) {
+      const rate = value.rate === null ? '-' : (value.rate * 100).toFixed(1) + '%';
+      lines.push('- 种子 ' + seed + '：' + value.comparisons + ' 次比较，得分率 ' + rate);
+    }
+    lines.push('');
+  }
+  if (out.comparison) {
+    const c = out.comparison;
+    lines.push('## 与父版本的同条件对比', '',
+      '- 共同条件 ' + c.shared_conditions + ' 组，净分变化 ' + c.delta_points + '，胜局变化 ' + c.delta_wins,
+      '- 变差 ' + c.worsened + ' 组，变好 ' + c.improved + ' 组。' + c.note, '');
+  }
+  lines.push('缺口（若最终候选仍不满足门槛）：' + (out.missing.length ? out.missing.join('；') : '无'), '',
+    '并列或共享第一一律不计为独胜。技术故障不进入名次。作者自诊断不等于正式成绩，主持端会独立重跑。', '');
+  return lines.join('\n');
+}
+
+try {
+  checkWorkspace();
+  const dir = entryDir(entry), cfg = policy();
+  const stages = {practice: aggregate(batches(dir, 'practice')),
+    challenge: aggregate(batches(dir, 'challenge')), holdout: aggregate(batches(dir, 'holdout'))};
+  const out = {schema: 'cricket-arena/authoring-feedback/3', entry, selected: parent ?? null, stages};
+  if (parent) {
+    const current = hash(fs.readFileSync(path.join(dir, 'bot.js')));
+    if (current === parent) throw new Error('父版本与当前 bot.js 相同，无法比较；请指定更早的候选 SHA');
+    out.comparison = compare(dir, parent, current);
+  }
+  const target = out.comparison?.current ?? parent;
+  const missing = [];
+  if (target) {
+    const src = stages.challenge.by_source[target];
+    if (!src) missing.push('最终候选没有挑战报告');
+    else {
+      if (src.games < cfg.challenge.minValidGames) missing.push('最终候选有效挑战局 ' + src.games + '/' + cfg.challenge.minValidGames);
+      if ((stages.holdout.by_source[target]?.games ?? 0) < cfg.holdout.games) missing.push('最终候选留出有效局不足');
+    }
+  }
+  out.missing = missing;
+  fs.mkdirSync(path.join(dir, 'feedback'), {recursive: true});
+  fs.writeFileSync(path.join(dir, 'feedback/latest.json'), JSON.stringify(out, null, 2) + '\n');
+  fs.writeFileSync(path.join(dir, 'feedback/latest.md'), markdown(out));
+  if (parent) fs.writeFileSync(path.join(dir, 'feedback/compare-' + parent.slice(0, 12) + '.md'), markdown(out));
+  console.log(JSON.stringify({challenge: stages.challenge.games, holdout: stages.holdout.games,
+    faults: stages.challenge.faults, missing}, null, 2));
+} catch (error) {
+  console.error(error.message);
+  process.exitCode = 1;
+}

@@ -1,0 +1,90 @@
+{
+  "version": "duel-public-v3-1",
+  "defaultGroup": "challenge",
+  "opponents": [
+    {
+      "id": "expansion",
+      "name": "??",
+      "groups": [
+        "practice",
+        "challenge"
+      ],
+      "tier": "unranked",
+      "api": "five-integer",
+      "path": "engine/legacy/bots/locust.js",
+      "sha256": "68f7f2b58623df18e0ee2fee960d115ff80b5f17375d24fd4e74e1783a0775fb"
+    },
+    {
+      "id": "attack",
+      "name": "??",
+      "groups": [
+        "practice",
+        "challenge"
+      ],
+      "tier": "unranked",
+      "api": "five-integer",
+      "path": "engine/legacy/bots/blitz.js",
+      "sha256": "7bf6fa1f877a7064f35867f8aae02f1a5bb551abb38d352b1fa5756b33e895d7"
+    },
+    {
+      "id": "defense",
+      "name": "??",
+      "groups": [
+        "practice",
+        "challenge"
+      ],
+      "tier": "unranked",
+      "api": "five-integer",
+      "path": "engine/legacy/bots/fortress.js",
+      "sha256": "1fd1f311a1af0f5f889651bd1161948b5924b737f4debe381559a6fb725dd810"
+    },
+    {
+      "id": "baseline-01",
+      "name": "Random ???",
+      "groups": [
+        "challenge",
+        "pilot"
+      ],
+      "tier": "unranked",
+      "api": "five-integer",
+      "path": "engine/legacy/bots/random.js",
+      "sha256": "39572b917788a739fbff6575a5074dc6b8ae3944ec9a7f95bf2be98f5a778e8c"
+    },
+    {
+      "id": "luna-sentinel",
+      "name": "???????",
+      "groups": [
+        "pilot"
+      ],
+      "tier": "unranked",
+      "api": "five-integer",
+      "path": "engine/legacy/bots/luna-sentinel.js",
+      "sha256": "3fcd2d167f6d24f16b49ecda9b31e9d97cb2f4b1445a10229d12a04bb3f0eb5b",
+      "provenance": "fixture-only"
+    },
+    {
+      "id": "sol-vanguard",
+      "name": "??",
+      "groups": [
+        "pilot"
+      ],
+      "tier": "unranked",
+      "api": "five-integer",
+      "path": "engine/legacy/bots/sol-vanguard.js",
+      "sha256": "4b922d8455b12c8bfcaec01150cef29ed9d3a1679cecfe5278fcc8fdc23c5186",
+      "provenance": "fixture-only"
+    },
+    {
+      "id": "terra-bastion",
+      "name": "????",
+      "groups": [
+        "pilot"
+      ],
+      "tier": "unranked",
+      "api": "five-integer",
+      "path": "engine/legacy/bots/terra-bastion.js",
+      "sha256": "c06cda36b7c75364600bcadbd240832b4ec362f85416a2055d7713dade3098e2",
+      "provenance": "fixture-only"
+    }
+  ]
+}

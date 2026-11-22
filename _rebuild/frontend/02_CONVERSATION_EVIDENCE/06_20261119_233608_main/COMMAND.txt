@@ -1,0 +1,6 @@
+"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -Command '$path=Resolve-Path 'web/classic/index.html'
+"'$original=[IO.File]::ReadAllText($path)
+$fixed=$original.Replace('<span>??<b>???</b></span>','<span>蛐蛐场</span>').Replace('href=\"/#play\" aria-label=\"返回玩法菜单\"','href=\"/\" aria-label=\"返回蛐蛐场观赛室\"').Replace('14 × 14 · 小地图','15 × 15 · 小地图')
+[IO.File]::WriteAllText("'$path, $fixed,[Text.UTF8Encoding]::new($false))
+rg -n 'setup-|data-size|size===14|size = 14' web/classic/web/app.js | Select-Object -First 5
+rg -n 'href=.*/#play|/#play' web/classic/web/app.js"

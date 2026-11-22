@@ -1,0 +1,41 @@
+{
+  "schema": "cricket-arena/authoring-policy/3",
+  "version": "ffa-pilot-1",
+  "note": "首轮试验下限，不是已冻结产品常数。",
+  "practice": {
+    "cap": 600,
+    "mode": "rotate",
+    "size": 18,
+    "seed": 11
+  },
+  "challenge": {
+    "cap": 1800,
+    "minDistinctSources": 4,
+    "minValidGames": 96,
+    "minOpponentGroups": 2,
+    "minSeeds": 6,
+    "requiredSeats": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "sizes": [
+      14,
+      18,
+      22
+    ]
+  },
+  "holdout": {
+    "cap": 1800,
+    "games": 24,
+    "mode": "all",
+    "poolStart": 3350000,
+    "poolEnd": 3354999,
+    "seedsPerCandidate": 1
+  },
+  "limits": {
+    "maxCandidates": 32,
+    "maxReportsPerStage": 200
+  }
+}

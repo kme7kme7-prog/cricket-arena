@@ -1,0 +1,8 @@
+"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -Command '$p=(Resolve-Path web/app.js).Path
+$s=[IO.File]::ReadAllText($p).Replace("if(token=[REDACTED_SECRET]'');}}\",\"if(token=[REDACTED_SECRET]'');if("'!window.matchMedia('(prefers-reduced-motion: reduce)').matches)play();}}\")
+[IO.File]::WriteAllText("'$p,$s,[Text.UTF8Encoding]::new($false))
+$p=(Resolve-Path web/style.css).Path
+$s=[IO.File]::ReadAllText($p).Replace('font:600 15px/1.6 inherit','font-weight:600;font-size:15px;line-height:1.6')
+[IO.File]::WriteAllText("'$p,$s,[Text.UTF8Encoding]::new($false))
+node --check web/app.js
+Get-ChildItem tools,starter,artifacts -Name -ErrorAction SilentlyContinue'

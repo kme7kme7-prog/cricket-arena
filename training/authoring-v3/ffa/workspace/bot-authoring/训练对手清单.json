@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "defaultDeny": true,
+  "note": "仅可使用清单内公开陪练。模型和软件来源不参与门槛或定档。api 为该稿真实导出接口。",
+  "opponents": [
+    {
+      "id": "locust",
+      "name": "蝗虫",
+      "tier": "basic-practice",
+      "api": "show1",
+      "path": "engine/opponents/locust.js",
+      "group": "basic",
+      "sha256": "68f7f2b58623df18e0ee2fee960d115ff80b5f17375d24fd4e74e1783a0775fb"
+    },
+    {
+      "id": "blitz",
+      "name": "闪电战",
+      "tier": "basic-practice",
+      "api": "show1",
+      "path": "engine/opponents/blitz.js",
+      "group": "basic",
+      "sha256": "7bf6fa1f877a7064f35867f8aae02f1a5bb551abb38d352b1fa5756b33e895d7"
+    },
+    {
+      "id": "fortress",
+      "name": "铁壁",
+      "tier": "basic-practice",
+      "api": "show1",
+      "path": "engine/opponents/fortress.js",
+      "group": "basic",
+      "sha256": "1fd1f311a1af0f5f889651bd1161948b5924b737f4debe381559a6fb725dd810"
+    },
+    {
+      "id": "luna6",
+      "name": "月澄",
+      "tier": "fixed-competitor",
+      "api": "modern",
+      "path": "bot-authoring/opponents/luna6.js",
+      "group": "modern-accepted",
+      "sha256": "384e0cc754e5f75c861e9c2b16dee34e60bb79f019afe418bad31cad166a091f"
+    },
+    {
+      "id": "terra56",
+      "name": "Terra",
+      "tier": "fixed-competitor",
+      "api": "modern",
+      "path": "bot-authoring/opponents/terra56.js",
+      "group": "modern-accepted",
+      "sha256": "e2528d194dd2ff7d5f634bee556941f867a9405db59a4821242556d7f6cf2b67"
+    },
+    {
+      "id": "sol6",
+      "name": "Sol",
+      "tier": "fixed-competitor",
+      "api": "modern",
+      "path": "bot-authoring/opponents/sol6.js",
+      "group": "modern-accepted",
+      "sha256": "759eea957a4bcf46d5bf413b95fc6ff903c34ee8f8c2e52feb46cffa6b47aa13"
+    }
+  ]
+}

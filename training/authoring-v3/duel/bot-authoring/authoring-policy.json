@@ -1,0 +1,11 @@
+{
+  "policyVersion": "authoring-v3-pilot-1",
+  "status": "pilot-public",
+  "minimumDistinctVersions": 4,
+  "minimumChallengeGames": 8,
+  "minimumSeeds": 2,
+  "minimumOpponentGroups": 2,
+  "holdoutGames": 8,
+  "maximumSourceVersions": 32,
+  "modelOrSoftwareNeverAffectsEligibility": true
+}

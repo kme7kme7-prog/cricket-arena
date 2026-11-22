@@ -1,0 +1,5 @@
+"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -Command '$p=(Resolve-Path web/app.js).Path
+$s=[IO.File]::ReadAllText($p).Replace('Math.min(54,board.parentElement','Math.min(80,board.parentElement')
+"'$s=$s.Replace("const pos='第 '+(Math.floor(i/match.width)+1)+' 行，第 '+(i%match.width+1)+' 列';\",\"const pos='坐标 ('+Math.floor(i/match.width)+', '+(i%match.width)+')';\")
+[IO.File]::WriteAllText("'$p,$s,[Text.UTF8Encoding]::new($false))
+Get-ChildItem artifacts -Name'

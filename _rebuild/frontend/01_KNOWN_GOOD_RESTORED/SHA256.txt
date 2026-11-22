@@ -1,0 +1,10 @@
+Source: ~/.codex/worktrees/generals-release/Show1/public/generals/web
+These are the real original files, not reconstructions.
+
+app.js                 26605 bytes  sha256=2a1bc2902c65b9d7
+lesson-motion.js        3002 bytes  sha256=5c90a73b616e6f51
+lessons.js              9675 bytes  sha256=3efbb820f2c52697
+render.js               8065 bytes  sha256=48052e1c0c8c2b81
+style.css              20893 bytes  sha256=d7fb30b678d05bfb
+tutorial.css            6473 bytes  sha256=d17032bc57fe570c
+tutorial.js            13534 bytes  sha256=174051b3d991deff
