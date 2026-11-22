@@ -1,0 +1,514 @@
+/* Elo ladder — 天梯榜
+ *
+ * This file is authored. No recorded body survived the wipe (only two selector
+ * names, .dialog-sheet and #export, are recoverable from evidence 07, and they
+ * are honoured below).
+ *
+ * It is written as an overlay on the same cascade as the rest of the site:
+ *   /classic/web/style.css   defines the palette and the desk shell
+ *   /style.css               the viewer's own additions
+ *   /ladder/style.css        this file: only what the ladder needs
+ *
+ * Palette contract (do not introduce new colours):
+ *   --paper #f1efe5  --panel #f9f7ed  --ink #35483e  --muted #7c8373
+ *   --line  #d2d5c6  --soft  #e5e8da  --accent #ae6249  --green #425d48
+ *   ink theme: --paper #1f2b26 --panel #26362d --ink #e2e6d5
+ * Type: Georgia / 'Songti SC' / SimSun for headings. border-radius: 3px.
+ * Lines: 1px solid var(--line).
+ */
+
+html {
+  font-family: 'Microsoft YaHei', system-ui, sans-serif;
+  color-scheme: light;
+  --paper: #f1efe5;
+  --panel: #f9f7ed;
+  --ink: #35483e;
+  --muted: #7c8373;
+  --line: #d2d5c6;
+  --soft: #e5e8da;
+  --accent: #ae6249;
+  --green: #425d48;
+  --on-green: #f8f5e7;
+  --shadow: #35483e12;
+}
+
+html[data-theme='ink'] {
+  color-scheme: dark;
+  --paper: #1f2b26;
+  --panel: #26362d;
+  --ink: #e2e6d5;
+  --muted: #a0ae99;
+  --line: #46594a;
+  --soft: #35483a;
+  --accent: #dcac88;
+  --green: #adc296;
+  --on-green: #233127;
+  --shadow: #0003;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: transparent;
+  padding: 8px 12px;
+  transition: background 0.2s, border-color 0.2s;
+}
+
+button:hover:not(:disabled) {
+  background: var(--soft);
+  border-color: var(--muted);
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+input,
+select {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  padding: 6px;
+  min-width: 0;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+/* ---- shell ---- */
+.wrap {
+  width: min(1160px, 92%);
+  margin: 0 auto;
+}
+
+header.top {
+  border-bottom: 1px solid var(--line);
+  display: block;
+}
+
+header.top .wrap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  min-height: 66px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 17px;
+  letter-spacing: 0.02em;
+}
+
+.brand-mark {
+  display: grid;
+  gap: 4px;
+  transform: skewY(-11deg);
+  width: 30px;
+}
+
+.brand-mark i {
+  display: block;
+  width: 27px;
+  height: 6px;
+  background: #829a77;
+  transform: skewX(-12deg);
+}
+
+.brand-mark i:nth-child(2) {
+  background: #bb8861;
+  transform: translateX(-3px) skewX(-12deg);
+}
+
+.top-links {
+  display: flex;
+  gap: 22px;
+  font-size: 13px;
+  color: var(--muted);
+  flex-wrap: wrap;
+}
+
+.top-links a:hover {
+  color: var(--ink);
+}
+
+/* ---- page ----
+/* classic/web/style.css puts main on a three-column desk grid. The ladder is a
+   single-column document, so neutralise that grid explicitly here. */
+body > main {
+  display: block;
+  padding: 30px 0 60px;
+  min-height: 0;
+  gap: 0;
+  grid-template-columns: none;
+}
+
+.page-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+  margin-bottom: 22px;
+}
+
+h1 {
+  font-family: Georgia, 'Songti SC', SimSun, serif;
+  font-weight: 400;
+  font-size: clamp(30px, 3.4vw, 44px);
+  line-height: 1.25;
+}
+
+h1 span {
+  color: var(--accent);
+}
+
+.lede {
+  font-size: 13px;
+  color: var(--muted);
+  max-width: 46ch;
+  line-height: 1.8;
+  margin-top: 8px;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* ---- rule tabs ---- */
+.tabs {
+  display: flex;
+  gap: 14px;
+  border-bottom: 1px solid var(--line);
+  margin: 24px 0 18px;
+}
+
+.tabs button {
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  padding: 9px 2px;
+  font-size: 13px;
+  color: var(--muted);
+  background: none;
+}
+
+.tabs button[aria-pressed='true'] {
+  color: var(--ink);
+  border-bottom-color: var(--accent);
+}
+
+/* ---- standings table ---- */
+.board {
+  border-top: 1px solid var(--line);
+}
+
+/* the page-head must not let the toolbar stretch the lede into a column */
+.page-head > div:first-child {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.page-head > .toolbar {
+  flex: 0 0 auto;
+}
+
+/* a bare empty message is a block, not a grid row */
+.board > .empty {
+  border-bottom: 1px solid var(--line);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 46px 1fr 90px 90px 92px 92px;
+  gap: 12px;
+  align-items: center;
+  padding: 13px 4px;
+  border-bottom: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+
+.row.head {
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  color: var(--muted);
+  padding-top: 9px;
+  padding-bottom: 9px;
+}
+
+.row:not(.head):hover {
+  background: var(--soft);
+}
+
+.row .rank {
+  font: italic 17px Georgia, serif;
+  color: var(--muted);
+}
+
+.row .who b {
+  font-weight: 500;
+  font-size: 15px;
+}
+
+.row .who small {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 3px;
+}
+
+.row .num {
+  text-align: right;
+  font-size: 14px;
+}
+
+.row .elo {
+  text-align: right;
+  font-size: 17px;
+  color: var(--green);
+}
+
+.row .delta {
+  text-align: right;
+  font-size: 12px;
+}
+
+.row .delta.up {
+  color: var(--green);
+}
+
+.row .delta.down {
+  color: var(--accent);
+}
+
+.row .provisional {
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: var(--accent);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  padding: 1px 5px;
+  margin-left: 7px;
+}
+
+/* ---- detail drawer ---- */
+.detail {
+  grid-column: 1 / -1;
+  padding: 14px 4px 4px;
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.8;
+}
+
+.detail .pair-list {
+  display: grid;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.detail .pair {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 6px 0;
+  border-bottom: 1px dashed var(--line);
+  font-variant-numeric: tabular-nums;
+}
+
+.detail .pair button {
+  padding: 3px 9px;
+  font-size: 11px;
+}
+
+/* ---- empty state ---- */
+.empty {
+  padding: 46px 4px;
+  text-align: left;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.9;
+  border-bottom: 1px solid var(--line);
+  display: block;
+}
+
+.empty b {
+  display: block;
+  font-family: Georgia, 'Songti SC', SimSun, serif;
+  font-size: 19px;
+  color: var(--ink);
+  margin-bottom: 8px;
+  font-weight: 400;
+}
+
+/* ---- dialog ---- */
+dialog {
+  width: min(860px, calc(100% - 28px));
+  max-height: 86dvh;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  padding: 0;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 22px 90px #0003;
+}
+
+dialog::backdrop {
+  background: #1c30265c;
+}
+
+/* the sheet the replay opens inside (selector preserved from evidence 07) */
+.dialog-sheet {
+  padding: 24px;
+}
+
+.dialog-sheet .sheet-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  margin-bottom: 6px;
+}
+
+.dialog-sheet h2 {
+  font: 400 24px Georgia, 'Songti SC', SimSun, serif;
+}
+
+.dialog-sheet .close {
+  border: 0;
+  background: none;
+  font-size: 22px;
+  line-height: 1;
+  padding: 2px 8px;
+}
+
+.dialog-sheet .meta {
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 16px;
+}
+
+dialog .transport {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+  font-size: 12px;
+}
+
+dialog .transport input[type='range'] {
+  flex: 1;
+  min-width: 130px;
+  accent-color: var(--green);
+  padding: 0;
+}
+
+dialog canvas {
+  display: block;
+  margin: 0 auto;
+  background: var(--soft);
+  border: 6px solid var(--panel);
+  outline: 1px solid var(--line);
+  max-width: 100%;
+}
+
+/* ---- footer ---- */
+footer {
+  border-top: 1px solid var(--line);
+  padding: 18px 0 30px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+footer .wrap {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+/* ---- responsive ---- */
+@media (max-width: 860px) {
+  .row {
+    grid-template-columns: 34px 1fr 74px;
+    row-gap: 4px;
+  }
+
+  .row.head {
+    display: none;
+  }
+
+  .row .num:nth-of-type(n + 3),
+  .row .delta {
+    grid-column: 2 / -1;
+    text-align: left;
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  .row .elo {
+    text-align: right;
+  }
+
+  main {
+    padding: 20px 0 44px;
+  }
+
+  dialog .transport {
+    gap: 7px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}

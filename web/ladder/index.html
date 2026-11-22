@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="paper">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Elo 天梯 · 蛐蛐场</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/classic/web/style.css">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/ladder/style.css">
+  <script>
+    try {
+      const t = localStorage.getItem('aob-theme');
+      document.documentElement.dataset.theme =
+        t === 'ink' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches) ? 'ink' : 'paper';
+    } catch {}
+  </script>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="/" aria-label="返回蛐蛐场观赛室">
+      <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>蛐蛐场
+    </a>
+    <nav class="top-links" aria-label="站点导航">
+      <a href="/">观赛室</a>
+      <a href="/ladder/" aria-current="page">Elo 天梯</a>
+      <a href="/ladder/topology/">拓扑榜</a>
+      <a href="/ffa/">四人混战</a>
+      <a href="/classic/">真人与多人场 ↗</a>
+      <button id="theme" class="text-button" aria-label="切换纸面与墨色主题">◐ 纸面</button>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="page-head">
+    <div>
+      <h1>Elo <span>天梯</span></h1>
+      <p class="lede">
+        每场同图换边打两局，按整组结果更新一次分数。新人从 2000 分起步，
+        定位期内用较大的调整系数；满 3000 场转为正式排名，老选手继续加减分。
+      </p>
+    </div>
+    <div class="toolbar">
+      <label>赛季<select id="season"></select></label>
+      <button id="refresh" type="button">刷新</button>
+      <button id="export" type="button">导出 CSV</button>
+    </div>
+  </div>
+
+  <div class="tabs" role="group" aria-label="规则榜">
+    <button type="button" data-rules="standard" aria-pressed="true">原版榜</button>
+    <button type="button" data-rules="supply" aria-pressed="false">断粮榜</button>
+    <button type="button" data-rules="ffa" aria-pressed="false">四人混战</button>
+  </div>
+
+  <div id="board" class="board" aria-live="polite">
+    <p class="empty"><b>正在读取天梯…</b>首次加载会拉取完整对阵记录。</p>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span id="foot-state">本地观赛室 · Elo 天梯</span>
+    <span>分数随每场比赛实时更新 · 回放按需重演</span>
+  </div>
+</footer>
+
+<dialog id="replay-dialog">
+  <div class="dialog-sheet">
+    <div class="sheet-head">
+      <div>
+        <h2 id="replay-title">对局回放</h2>
+        <p class="meta" id="replay-meta"></p>
+      </div>
+      <button class="close" data-close aria-label="关闭回放">×</button>
+    </div>
+    <canvas id="replay-board" tabindex="0" aria-label="对局棋盘"></canvas>
+    <div class="transport">
+      <button id="prev" type="button" aria-label="上一回合">‹</button>
+      <button id="play" type="button">播放</button>
+      <button id="next" type="button" aria-label="下一回合">›</button>
+      <input id="seek" type="range" min="0" max="0" value="0" aria-label="回合进度">
+      <select id="speed" aria-label="播放速度">
+        <option value="1000">1×</option>
+        <option value="250" selected>4×</option>
+        <option value="62.5">16×</option>
+      </select>
+      <output id="counter">—</output>
+    </div>
+  </div>
+</dialog>
+
+<script src="/show1-board.js"></script>
+<script src="/watch-events.js"></script>
+<script src="/ladder/ui.js"></script>
+</body>
+</html>

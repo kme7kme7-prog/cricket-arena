@@ -57,6 +57,15 @@ const server = http.createServer((req, res) => {
     }
   }
 
+  if (rel === '/api/ffa/replay') {
+    const p = path.join(__dirname, '..', '_verify', 'replay-ffa.json');
+    if (fs.existsSync(p)) {
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(fs.readFileSync(p));
+      return;
+    }
+  }
+
   if (rel.startsWith('/api/')) {
     res.writeHead(501, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify({ error: '本地后端尚未恢复（arena_local.py 已随删库丢失）' }));

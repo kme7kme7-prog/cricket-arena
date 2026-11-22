@@ -24,3 +24,4 @@ entries/*/iteration-log.jsonl
 _verify/replay-sample.json
 _verify/probe-dom.html
 _verify/overflow-dom.html
+_verify/replay-ffa.json
