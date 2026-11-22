@@ -1,0 +1,36 @@
+{
+  "calibration_result_sha256": "190fd7f9eb235df560460b17a220347be290c5e51ea443773a7e896cfc5d6e39",
+  "entries": [
+    {
+      "id": "luna",
+      "label": "同档 · 前线扩张与主城留守",
+      "manifest_sha256": "90ffe758ba03715b5253d8efb1785bb7c3bdef1df1b189a51c7f5aab9e5246f2",
+      "name": "GPT-5.6 Luna",
+      "sha256": "384e0cc754e5f75c861e9c2b16dee34e60bb79f019afe418bad31cad166a091f"
+    },
+    {
+      "id": "sol",
+      "label": "同档 · 机动推进和后方补兵",
+      "manifest_sha256": "7938ab2f2db63ed422144083434727b270ea58c6f537b190dbe75fc895ff329a",
+      "name": "GPT-5.6 Sol",
+      "sha256": "321aeaaf3f85313d0b57824c3b44f9f94cbdf8136b8d1312ab1ad04bd3601576"
+    },
+    {
+      "id": "terra",
+      "label": "同档 · 地形记忆与威胁应对",
+      "manifest_sha256": "7efa6c610008cece789510172af845416e64a70e0aab71d1ae3a9b94ff3783a3",
+      "name": "GPT-5.6 Terra",
+      "sha256": "e2528d194dd2ff7d5f634bee556941f867a9405db59a4821242556d7f6cf2b67"
+    },
+    {
+      "id": "sol6",
+      "label": "同档 · 前线推进与攻守转换",
+      "manifest_sha256": "9f622e5632777e910b5cff31f2a5b0d2f7700bb7f3408c3bd165e6c74845abec",
+      "name": "GPT-6 Sol",
+      "sha256": "759eea957a4bcf46d5bf413b95fc6ff903c34ee8f8c2e52feb46cffa6b47aa13"
+    }
+  ],
+  "gpt6_public_report_sha256": "26cd0f950e0b3f5a61ba9c42d32bb0a07ce867df7ca4ab8482e1c304d10d6750",
+  "rules": "ffa",
+  "schema": 1
+}

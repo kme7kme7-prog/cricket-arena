@@ -1,0 +1,74 @@
+{
+  "baseline_zip_sha256": "dc491845d30e9bcdd91b84635c01006be8fdee5747f885e74a2a0a2b0aa33c27",
+  "mode": "ffa",
+  "roster": {
+    "calibration_result_sha256": "190fd7f9eb235df560460b17a220347be290c5e51ea443773a7e896cfc5d6e39",
+    "entries": [
+      {
+        "id": "luna",
+        "label": "同档 · 前线扩张与主城留守",
+        "manifest_sha256": "90ffe758ba03715b5253d8efb1785bb7c3bdef1df1b189a51c7f5aab9e5246f2",
+        "name": "GPT-5.6 Luna",
+        "sha256": "384e0cc754e5f75c861e9c2b16dee34e60bb79f019afe418bad31cad166a091f"
+      },
+      {
+        "id": "sol",
+        "label": "同档 · 机动推进和后方补兵",
+        "manifest_sha256": "7938ab2f2db63ed422144083434727b270ea58c6f537b190dbe75fc895ff329a",
+        "name": "GPT-5.6 Sol",
+        "sha256": "321aeaaf3f85313d0b57824c3b44f9f94cbdf8136b8d1312ab1ad04bd3601576"
+      },
+      {
+        "id": "terra",
+        "label": "同档 · 地形记忆与威胁应对",
+        "manifest_sha256": "7efa6c610008cece789510172af845416e64a70e0aab71d1ae3a9b94ff3783a3",
+        "name": "GPT-5.6 Terra",
+        "sha256": "e2528d194dd2ff7d5f634bee556941f867a9405db59a4821242556d7f6cf2b67"
+      },
+      {
+        "id": "sol6",
+        "label": "同档 · 前线推进与攻守转换",
+        "manifest_sha256": "9f622e5632777e910b5cff31f2a5b0d2f7700bb7f3408c3bd165e6c74845abec",
+        "name": "GPT-6 Sol",
+        "sha256": "759eea957a4bcf46d5bf413b95fc6ff903c34ee8f8c2e52feb46cffa6b47aa13"
+      }
+    ],
+    "gpt6_public_report_sha256": "26cd0f950e0b3f5a61ba9c42d32bb0a07ce867df7ca4ab8482e1c304d10d6750",
+    "rules": "ffa",
+    "schema": 1
+  },
+  "unchanged": {
+    "README.md": "d8e48071ec4bf4fd19f769d2965593650d433bad14f0411f7661d4ea8d43b47d",
+    "TASK.md": "a3403dd55d70db9f492939c4caa6016b4ae133bad356e7a8f692f288e8b11585",
+    "bot.js": "0b111b756c43a90a2ce35eb4867eab3fcf30f862de95591d0d782ea3f6b33813",
+    "budget.mjs": "0570875dd5ef75b267c5de7b907d27eac7bb4f67629ea5eccec415f210bf8ded",
+    "child.mjs": "3b916f0f0ee3009e93beb8b23d359d39d98e74957e3080f3632c89dd2032f02f",
+    "coaches/luna.js": "384e0cc754e5f75c861e9c2b16dee34e60bb79f019afe418bad31cad166a091f",
+    "coaches/sol.js": "321aeaaf3f85313d0b57824c3b44f9f94cbdf8136b8d1312ab1ad04bd3601576",
+    "coaches/terra.js": "e2528d194dd2ff7d5f634bee556941f867a9405db59a4821242556d7f6cf2b67",
+    "engine/API.md": "33ea0b5e45505257be114e0510c6220d09b63f820f0b3ec8f7eb0df0dc427905",
+    "engine/LICENSE-JAX.txt": "c616dbd4408af7175ffd6d0a395ec8336bb4472b3c53624fe8f39d3abd9f69e3",
+    "engine/bot-worker.js": "642c7fa7aee71ac2b112db33d5168b6f1b721e3c1b02c05af796d9e226f65fa5",
+    "engine/browser-worker.js": "3c559afc56b0fa92f81cbb6ad62f16485728efd1a485ac7b340892dda616ad99",
+    "engine/core-runtime.js": "1b5d7debef3ce563430655a76bd62cad4211bf9b7d1d6cd7575e9a615d3a8e0f",
+    "engine/core.js": "31024a14cb1d9df1f2e4efd3f744995bdf158706defdb3845d3043f5398d26e2",
+    "engine/replay.js": "25980e5f81c3c4caae47f49fc62b14ee01f5d246e4bf914660e5890b1c63bbf0",
+    "engine/runtime.js": "41b4de25727470bd9bbcb0770cb1f94171d7a7c9f8b520287c0ba1811748fbdf",
+    "ffa.mjs": "80abe98179dc2477605edfb1322b4b5e7f6de3057ab1e1c1de876e8874d78b0e",
+    "manifest.json": "596b44649c98b997bd81a21ba8a2439ed7a4a429ecc5bb7f5c9a2aa209aa7e7c",
+    "match.mjs": "2566870959a98b2d3f7a7e9e853662339e2c26758d6fc4ccdeaf3f121ddd0515",
+    "opponents/blitz.js": "7bf6fa1f877a7064f35867f8aae02f1a5bb551abb38d352b1fa5756b33e895d7",
+    "opponents/fortress.js": "1fd1f311a1af0f5f889651bd1161948b5924b737f4debe381559a6fb725dd810",
+    "opponents/locust.js": "68f7f2b58623df18e0ee2fee960d115ff80b5f17375d24fd4e74e1783a0775fb",
+    "opponents/roster.json": "47421c77af53638832ac1283cb2762516377d06a15411e5a836de174c568e268",
+    "package.json": "fbf980c498e320b02566767d6e130a43f56ea8a25f636480745e75fbb61ccfb8",
+    "shared.mjs": "827012cabc7902b688d727ff2ab6f7040f0e50a115de3cd8c16414c54462d640",
+    "verify.mjs": "c9c7fc66fb5d699aba9b6878778e943897290ebe957b0c62fd8bafe1e1a358ae"
+  },
+  "updated": {
+    "COACHES.md": "53de69d6806835dd1ff99b358540d0701e5c908a59351707cc9c904ade81d41e",
+    "coaches.mjs": "8a581fa2f486ab8e8342150fda3de11690b379e18022a18e7450ff9a72283740",
+    "coaches/roster.json": "264a2f210e58ee5229b6ddf0649ac85833ec53c8b4c3d4341c62890dec89c4ab",
+    "coaches/sol6.js": "759eea957a4bcf46d5bf413b95fc6ff903c34ee8f8c2e52feb46cffa6b47aa13"
+  }
+}

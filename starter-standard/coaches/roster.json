@@ -1,0 +1,47 @@
+{
+  "calibration_result_sha256": "190fd7f9eb235df560460b17a220347be290c5e51ea443773a7e896cfc5d6e39",
+  "entries": [
+    {
+      "id": "luna",
+      "label": "入门",
+      "manifest_sha256": "90ffe758ba03715b5253d8efb1785bb7c3bdef1df1b189a51c7f5aab9e5246f2",
+      "name": "GPT-5.6 Luna",
+      "sha256": "384e0cc754e5f75c861e9c2b16dee34e60bb79f019afe418bad31cad166a091f"
+    },
+    {
+      "id": "sol",
+      "label": "进阶",
+      "manifest_sha256": "7938ab2f2db63ed422144083434727b270ea58c6f537b190dbe75fc895ff329a",
+      "name": "GPT-5.6 Sol",
+      "sha256": "ce76ab0ecda8998fc60d7249e1ddacbe48e7ea2d1b3ac7f7e4278c6107a05dc7"
+    },
+    {
+      "id": "terra",
+      "label": "进阶",
+      "manifest_sha256": "7efa6c610008cece789510172af845416e64a70e0aab71d1ae3a9b94ff3783a3",
+      "name": "GPT-5.6 Terra",
+      "sha256": "08804b3ac72f35146706fb4643fabe5cf35165d06ad7cf2c3241206ab4e00191"
+    },
+    {
+      "id": "sol6",
+      "label": "高阶候选",
+      "manifest_sha256": "9f622e5632777e910b5cff31f2a5b0d2f7700bb7f3408c3bd165e6c74845abec",
+      "name": "GPT-6 Sol",
+      "sha256": "f98437e912c7ac213db9c0b9f8fe0c06ba6b270c14057b0247bbaf422fa8f40a"
+    }
+  ],
+  "gpt6_public_report_sha256": "26cd0f950e0b3f5a61ba9c42d32bb0a07ce867df7ca4ab8482e1c304d10d6750",
+  "node": "v24.22.1",
+  "rules": "standard",
+  "runtime": {
+    "coaches/duel/profile.json": "52b2d38a11c87a7db6a03acb14d19b114c5623ec1c2a616e45512a429c473077",
+    "coaches/duel/tools/bulk_backend.cjs": "e26da58116c26a511ebc53a484dfb54f7dabc060d0ea6d60e93314924a3a383a",
+    "coaches/duel/tools/duel_profile/index.cjs": "a73319478ed5398bb3266fa33b99b6b0238007aa13984a0c8417fcccc365c21b",
+    "coaches/duel/tools/duel_profile/profile.cjs": "dd318835db665b89a0e66b2fe75236fecfd435df4db004ca432e12db7ba8732c",
+    "coaches/duel/tools/duel_profile/worker.cjs": "f358f1a3f91471c44c3ab3aeb5f4c4cf19fd8abb518799e632a99846d4347cc2",
+    "coaches/duel/training/core/LICENSE-JAX.txt": "c616dbd4408af7175ffd6d0a395ec8336bb4472b3c53624fe8f39d3abd9f69e3",
+    "coaches/duel/training/core/internal.js": "0378eca679ba32fc3f95f02c3c1560c7adf10d30bcb07ad8e03abfd6e0e82ac9",
+    "coaches/duel/training/core/standard.js": "3c67ee5c690b65e73f4f4b6a372e4a7806214095733fe37eb8abd75ef56c9564"
+  },
+  "schema": 1
+}

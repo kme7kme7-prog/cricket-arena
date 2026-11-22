@@ -1,0 +1,1 @@
+{"schema":"cricket-arena/duel-runtime/1","id":"cricket-arena/duel-rc1","map_generator":"cricket-arena/topology-rc1","caps":{"standard":1800,"supply":1800},"rng":"hmac-sha256-pair-entrant-v1/mulberry32"}

@@ -1,0 +1,112 @@
+{
+  "baseline_zip_sha256": "d9ece56b70c2d1d71f422f3b1f43b22ae4714ea16c048914a2fc2a0999806e29",
+  "mode": "supply",
+  "roster": {
+    "calibration_result_sha256": "190fd7f9eb235df560460b17a220347be290c5e51ea443773a7e896cfc5d6e39",
+    "entries": [
+      {
+        "id": "luna",
+        "label": "入门",
+        "manifest_sha256": "90ffe758ba03715b5253d8efb1785bb7c3bdef1df1b189a51c7f5aab9e5246f2",
+        "name": "GPT-5.6 Luna",
+        "sha256": "384e0cc754e5f75c861e9c2b16dee34e60bb79f019afe418bad31cad166a091f"
+      },
+      {
+        "id": "sol",
+        "label": "进阶",
+        "manifest_sha256": "7938ab2f2db63ed422144083434727b270ea58c6f537b190dbe75fc895ff329a",
+        "name": "GPT-5.6 Sol",
+        "sha256": "9c40052da71319ad0100daee26993bcaee9d9b69bc7653b0e58e4a735a538118"
+      },
+      {
+        "id": "terra",
+        "label": "进阶",
+        "manifest_sha256": "7efa6c610008cece789510172af845416e64a70e0aab71d1ae3a9b94ff3783a3",
+        "name": "GPT-5.6 Terra",
+        "sha256": "9e386436abfbdd4e34ac1d980a4953662b31e3251b01db277f6b0e369b5bcd0c"
+      },
+      {
+        "id": "sol6",
+        "label": "高阶候选",
+        "manifest_sha256": "9f622e5632777e910b5cff31f2a5b0d2f7700bb7f3408c3bd165e6c74845abec",
+        "name": "GPT-6 Sol",
+        "sha256": "1f7c91fba8d3b7127de015dfe5e851b0792bf80480f01261b8906febcc3f935d"
+      }
+    ],
+    "gpt6_public_report_sha256": "26cd0f950e0b3f5a61ba9c42d32bb0a07ce867df7ca4ab8482e1c304d10d6750",
+    "node": "v24.22.1",
+    "rules": "supply",
+    "runtime": {
+      "coaches/duel/profile.json": "52b2d38a11c87a7db6a03acb14d19b114c5623ec1c2a616e45512a429c473077",
+      "coaches/duel/tools/bulk_backend.cjs": "e26da58116c26a511ebc53a484dfb54f7dabc060d0ea6d60e93314924a3a383a",
+      "coaches/duel/tools/duel_profile/index.cjs": "a73319478ed5398bb3266fa33b99b6b0238007aa13984a0c8417fcccc365c21b",
+      "coaches/duel/tools/duel_profile/profile.cjs": "dd318835db665b89a0e66b2fe75236fecfd435df4db004ca432e12db7ba8732c",
+      "coaches/duel/tools/duel_profile/worker.cjs": "f358f1a3f91471c44c3ab3aeb5f4c4cf19fd8abb518799e632a99846d4347cc2",
+      "coaches/duel/training/core/LICENSE-JAX.txt": "c616dbd4408af7175ffd6d0a395ec8336bb4472b3c53624fe8f39d3abd9f69e3",
+      "coaches/duel/training/core/internal.js": "0378eca679ba32fc3f95f02c3c1560c7adf10d30bcb07ad8e03abfd6e0e82ac9",
+      "coaches/duel/training/core/supply.js": "6567d590ab60c7f6dc7b7f4b17ac42e83826fbf429a56d6b0737d3091bfd47a1"
+    },
+    "schema": 1
+  },
+  "unchanged": {
+    "README.md": "bd6603579147ea01c97ed538edd758e79a9df4f6ddbbcf6060ab74b472bdf3e4",
+    "RULES.md": "935d7e277988d4c2db2900dd43cc38eccf7764538b522abcaca10bd9d2c0ca1b",
+    "TASK.md": "b028c8da4bd27548ffa8c743b1d02dba4b7b6bb033d72f7b5c38831e4507cd93",
+    "bot.js": "d0e580ba3b5770fe7482bad0be6bd5d8c2f2c83f7dbebf238feac1960e19dad5",
+    "candidate-profile.json": "54770ca193aed6078aa43472eb6d168beb814f46c03cb020381423b84d069ba3",
+    "coaches.cjs": "b3e6252c47cc2ab3a8b405b7db1383e37468f99c14352aa1ada776b50318a176",
+    "coaches/duel/profile.json": "52b2d38a11c87a7db6a03acb14d19b114c5623ec1c2a616e45512a429c473077",
+    "coaches/duel/tools/bulk_backend.cjs": "e26da58116c26a511ebc53a484dfb54f7dabc060d0ea6d60e93314924a3a383a",
+    "coaches/duel/tools/duel_profile/index.cjs": "a73319478ed5398bb3266fa33b99b6b0238007aa13984a0c8417fcccc365c21b",
+    "coaches/duel/tools/duel_profile/profile.cjs": "dd318835db665b89a0e66b2fe75236fecfd435df4db004ca432e12db7ba8732c",
+    "coaches/duel/tools/duel_profile/worker.cjs": "f358f1a3f91471c44c3ab3aeb5f4c4cf19fd8abb518799e632a99846d4347cc2",
+    "coaches/duel/training/core/LICENSE-JAX.txt": "c616dbd4408af7175ffd6d0a395ec8336bb4472b3c53624fe8f39d3abd9f69e3",
+    "coaches/duel/training/core/internal.js": "0378eca679ba32fc3f95f02c3c1560c7adf10d30bcb07ad8e03abfd6e0e82ac9",
+    "coaches/duel/training/core/supply.js": "6567d590ab60c7f6dc7b7f4b17ac42e83826fbf429a56d6b0737d3091bfd47a1",
+    "coaches/luna.js": "384e0cc754e5f75c861e9c2b16dee34e60bb79f019afe418bad31cad166a091f",
+    "coaches/sol.js": "9c40052da71319ad0100daee26993bcaee9d9b69bc7653b0e58e4a735a538118",
+    "coaches/terra.js": "9e386436abfbdd4e34ac1d980a4953662b31e3251b01db277f6b0e369b5bcd0c",
+    "package.json": "128aed7071964af1b604a273aad7099e0d0a3714688bf8a459800694bf9921f8",
+    "runner.js": "43535790d72512b093bddf6f99dbf2ef4ca79e887c66137e3794449ad93c7ae5",
+    "smoke-observation.json": "5e8d6c6af023979f3b059bda1c5d2cdbb3f8e11e45bd188435e32a9052d3d854",
+    "train.js": "11bbdafee346cc66c8e89583eedfbe9e09adb2a36da7045ca4d401004667852b",
+    "training/SOURCES.md": "3c55a6b6fb8c503559c7349a745db523499ab676b4cd2bf6b0f867cca47592c8",
+    "training/budget.js": "d18fdff91f6a71a94d714f28b2edb7c7cfa3ac6315e2d67400efcd94b779ef4a",
+    "training/cli.js": "40de84a4b15aa5cce1568bd8e6491fc75dce6293e65ef2c0998eb8be944def7a",
+    "training/core/LICENSE-JAX.txt": "c616dbd4408af7175ffd6d0a395ec8336bb4472b3c53624fe8f39d3abd9f69e3",
+    "training/core/internal.js": "0378eca679ba32fc3f95f02c3c1560c7adf10d30bcb07ad8e03abfd6e0e82ac9",
+    "training/core/supply.js": "6567d590ab60c7f6dc7b7f4b17ac42e83826fbf429a56d6b0737d3091bfd47a1",
+    "training/legacy/README.md": "e4106f9394dc303596319c8e5c45007e80cdef4ae61ec06d8407572e78883ce4",
+    "training/legacy/bots/blitz.js": "7bf6fa1f877a7064f35867f8aae02f1a5bb551abb38d352b1fa5756b33e895d7",
+    "training/legacy/bots/fortress.js": "1fd1f311a1af0f5f889651bd1161948b5924b737f4debe381559a6fb725dd810",
+    "training/legacy/bots/locust.js": "68f7f2b58623df18e0ee2fee960d115ff80b5f17375d24fd4e74e1783a0775fb",
+    "training/legacy/bots/luna-sentinel.js": "3fcd2d167f6d24f16b49ecda9b31e9d97cb2f4b1445a10229d12a04bb3f0eb5b",
+    "training/legacy/bots/random.js": "39572b917788a739fbff6575a5074dc6b8ae3944ec9a7f95bf2be98f5a778e8c",
+    "training/legacy/bots/sol-vanguard.js": "4b922d8455b12c8bfcaec01150cef29ed9d3a1679cecfe5278fcc8fdc23c5186",
+    "training/legacy/bots/terra-bastion.js": "c06cda36b7c75364600bcadbd240832b4ec362f85416a2055d7713dade3098e2",
+    "training/legacy/bots/trial-astra-high.js": "94507a387c573164b95b9bae0fd45939fa0abe6cd8d32ba09eeb0e456bd3c475",
+    "training/legacy/bots/trial-luna6-max.js": "50a022e32f23e8cccf8d1eafee9a838823b5124193bba18f64972e2695ab144b",
+    "training/legacy/bots/trial-sol56-high.js": "5d26f6122744972ff8e49c2ced16fa56136b5058b4060e22b23e0c4b891a0707",
+    "training/legacy/bots/trial-sol61-high.js": "5d8c5f8410a96b221f1253051cafc50713b887c7415809736775ae9d51725cdf",
+    "training/legacy/bots/trial-terra56-high.js": "140ab29b23374c43f626cc84fa9da500fcc70969c45a7c24ea0ec9ce64017465",
+    "training/legacy/current-worker.cjs": "d8a11f6294c4dd6568e6c95fc93ed234c1a6d5ee24e296b18de7f478cf4dee0e",
+    "training/legacy/evaluate.cjs": "a4873029ee80bdc992e25fc21da550a57af3e9e2b49fcd4a36da94cabf7fca5b",
+    "training/legacy/index.cjs": "23e38a1bdd6f0b02dc885011d695354c5783b690f58a3ab34b5483c9572562c2",
+    "training/legacy/roster.json": "464de8b6ebf894efb96e9e1f39f0ca9345b19c8ac9dae1048049e6ec8f0629a1",
+    "training/legacy/slots.cjs": "9d123471529f0f744b153788d652ffd6e1b3ac61d776b87b57e11b196154af74",
+    "training/legacy/upstream/API.md": "84a980d32b57dbc2953cf6ba2c9c0ab22d6d9efdadb70370081e30427fa3c53a",
+    "training/legacy/upstream/LICENSE-JAX.txt": "c616dbd4408af7175ffd6d0a395ec8336bb4472b3c53624fe8f39d3abd9f69e3",
+    "training/legacy/upstream/PLAYERS-SOURCES.md": "0ed220dd32340efb0d365c8545a2e1f9c17e190aa9c97c4c740f4fce48e30a11",
+    "training/legacy/upstream/bot-worker.mjs": "04c8154d8290ac27ada607589dc77469ea0565ab107ba51d83edbb4876bb856d",
+    "training/legacy/upstream/core.cjs": "6e9d89b6d56163415059ac8953c033737ec54d1ea9496dff91fc157b063f9ecf",
+    "training/maps.json": "1e65121b899633d550172001944ca5af7899775250d478d2f05f38859e5012a3",
+    "training/match.js": "d9c105e21e64b9caf5d1f0cdd39a5ed50771f9626e353853d22e6e5b771d7f86",
+    "training/opponents.js": "30aad0fa23e57085b9b2205c1103963037d6006c330f0e35f3b1bfe91ac0c951",
+    "training/seed-random.js": "f73b7f8158eaef7cbc5262e947a65d7415114d266a25d78e6fd95992306bb1ac"
+  },
+  "updated": {
+    "COACHES.md": "6f555ea296a4c8435f37cf773c81383cc7018ca93c27da64d7fb04f5e180ce7c",
+    "coaches/roster.json": "87b705bc5123e4c7409432a04a9559a65f729e21131223e4b45cbe2a300d36ed",
+    "coaches/sol6.js": "1f7c91fba8d3b7127de015dfe5e851b0792bf80480f01261b8906febcc3f935d"
+  }
+}
