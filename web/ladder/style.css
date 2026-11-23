@@ -13,12 +13,6 @@
 
 :root {
   font-family: 'Microsoft YaHei', system-ui, sans-serif;
-  --on-green: #f8f5e7;
-  --shadow: #35483e12;
-}
-:root[data-theme='ink'] {
-  --on-green: #233127;
-  --shadow: #0003;
 }
 
 body {
@@ -97,6 +91,16 @@ main {
   color: inherit;
 }
 
+canvas {
+  max-width: 100%;
+  max-height: none;
+  aspect-ratio: auto;
+  border: 0;
+  outline: 0;
+  box-shadow: none;
+  background: var(--soft);
+}
+
 dialog::backdrop {
   background: color-mix(in srgb, var(--ink) 45%, transparent);
   opacity: 1;
@@ -148,6 +152,7 @@ dialog::backdrop {
   display: flex;
   align-items: center;
   gap: 20px;
+  flex-shrink: 0;
 }
 
 .back-link {
@@ -159,12 +164,19 @@ dialog::backdrop {
   color: var(--accent);
 }
 
-.local-tag {
+.header-actions .local-tag {
+  display: inline-flex;
+  align-items: center;
+  width: auto;
+  height: auto;
   font-size: 11px;
   padding: 5px 10px;
   border: 1px solid var(--line);
   border-radius: 3px;
   color: var(--muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+  margin-left: 0;
 }
 
 .icon-button {
@@ -1014,10 +1026,6 @@ dialog[open] {
   display: flex;
   align-items: safe center;
   justify-content: center;
-}
-
-dialog::backdrop {
-  background: color-mix(in srgb, var(--ink) 45%, transparent);
 }
 
 .dialog-sheet {

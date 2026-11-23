@@ -1,0 +1,89 @@
+{
+  "report": {
+    "rows": [
+      [
+        "—",
+        "G GPT-5.6 Luna 教练 · 入门 · 384e0cc7",
+        "2,032 定级 1/12",
+        "100.0%",
+        "1 / 0 / 0",
+        "1"
+      ],
+      [
+        "—",
+        "G GPT-5.6 Sol 教练 · 进阶 · ce76ab0e",
+        "1,968 定级 1/12",
+        "0.0%",
+        "0 / 0 / 1",
+        "1"
+      ]
+    ],
+    "entryCount": "2",
+    "matchCount": "2",
+    "seedCount": "2",
+    "queueLabel": "本地观赛室待命 · 1 场计入天梯 · 另有 7 场四人混战在 /ffa/",
+    "hasQueueButtons": false,
+    "tabs": [
+      "hall",
+      "matches",
+      "guide"
+    ],
+    "bodyScrollWidth": 1440,
+    "innerWidth": 1440
+  },
+  "matchCards": {
+    "count": 2,
+    "text": [
+      "原版 · 种子 1201111/23 16:24 1 · GPT-5.6 Luna胜 +322 · GPT-5.6 Sol负 -32 回放 ↗",
+      "断粮 · 种子 1201011/23 16:24 1 · GPT-5.6 Terra胜 不计分2 · GPT-5.6 Luna负 不计分 回放 ↗"
+    ]
+  },
+  "replay": {
+    "open": true,
+    "title": "GPT-5.6 Luna 对 GPT-5.6 Sol",
+    "meta": "MATCH / SEED 12011 · 第 460 回合，蓝方夺取对方主城",
+    "clock": "回合 0 / 460",
+    "players": "1 · GPT-5.6 Luna胜原版+32 排位分2 · GPT-5.6 Sol负原版-32 排位分",
+    "seekMax": "460"
+  },
+  "detail": {
+    "open": true,
+    "title": "GPT-5.6 Luna",
+    "body": "来源教练 · 入门 版本v1 · 定级中 排位分2,032 · 最高 2,032 战绩1 场 · 1 胜 / 0 平 / 0 负 · 胜率 100.0% 代码指纹384e0cc754e5f75c 执行规则本地观赛室 · 蛐蛐场规则 参赛源代码不向访客公开。排位属于这份代码版本，不直接代表生成模型的总体能力。"
+  },
+  "mobile": {
+    "scrollWidth": 390,
+    "innerWidth": 390
+  },
+  "unsupported": {
+    "/api/queue": {
+      "status": 200,
+      "body": {
+        "ok": false,
+        "error": "本地观赛室没有远程计算队列，也没有“暂停/取消”可操作：对局是在观赛室页面里即时打完的。"
+      }
+    },
+    "/api/versions": {
+      "status": 200,
+      "body": {
+        "ok": false,
+        "error": "本地观赛室没有账号与投稿队列，此功能未启用。想加新选手，把 bot.js 放进 training/authoring-v3/*/workspace/entries/<名字>/，刷新后即可在观赛室约战。"
+      }
+    },
+    "/api/batches": {
+      "status": 200,
+      "body": {
+        "ok": false,
+        "error": "本地观赛室不安排 12 场轮换赛。想多跑几场，请到观赛室逐个约战，每场都会记进天梯。"
+      }
+    },
+    "/api/activate": {
+      "status": 200,
+      "body": {
+        "ok": false,
+        "error": "本地观赛室没有“主力作品”的概念：同一份代码的所有对局都记在同一个天梯上。"
+      }
+    }
+  },
+  "errors": []
+}

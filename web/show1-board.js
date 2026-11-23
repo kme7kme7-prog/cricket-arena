@@ -29,7 +29,9 @@
 
   const TERRAIN_NAMES = { plain: '平地', mountain: '山地', city: '城市', general: '主城' };
   const GLYPHS = { mountain: '▲', city: '▣', general: '♛' };
-  const TEAM_NAMES = ['蓝方', '红方'];
+  // Seats 0 and 1 keep the duel names. Seats 2 and 3 exist only in the
+  // four-seat mode; without them describeCell() calls their land "中立".
+  const TEAM_NAMES = ['蓝方', '红方', '第三席', '第四席'];
 
   const LIGHT = {
     tileA: '#e6e6d2',
@@ -39,10 +41,14 @@
     line: '#87948b',
     blue: '#a5cee5',
     red: '#f0b1a0',
+    seat2: '#dccfa4',
+    seat3: '#c8c1d9',
     mountain: '#c4cfc2',
     neutral: '#f7f4e7',
     inkBlue: '#143f60',
     inkRed: '#672e20',
+    inkSeat2: '#5c4f1d',
+    inkSeat3: '#453b60',
     inkNeutral: '#526456',
     cut: '#313f4963',
     select: '#182723',
@@ -59,10 +65,14 @@
     line: '#3d5346',
     blue: '#2f5876',
     red: '#6d3f30',
+    seat2: '#5a5330',
+    seat3: '#4a4358',
     mountain: '#3f5348',
     neutral: '#3a4d41',
     inkBlue: '#cfe4f2',
     inkRed: '#f2d3c6',
+    inkSeat2: '#ece1bd',
+    inkSeat3: '#dcd4ee',
     inkNeutral: '#d8dfd2',
     cut: '#d9c9a463',
     select: '#f1efe5',
@@ -91,10 +101,19 @@
     return seen && cell.owner >= 0 && (view === -1 || cell.owner === view) && cell.supplied === false;
   }
 
+  // Four seats, four fills. Before this, owner 2 and 3 fell through to the
+  // neutral colour, so in a four-seat match two of the four players were
+  // drawn as empty land and the board was unreadable.
+  const SEAT_FILL = ['blue', 'red', 'seat2', 'seat3'];
+  const SEAT_INK = ['inkBlue', 'inkRed', 'inkSeat2', 'inkSeat3'];
+
+  const seatFill = (owner, pal) => pal[SEAT_FILL[owner]] || null;
+  const seatInk = (owner, pal) => pal[SEAT_INK[owner]] || pal.inkNeutral;
+
   function tileFill(cell, seen, pal) {
     if (!seen) return pal.fog;
-    if (cell.owner === 0) return pal.blue;
-    if (cell.owner === 1) return pal.red;
+    const owner = seatFill(cell.owner, pal);
+    if (owner) return owner;
     if (cell.terrain === 'mountain') return pal.mountain;
     return pal.neutral;
   }
@@ -160,7 +179,7 @@
     c.clearRect(0, 0, width, height);
 
     let detail = null;
-    const land = [0, 0];
+    const land = [0, 0, 0, 0];
 
     for (let i = 0; i < frame.cells.length; i++) {
       const cell = frame.cells[i];
@@ -196,7 +215,7 @@
         if (cell.terrain === 'mountain') {
           drawMountain(c, x, y, cellW, cellH, pal);
         } else if (glyph) {
-          c.fillStyle = cell.owner === 0 ? pal.inkBlue : cell.owner === 1 ? pal.inkRed : pal.inkNeutral;
+          c.fillStyle = seatInk(cell.owner, pal);
           c.textAlign = 'center';
           c.textBaseline = 'middle';
           const scale = showNumber ? 0.4 : 0.48;
@@ -205,7 +224,7 @@
         }
 
         if (showNumber) {
-          c.fillStyle = cell.owner === 0 ? pal.inkBlue : cell.owner === 1 ? pal.inkRed : pal.inkNeutral;
+          c.fillStyle = seatInk(cell.owner, pal);
           c.textAlign = 'center';
           c.textBaseline = 'middle';
           c.font = 'bold ' + Math.max(8, Math.floor(Math.min(cellW, cellH) * 0.39)) + 'px Consolas,monospace';

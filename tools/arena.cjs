@@ -27,7 +27,8 @@
 //   GET  /api/elo?rules=                 ladder standings
 //   GET  /api/elo/replay?id=
 //   GET  /api/ffa                        four-seat standings
-//   GET  /api/ffa/replay?latest=1
+//   POST /api/ffa/run                     schedule one four-seat match
+//   GET  /api/ffa/replay?latest=1|id=
 //   GET  /api/rotation                   scheduler state
 //
 // Safety: everyone's bot runs in a worker thread with a hard per-action
@@ -40,6 +41,7 @@ const crypto = require('node:crypto');
 const {Worker} = require('node:worker_threads');
 const {performance} = require('node:perf_hooks');
 const mountStateApi = require('./state-api.cjs');
+const ffaArena = require('./ffa-arena.cjs');
 
 const ROOT = path.join(__dirname, '..');
 const WEB = path.join(ROOT, 'web');
@@ -579,7 +581,7 @@ function mulberry32(a) {
   };
 }
 
-module.exports = {playDuel, loadRoster, fallbackGrid, computeElo};
+module.exports = {playDuel, loadRoster, fallbackGrid, computeElo, BotRunner, ENGINE, sha256};
 
 // ---------------------------------------------------------------- server
 
@@ -809,6 +811,9 @@ async function handleApi(req, res, url, store) {
   // 老天梯页需要的 /api/state 等适配端点，实现都在 tools/state-api.cjs 里。
   if (mountStateApi({json, res, url, store, computeElo, loadRoster})) return;
 
+  // 四人混战全部实现都在 tools/ffa-arena.cjs：调度、榜单、回放、席位轮换。
+  if (ffaArena.mountFfaApi({json, res, url, store, req})) return;
+
   if (p === '/api/bots') {
     const bots = loadRoster().map((b) => ({id: b.id, name: b.name, kind: b.kind}));
     // Accepted submissions are playable too: they are the whole point of the
@@ -913,14 +918,13 @@ async function handleApi(req, res, url, store) {
     });
   }
 
-  if (p === '/api/trial' || p === '/api/elo' || p === '/api/ffa') {
+  if (p === '/api/trial' || p === '/api/elo') {
     const rules = url.searchParams.get('rules') || 'standard';
     // Only rated games count. Replays and the fixed demo are real games but
     // must not move a rating, otherwise running the demo repeatedly would
     // push two exhibition bots up the ladder.
     const list = store.matches.filter((m) => m.rated !== false && (!rules || m.rules.includes(rules)));
     const standings = computeElo(list);
-    if (p === '/api/ffa') return json(res, 200, {standings: []});
     return json(res, 200, {standings, note: '共 ' + standings.length + ' 位选手 · ' + list.length + ' 场已记录'});
   }
 
@@ -942,11 +946,6 @@ async function handleApi(req, res, url, store) {
       message: '当前没有正在运行的赛季。记录 ' + store.matches.length + ' 场对局。',
       queue: [],
     });
-  }
-
-  if (p === '/api/ffa/replay') {
-    // Four-seat playback is not wired to a scheduler yet; report clearly.
-    return json(res, 404, {error: '四人混战还没有记录的对局'});
   }
 
   if (p === '/api/invite') {

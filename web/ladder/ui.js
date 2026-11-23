@@ -4,18 +4,17 @@
 // 分页、排序、可展开档案、场边席循环预览与回放弹窗的结构都沿用那边。
 //
 // 换掉的两件事：
-//   createRenderer / prepareEffects（坦克专用）→ /show1-board.js 的 CricketBoard
-//   与 /watch-events.js 的 CricketReport，用同一块棋盘画蛐蛐场。
+//   createRenderer / prepareEffects（坦克专用）→ /show1-board.js 的 CricketBoard，
+//   用同一块棋盘画蛐蛐场。
 //
 // 砍掉的两件事：登录身份（本地没有账号）与远程计算队列（没有投稿、排队、暂停）。
 // 对应的 tab 和按钮都不渲染，而不是留着点了没反应。
 //
-// 依赖：show1-board.js 与 watch-events.js 必须在本文件之前加载。
+// 依赖：show1-board.js 必须在本文件之前加载。
 (function () {
   'use strict';
 
   const Board = window.CricketBoard;
-  const Report = window.CricketReport;
 
   const $ = (id) => document.getElementById(id);
   const esc = (value) =>
@@ -47,13 +46,11 @@
   // 场边席：循环播放最近一场对局
   let featureId = '';
   let featureReplay = null;
-  let featureEvents = [];
   let featureTime = 0;
   let featureLoading = false;
 
   // 回放弹窗
   let replay = null;
-  let replayEvents = [];
   let replayTime = 0;
   let playing = false;
   let replayRequest = 0;
@@ -199,8 +196,13 @@
     );
     if (sort !== 'rating') entries.sort((a, b) => (b[sort] || 0) - (a[sort] || 0) || b.games - a.games);
 
-    // 名次只给已定级的人，定级中的显示“—”，与旧页面一致。
-    const placed = state.rankings.filter((r) => !r.provisional);
+    // 名次对所有选手都显示，定位中的用胜平负旁已有的「定级 n/12」标识说明。
+    // 旧页面把未定级的一律写作「—」，本地总共只有几个人、且都还在定位期时，
+    // 整列会全是横杠，看上去像「没有排名」而不是「还没定级」。
+    // 名次仍然只按已定级的先后排在前，未定级的接在后面由 rating 决定。
+    const placed = [...state.rankings].sort(
+      (a, b) => (a.provisional ? 1 : 0) - (b.provisional ? 1 : 0) || (b.rating || 0) - (a.rating || 0)
+    );
     const slice = pageOf(entries, 'rank');
     const tbody = $('rankings');
     if (!tbody) return;
@@ -251,7 +253,7 @@
       for (const el of document.querySelectorAll('[data-sort]')) {
         const on = el === button;
         el.classList.toggle('chosen', on);
-        el.textContent = {rating: '排位分', winRate: '胜率', avgKills: '场均击杀'}[el.dataset.sort] + (on ? ' ↓' : '');
+        el.textContent = {rating: '排位分', winRate: '胜率'}[el.dataset.sort] + (on ? ' ↓' : '');
         const th = el.closest('th');
         if (!th) continue;
         if (on) th.setAttribute('aria-sort', 'descending');
@@ -293,7 +295,7 @@
 
   // ---- 场边席 -----------------------------------------------------------
 
-  function drawFeature(frame, next, blend, eventList) {
+  function drawFeature(frame) {
     if (!featureCtx || !frame) return;
     const canvas = $('featured-canvas');
     const dpr = window.devicePixelRatio || 1;
@@ -338,7 +340,6 @@
       const loaded = await api(`/api/matches/${encodeURIComponent(latest.id)}/replay`);
       if (featureId !== latest.id) return;
       featureReplay = loaded;
-      featureEvents = Report ? Report.eventsFor(loaded) : [];
       featureTime = Math.min(180, Math.max(0, loaded.frames.length - 1));
     } catch {
       // 帧被回收或后端拒绝时保持空白预览，不弹错误打扰。
@@ -355,8 +356,10 @@
     $('entry-count').textContent = fmt(state.rankings.length);
     $('match-count').textContent = fmt(state.counts.matches);
     $('seed-count').textContent = fmt(state.counts.maps);
+    const extra = state.counts.total - state.counts.matches;
     $('queue-label').textContent = state.counts.rated
-      ? `本地观赛室待命 · ${state.counts.rated} 场计入天梯`
+      ? `本地观赛室待命 · ${state.counts.rated} 场计入天梯` +
+        (extra > 0 ? ` · 另有 ${extra} 场四人混战在 /ffa/` : '')
       : '本地观赛室待命 · 还没有计分对局';
 
     const signature = JSON.stringify([state.rankings, state.matches, state.counts]);
@@ -454,7 +457,6 @@
         $('toast').classList.remove('visible');
       }
       replay = loaded;
-      replayEvents = Report ? Report.eventsFor(loaded) : [];
       replayTime = 0;
       playing = !reduced.matches;
 
@@ -580,7 +582,7 @@
       if (!reduced.matches) featureTime = (featureTime + delta * 10) % featureReplay.frames.length;
       const i = Math.floor(featureTime);
       const f = featureReplay.frames[i];
-      if (f) drawFeature(f, featureReplay.frames[i + 1], featureTime - i);
+      if (f) drawFeature(f);
     }
     if (replay && $('replay-dialog').open) {
       if (playing && !document.hidden) {
@@ -603,7 +605,7 @@
       if (featureReplay && featureCtx && $('featured-canvas')) {
         const i = Math.floor(featureTime);
         const f = featureReplay.frames[i];
-        if (f) drawFeature(f, featureReplay.frames[i + 1], featureTime - i);
+        if (f) drawFeature(f);
       }
     }, 130);
   });

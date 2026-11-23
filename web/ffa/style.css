@@ -434,6 +434,16 @@ footer .wrap {
     padding: 20px 0 44px;
   }
 
+  /* classic/web/style.css pins the footer to the bottom of the viewport on
+     narrow screens (it is the command bar on that page). Here the footer is
+     just a status line, and sticky made it sit on top of the board — the
+     mobile screenshot showed the page footer drawn across the middle of the
+     canvas. The four-seat page has no command bar to keep in reach. */
+  footer {
+    position: static;
+    margin-top: 0;
+  }
+
   .legend {
     gap: 12px;
   }

@@ -79,7 +79,9 @@ function buildRankings({store, computeElo, loadRoster}) {
   const sourceOf = (bot) =>
     bot.kind === 'entry' ? '参赛稿' : bot.kind === 'exhibition' ? '旧例赛' : '教练';
 
-  return computeElo(store.matches.filter((m) => m.rated !== false)).map((r) => {
+  // 与 /api/elo 一致：只看计入天梯的双人局。四人混战在 store.matches 里
+  // 也是 rated，但席位是四个，进不了这里的两栏天梯，不能拿来算名次。
+  return computeElo(store.matches.filter((m) => m.rated !== false && m.seats?.length === 2)).map((r) => {
     const bot = byName.get(r.name);
     // 老页面的字段名照旧保留，本地没有的（模型名、思考强度、击杀、得分）留空，
     // 由页面显示成“—”。宁可空着，也不要填一个看起来很像真的数字。
@@ -187,9 +189,12 @@ module.exports = function mountStateApi({json, res, url, store, computeElo, load
       jobs: [],
       counts: {
         entries: rankings.length,
-        matches: store.matches.length,
+        // 本页是两人天梯，四人混战有自己的页面，不混算。
+        matches: matches.length,
+        total: store.matches.length,
         maps: seeds.length,
-        rated: store.matches.filter((m) => m.rated !== false).length,
+        // 口径与实力榜一致：只数真正进了天梯的两人计分局。
+        rated: store.matches.filter(ratedSeats).length,
       },
       maps: seeds.map((id) => ({id, name: '种子 ' + id})),
       profile: '本地观赛室 · 蛐蛐场规则',
