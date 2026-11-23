@@ -468,8 +468,10 @@ function makeDuelTask(state, sources, games, anchors, mode) {
 }
 
 function makeFfaTask(state, sources, games, anchors) {
-  const coaches = sources.filter((s) => s.api !== 'show1');
-  const pool = coaches.length >= 4 ? coaches : sources;
+  // 四人局的全周池：modern 和 show1 两种接口都能跑（读它们的稿子已经过
+  // 探测确认，不适配的不在这里）。早期这里只取 modern，结果三个 show1 旧稿
+  // 永远排不上一场 —— 它们能打，却被静默排除。
+  const pool = sources;
   if (pool.length < 4) return null;
   const ranked = rankEntrants(pool, games, anchors);
   const anchor = ranked[0];

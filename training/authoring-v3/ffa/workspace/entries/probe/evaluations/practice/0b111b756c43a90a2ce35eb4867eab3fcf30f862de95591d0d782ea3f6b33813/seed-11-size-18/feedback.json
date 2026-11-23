@@ -1,0 +1,38 @@
+{
+  "schema": "cricket-arena/authoring-feedback/3",
+  "stage": "practice",
+  "seed": 11,
+  "size": 18,
+  "source_sha256": "0b111b756c43a90a2ce35eb4867eab3fcf30f862de95591d0d782ea3f6b33813",
+  "games": 4,
+  "wins": 3,
+  "draws": 6,
+  "losses": 3,
+  "points": 6,
+  "comparisons": 12,
+  "sole_wins": 0,
+  "ties_or_shared": 4,
+  "alive_at_cap": 3,
+  "seats": [
+    0,
+    1,
+    2,
+    3
+  ],
+  "seeds": [
+    11
+  ],
+  "groups": [
+    "basic"
+  ],
+  "map_rate": [
+    {
+      "seed": 11,
+      "points": 6,
+      "comparisons": 12,
+      "rate": 0.5
+    }
+  ],
+  "faults": 0,
+  "note": "并列不计为独胜；故障不进入名次。作者自诊断不等于正式成绩。"
+}

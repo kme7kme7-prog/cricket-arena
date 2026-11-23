@@ -1,0 +1,301 @@
+{
+  "schema": "cricket-arena/authoring-report/3",
+  "stage": "practice",
+  "entry": "probe",
+  "seed": 11,
+  "size": 18,
+  "cap": 600,
+  "mode": "rotate",
+  "plan_sha256": "f02d02112dea0002896e67df000b6d721bf6157172ef303b925c37f5baed96d1",
+  "plan_file": "run/plan.json",
+  "runtime": {
+    "rules": "cricket-arena/ffa-standard-1.0.0",
+    "runtime_sha256": "660f70232d963e88f5c4682c50fc54e5aa887470fb006f7363c461ab3a2f559e",
+    "core_sha256": "1b5d7debef3ce563430655a76bd62cad4211bf9b7d1d6cd7575e9a615d3a8e0f",
+    "files": {
+      "budget.mjs": "0570875dd5ef75b267c5de7b907d27eac7bb4f67629ea5eccec415f210bf8ded",
+      "child.mjs": "3b916f0f0ee3009e93beb8b23d359d39d98e74957e3080f3632c89dd2032f02f",
+      "engine/bot-worker.js": "642c7fa7aee71ac2b112db33d5168b6f1b721e3c1b02c05af796d9e226f65fa5",
+      "engine/browser-worker.js": "3c559afc56b0fa92f81cbb6ad62f16485728efd1a485ac7b340892dda616ad99",
+      "engine/core-runtime.js": "1b5d7debef3ce563430655a76bd62cad4211bf9b7d1d6cd7575e9a615d3a8e0f",
+      "engine/core.js": "31024a14cb1d9df1f2e4efd3f744995bdf158706defdb3845d3043f5398d26e2",
+      "engine/replay.js": "25980e5f81c3c4caae47f49fc62b14ee01f5d246e4bf914660e5890b1c63bbf0",
+      "engine/runtime.js": "41b4de25727470bd9bbcb0770cb1f94171d7a7c9f8b520287c0ba1811748fbdf",
+      "ffa.mjs": "0ecdd15d40a645c1afd45a105486abcf0cdbfdb7527e5901739b8c5465062dc7",
+      "match.mjs": "0121d4cc2334600534412ee73f67aa660fca34238712e245d66047869eab72d2",
+      "shared.mjs": "827012cabc7902b688d727ff2ab6f7040f0e50a115de3cd8c16414c54462d640"
+    }
+  },
+  "source_sha256": "0b111b756c43a90a2ce35eb4867eab3fcf30f862de95591d0d782ea3f6b33813",
+  "policy_version": "ffa-pilot-1",
+  "test_policy": false,
+  "opponents": [
+    {
+      "id": "locust",
+      "name": "蝗虫",
+      "api": "show1",
+      "sha256": "68f7f2b58623df18e0ee2fee960d115ff80b5f17375d24fd4e74e1783a0775fb"
+    },
+    {
+      "id": "blitz",
+      "name": "闪电战",
+      "api": "show1",
+      "sha256": "7bf6fa1f877a7064f35867f8aae02f1a5bb551abb38d352b1fa5756b33e895d7"
+    },
+    {
+      "id": "fortress",
+      "name": "铁壁",
+      "api": "show1",
+      "sha256": "1fd1f311a1af0f5f889651bd1161948b5924b737f4debe381559a6fb725dd810"
+    }
+  ],
+  "games": [
+    {
+      "id": "s11-r0",
+      "seats": [
+        "current",
+        "locust",
+        "blitz",
+        "fortress"
+      ],
+      "turns": 600,
+      "winner": -1,
+      "reason": "turn-limit",
+      "ranks": [
+        4,
+        1,
+        1,
+        1
+      ],
+      "alive": [
+        1,
+        2,
+        3
+      ],
+      "points": [
+        0,
+        2,
+        2,
+        2
+      ],
+      "faults": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "actions_sha256": "1482768508c74a995707a44c0a38ff1c9da92748592ceef841df2f995e3fb832",
+      "terminal_sha256": "da8f885756ce8a42a0cacb8b4a4f817205ec7aff48ff8bb985482bef73b5d7bc",
+      "replay_sha256": "7ef1a6f180b6d329c929268adc195eafbfeb2f7b6717e8b2c0050741c8d9410c",
+      "requested_seed": 11,
+      "size": 18,
+      "cap": 600
+    },
+    {
+      "id": "s11-r1",
+      "seats": [
+        "locust",
+        "blitz",
+        "fortress",
+        "current"
+      ],
+      "turns": 600,
+      "winner": -1,
+      "reason": "turn-limit",
+      "ranks": [
+        4,
+        1,
+        1,
+        1
+      ],
+      "alive": [
+        1,
+        2,
+        3
+      ],
+      "points": [
+        0,
+        2,
+        2,
+        2
+      ],
+      "faults": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "actions_sha256": "3413b5bfacd751ad7d3e3f6800729fe10214516de9fd8adb829b50977836f7ed",
+      "terminal_sha256": "106eee50edce51464646c4d6d923a5673f64c8ccf7f889f206634b423644e050",
+      "replay_sha256": "e77ac6b7de4edee41c629a2574dbefaf13721ea1befdda71be8fd284aa9c3445",
+      "requested_seed": 11,
+      "size": 18,
+      "cap": 600
+    },
+    {
+      "id": "s11-r2",
+      "seats": [
+        "blitz",
+        "fortress",
+        "current",
+        "locust"
+      ],
+      "turns": 600,
+      "winner": -1,
+      "reason": "turn-limit",
+      "ranks": [
+        4,
+        1,
+        1,
+        1
+      ],
+      "alive": [
+        1,
+        2,
+        3
+      ],
+      "points": [
+        0,
+        2,
+        2,
+        2
+      ],
+      "faults": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "actions_sha256": "0d4044f91ba21f897a4f49262459c8e35825d5051e592131318ebefaa506445c",
+      "terminal_sha256": "59b8f64a847a3bfb06a2a2c7acbe055e96c9c40518f4ac5d2fc4d59207067af9",
+      "replay_sha256": "1bf53db4b2206c87e6c90271f7718aaa5dbe3553024759127742f3caf2506d8f",
+      "requested_seed": 11,
+      "size": 18,
+      "cap": 600
+    },
+    {
+      "id": "s11-r3",
+      "seats": [
+        "fortress",
+        "current",
+        "locust",
+        "blitz"
+      ],
+      "turns": 600,
+      "winner": -1,
+      "reason": "turn-limit",
+      "ranks": [
+        4,
+        1,
+        1,
+        1
+      ],
+      "alive": [
+        1,
+        2,
+        3
+      ],
+      "points": [
+        0,
+        2,
+        2,
+        2
+      ],
+      "faults": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "actions_sha256": "bf98b6eaa8f10579cafe7155edf6c28123b397728f99a176214008a04464cebf",
+      "terminal_sha256": "3a270955c3547bc8989bde369a6783110cc589f8065c41a5111ee3e6ebf8f4a3",
+      "replay_sha256": "3067ce0a405f31d9f71c7585b6b2dc7fb97224e3be2876f86c0f6b312552244d",
+      "requested_seed": 11,
+      "size": 18,
+      "cap": 600
+    }
+  ],
+  "faults": [],
+  "replays": [
+    {
+      "id": "s11-r0",
+      "file": "replays/s11-r0.json.gz",
+      "encoding": "gzip",
+      "size": 1919291,
+      "sha256": "7ef1a6f180b6d329c929268adc195eafbfeb2f7b6717e8b2c0050741c8d9410c",
+      "turns": 600,
+      "winner": -1,
+      "reason": "turn-limit",
+      "actions_sha256": "1482768508c74a995707a44c0a38ff1c9da92748592ceef841df2f995e3fb832",
+      "terminal_sha256": "da8f885756ce8a42a0cacb8b4a4f817205ec7aff48ff8bb985482bef73b5d7bc"
+    },
+    {
+      "id": "s11-r1",
+      "file": "replays/s11-r1.json.gz",
+      "encoding": "gzip",
+      "size": 1915733,
+      "sha256": "e77ac6b7de4edee41c629a2574dbefaf13721ea1befdda71be8fd284aa9c3445",
+      "turns": 600,
+      "winner": -1,
+      "reason": "turn-limit",
+      "actions_sha256": "3413b5bfacd751ad7d3e3f6800729fe10214516de9fd8adb829b50977836f7ed",
+      "terminal_sha256": "106eee50edce51464646c4d6d923a5673f64c8ccf7f889f206634b423644e050"
+    },
+    {
+      "id": "s11-r2",
+      "file": "replays/s11-r2.json.gz",
+      "encoding": "gzip",
+      "size": 1916931,
+      "sha256": "1bf53db4b2206c87e6c90271f7718aaa5dbe3553024759127742f3caf2506d8f",
+      "turns": 600,
+      "winner": -1,
+      "reason": "turn-limit",
+      "actions_sha256": "0d4044f91ba21f897a4f49262459c8e35825d5051e592131318ebefaa506445c",
+      "terminal_sha256": "59b8f64a847a3bfb06a2a2c7acbe055e96c9c40518f4ac5d2fc4d59207067af9"
+    },
+    {
+      "id": "s11-r3",
+      "file": "replays/s11-r3.json.gz",
+      "encoding": "gzip",
+      "size": 1916076,
+      "sha256": "3067ce0a405f31d9f71c7585b6b2dc7fb97224e3be2876f86c0f6b312552244d",
+      "turns": 600,
+      "winner": -1,
+      "reason": "turn-limit",
+      "actions_sha256": "bf98b6eaa8f10579cafe7155edf6c28123b397728f99a176214008a04464cebf",
+      "terminal_sha256": "3a270955c3547bc8989bde369a6783110cc589f8065c41a5111ee3e6ebf8f4a3"
+    }
+  ],
+  "recoveries": [],
+  "metrics": {
+    "games": 4,
+    "wins": 3,
+    "draws": 6,
+    "losses": 3,
+    "points": 6,
+    "comparisons": 12,
+    "sole_wins": 0,
+    "ties_or_shared": 4,
+    "alive_at_cap": 3,
+    "seats": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "seeds": [
+      11
+    ],
+    "groups": [
+      "basic"
+    ],
+    "map_rate": [
+      {
+        "seed": 11,
+        "points": 6,
+        "comparisons": 12,
+        "rate": 0.5
+      }
+    ]
+  }
+}

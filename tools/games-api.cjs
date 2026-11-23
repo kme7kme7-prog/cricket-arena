@@ -98,6 +98,18 @@ function mountGamesApi({
   // ---- GET /api/games -----------------------------------------------------
   if (p === '/api/games') {
     const matches = Array.isArray(store?.matches) ? store.matches : [];
+
+    // 每个模式自己的局数与人数。可按规则串精确筛：一局四人混战的 rules 是
+    // cricket-arena/ffa-standard-1.0.0，双人原版是 duel-standard-2.0.1，
+    // 断粮是 duel-supply-2.0.1，互不为子串（这里不用 includes 那种模糊
+    // 匹配，"standard" 是 "ffa-standard" 的子串，会算错）。
+    const modeTally = (rules) => {
+      const mine = matches.filter((m) => String(m.rules || '') === rules);
+      const names = new Set();
+      for (const m of mine) for (const s of m.seats || []) if (s && s.name) names.add(s.name);
+      return {played: mine.length, entrants: names.size};
+    };
+
     const games = CATALOGUE.map((game) => {
       const available = engineReady(game.id);
       const {matches: played, entrants} = available
@@ -109,7 +121,12 @@ function mountGamesApi({
         blurb: game.blurb,
         href: game.href,
         available,
-        modes: game.modes.map((m) => ({id: m.id, name: m.name, rules: m.rules})),
+        // 两级导航的第二级：每个模式的局数与人数。将军棋页面靠这两个数字
+        // 告诉人三个变体各自现在有多少数据，而不是三个空卡。
+        modes: game.modes.map((m) => {
+          const t = available ? modeTally(m.rules) : {played: 0, entrants: 0};
+          return {id: m.id, name: m.name, rules: m.rules, played: t.played, entrants: t.entrants};
+        }),
         matches: played,
         entrants,
       };

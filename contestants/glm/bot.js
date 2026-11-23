@@ -174,14 +174,16 @@ function decide(o) {
     reserve = Math.max(12, M.threat + 8, Math.floor(ga * 0.55));
   }
 
-  let bestScore = -1e30, bestMove = null;
+  let bestScore = -1e30, bestMove = null, bestSrc = -1;
   const consider = (s, d, split, score) => {
     if (d < 0 || d > 3) return;
     const t = tgt(s, d);
     score += oscPenalty(s, t);
+    if (s === M.lastSrc && M.turn - (M.lastSrcTurn || 0) <= 3) score -= 14;
     if (score > bestScore) {
       bestScore = score;
       bestMove = { s, d, split };
+      bestSrc = s;
     }
   };
 
@@ -189,7 +191,7 @@ function decide(o) {
 
   // === 每个源做近距 wave（半径 = min(24, ...)）===
   const top = big.slice().sort((x, y) => M.arm[y] - M.arm[x]).slice(0, 12);
-  const RAD = 15;
+  const RAD = 24;
   for (const s of top) {
     const a = M.arm[s];
     const force0 = a - 1;
@@ -204,7 +206,7 @@ function decide(o) {
       let ts;
       if (M.owner[i] === 1 && M.lastEnemy[i] === turn) {
         if (i === M.enemyGen) ts = 25000;
-        else { ts = 320 + Math.min(200, M.arm[i] * 1.6); if (M.terrain[i] === 2) ts += 180; }
+        else { ts = 150 + Math.min(200, M.arm[i] * 1.6); if (M.terrain[i] === 2) ts += 180; }
       } else if (M.terrain[i] === 2) {
         if (M.arm[i] > cityBudget) continue;
         ts = 420;
@@ -241,7 +243,7 @@ function decide(o) {
     }
   }
 
-  // === 邻步快速扩张 ===
+// === 邻步快速扩张 ===
   for (const s of big) {
     const a = M.arm[s], isGen = s === gen;
     if (isGen && a <= reserve) continue;
@@ -270,6 +272,7 @@ function decide(o) {
   if (bestMove) {
     const m = mv(bestMove.s, bestMove.d, bestMove.split);
     pushHist(bestMove.s, tgt(bestMove.s, bestMove.d));
+    M.lastSrc = bestSrc; M.lastSrcTurn = M.turn;
     return m;
   }
 

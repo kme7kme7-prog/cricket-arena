@@ -371,9 +371,30 @@
     }
   }
 
+  // 将军棋有两个双人变体，共用一个天梯页。
+  // ?mode=supply 看断粮，其余（含无参数）看原版。
+  // 四人混战是独立页面，这里不处理。
+  function currentMode() {
+    const mode = new URLSearchParams(location.search).get('mode');
+    return mode === 'supply' ? 'supply' : 'standard';
+  }
+
+  function syncVariantLinks() {
+    const mode = currentMode();
+    for (const link of document.querySelectorAll('.variant[data-variant]')) {
+      const v = link.dataset.variant;
+      if (v === 'ffa') continue; // 独立页面，不参与页内选中
+      link.classList.toggle('selected', v === mode);
+      if (v === mode) link.setAttribute('aria-current', 'page');
+      else link.removeAttribute('aria-current');
+    }
+  }
+
   async function refresh() {
     try {
-      renderState(await api('/api/state'));
+      const mode = currentMode();
+      syncVariantLinks();
+      renderState(await api('/api/state?mode=' + encodeURIComponent(mode)));
     } catch {
       $('queue-label').textContent = '暂时无法连接赛场，正在重试';
     } finally {

@@ -52,7 +52,7 @@ h1 {
 }
 
 h1 span {
-  display: block;
+  display: inline;
   color: var(--accent);
 }
 

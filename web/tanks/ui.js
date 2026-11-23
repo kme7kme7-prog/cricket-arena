@@ -276,8 +276,9 @@
     const total = rows.length;
 
     if (note) {
+      // 端点的 note 自己就写了「13 位选手 · 5 场已记录」，不要在前面再拼一个人数。
       note.textContent = total
-        ? `${total} 位选手 · ${state.note || ''}`
+        ? (state.note || `${total} 位选手`)
         : '还没有计分的对局';
     }
 

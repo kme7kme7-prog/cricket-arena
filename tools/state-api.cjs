@@ -68,7 +68,7 @@ function matchDeltas({store, computeElo}) {
   return deltas;
 }
 
-function buildRankings({store, computeElo, loadRoster}) {
+function buildRankings({store, computeElo, loadRoster, mode}) {
   let bots = [];
   try {
     bots = loadRoster();
@@ -81,7 +81,15 @@ function buildRankings({store, computeElo, loadRoster}) {
 
   // 与 /api/elo 一致：只看计入天梯的双人局。四人混战在 store.matches 里
   // 也是 rated，但席位是四个，进不了这里的两栏天梯，不能拿来算名次。
-  return computeElo(store.matches.filter((m) => m.rated !== false && m.seats?.length === 2)).map((r) => {
+  //
+  // mode 区分双人原版与双人断粮。两种规则是两套分，不能混在一个榜里，
+  // 否则同一份稿在两个规则下的成绩会互相抵消。
+  const wantRules = mode === 'supply' ? 'duel-supply' : 'duel-standard';
+  return computeElo(store.matches.filter((m) =>
+    m.rated !== false &&
+    m.seats?.length === 2 &&
+    String(m.rules || '').includes(wantRules)
+  )).map((r) => {
     const bot = byName.get(r.name);
     // 老页面的字段名照旧保留，本地没有的（模型名、思考强度、击杀、得分）留空，
     // 由页面显示成“—”。宁可空着，也不要填一个看起来很像真的数字。
@@ -112,11 +120,15 @@ function buildRankings({store, computeElo, loadRoster}) {
   });
 }
 
-function buildMatches({store, computeElo}) {
+function buildMatches({store, computeElo, mode}) {
   const deltas = matchDeltas({store, computeElo});
   const out = [];
+  // 只列当前模式的对局。原版和断粮混在一起列，会让场边席播一局
+  // 和你正在看的榜无关的比赛。
+  const wantRules = mode === 'supply' ? 'duel-supply' : 'duel-standard';
   for (const m of store.matches) {
     if (!Array.isArray(m.seats) || m.seats.length !== 2) continue;
+    if (!String(m.rules || '').includes(wantRules)) continue;
     const seatDelta = deltas.get(m) || [0, 0];
     const blueWon = /蓝方/.test(String(m.result || ''));
     const redWon = /红方/.test(String(m.result || ''));
@@ -177,8 +189,11 @@ module.exports = function mountStateApi({json, res, url, store, computeElo, load
   }
 
   if (p === '/api/state') {
-    const rankings = buildRankings({store, computeElo, loadRoster});
-    const matches = buildMatches({store, computeElo});
+    // ?mode=supply 看断粮榜，其余看原版榜。两种规则是两套分，不能混合。
+    const modeParam = url.searchParams.get('mode');
+    const mode = modeParam === 'supply' ? 'supply' : 'standard';
+    const rankings = buildRankings({store, computeElo, loadRoster, mode});
+    const matches = buildMatches({store, computeElo, mode});
     const seeds = [...new Set(matches.map((m) => m.mapId))];
     json(res, 200, {
       ok: true,

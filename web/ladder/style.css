@@ -1657,3 +1657,75 @@ dd {
     scroll-behavior: auto !important;
   }
 }
+
+/* 将军棋的三个变体。
+   放在 tab 上面，因为它是「你在看哪个游戏模式」这一层，
+   比「大厅 / 记录 / 指南」更靠前。
+
+   四人混战是独立页面（/ffa/），这里只当一个跳转入口，
+   点击时不做页内切换。 */
+.variants {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0 0 22px;
+}
+
+.variant {
+  display: block;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--panel);
+  text-decoration: none;
+  color: inherit;
+  font-size: 14px;
+  transition: border-color .2s, background .2s;
+}
+
+.variant span {
+  display: block;
+  font: italic 12px Georgia, serif;
+  color: var(--muted);
+  margin-bottom: 7px;
+  letter-spacing: .08em;
+}
+
+.variant small {
+  display: block;
+  margin-top: 9px;
+  font-size: 11px;
+  line-height: 1.7;
+  color: var(--muted);
+}
+
+.variant:hover {
+  border-color: var(--muted);
+}
+
+.variant.selected {
+  border-color: var(--accent);
+  background: var(--soft);
+}
+
+.variant.selected span {
+  color: var(--accent);
+}
+
+.variant:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+@media (max-width: 860px) {
+  .variants {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .variant {
+    padding: 13px 15px;
+  }
+  .variant small {
+    margin-top: 6px;
+  }
+}
