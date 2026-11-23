@@ -1,0 +1,11 @@
+astra        games  32 rate 88.0% wins 26 faults 0
+terra-bas    games  32 rate 68.2% wins 12 faults 0
+terra56      games  32 rate 64.6% wins 13 faults 0
+sol-van      games  32 rate 55.2% wins 6 faults 0
+sol56        games  32 rate 52.6% wins 4 faults 0
+locust       games  32 rate 43.2% wins 0 faults 0
+luna-sen     games  32 rate 41.7% wins 3 faults 0
+sol61        games  32 rate 41.1% wins 7 faults 0
+blitz        games  32 rate 35.9% wins 0 faults 0
+luna-max     games  32 rate 33.9% wins 0 faults 0
+fortress     games  32 rate 25.5% wins 0 faults 0
