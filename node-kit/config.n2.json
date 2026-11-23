@@ -1,0 +1,2 @@
+{"coordinator":"http://127.0.0.1:8137","name":"节点二","concurrency":3,
+ "logFile":"../_staging/node-test/n2.log","stateFile":"../_staging/node-test/n2-state.json"}

@@ -43,6 +43,11 @@ const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
 
 // 任务参数
 const LEASE_MS = 180000; // 一个任务被领走后 3 分钟内必须回报，否则重新入队
+// 续租天花板：节点可以心跳续租，但一个任务从第一次被领走到现在不能超过这个
+// 总时长。否则一个死死不变的节点（或一个只是忘记回报的 bug）能把任务永久
+// 占着，其他人永远领不到。双人局实测最长单局约 20 秒，四人局几秒，两小时
+// 上限对真实对局完全够用，对卡死的任务是个确切边界。
+const MAX_LEASE_TOTAL_MS = 2 * 60 * 60 * 1000;
 const MAX_ATTEMPTS = 3; // 同一任务最多被领走三次，之后判 failed
 const TARGET_QUEUE = Number(process.env.NODE_QUEUE_TARGET || 8); // 预排多少任务
 const MAX_TASKS = 600; // 状态文件里的任务上限
@@ -141,11 +146,16 @@ function sweep(state) {
   const t = now();
   for (const task of state.tasks) {
     if (task.status !== 'leased') continue;
-    if (!task.leaseUntil || task.leaseUntil > t) continue;
-    if (task.attempts >= MAX_ATTEMPTS) {
+    const expired = !task.leaseUntil || task.leaseUntil <= t;
+    // 续租也有天花板：见 MAX_LEASE_TOTAL_MS。
+    const tooLong = task.leasedAt && t - task.leasedAt > MAX_LEASE_TOTAL_MS;
+    if (!expired && !tooLong) continue;
+    if (task.attempts >= MAX_ATTEMPTS || tooLong) {
       task.status = 'failed';
       task.finishedAt = t;
-      task.error = '被领走 ' + task.attempts + ' 次都没有回报（节点掉线或超时），判定失败';
+      task.error = tooLong
+        ? '被占用超过 ' + Math.round(MAX_LEASE_TOTAL_MS / 3600000) + ' 小时仍未回报，判定失败'
+        : '被领走 ' + task.attempts + ' 次都没有回报（节点掉线或超时），判定失败';
       changed = true;
       continue;
     }
@@ -748,7 +758,12 @@ function mountNodesApi({json, res, url, req, store, loadRoster}) {
           continue;
         }
         if (task.status === 'leased' && task.leasedTo === node.id) {
-          // 续租：节点还活着，任务还在跑。
+          // 续租：节点还活着，任务还在跑。但续租不能越过总时长天花板，
+          // 否则一个卡死但一直在心跳的节点能把任务永久占住。
+          if (task.leasedAt && now() - task.leasedAt > MAX_LEASE_TOTAL_MS) {
+            cancel.push(taskId);
+            continue;
+          }
           task.leaseUntil = now() + LEASE_MS;
           dirty = true;
         } else if (task.status === 'queued') {
@@ -757,6 +772,7 @@ function mountNodesApi({json, res, url, req, store, loadRoster}) {
           task.leasedTo = node.id;
           task.attempts++;
           task.leaseUntil = now() + LEASE_MS;
+          if (!task.leasedAt) task.leasedAt = now();
           dirty = true;
         } else {
           cancel.push(taskId);

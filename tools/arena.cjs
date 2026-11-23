@@ -146,9 +146,32 @@ function loadRoster() {
     }
   }
 
-  // Entries under training/authoring-v3/*/workspace/entries/<name>/bot.js are the
-  // real competition submissions. They take the native 2-D interface the cores
-  // produce, so they run unmodified.
+  // 正式参赛稿。
+  //
+  // 两个来源：
+  //   contestants/<id>/bot.js                     发给外部 AI 写的工作区
+  //   training/authoring-v3/<game>/workspace/entries/<id>/bot.js   旧的工作区布局
+  //
+  // 两边都用原生二维接口，不用转换就能跑。contestants 优先，因为那是现在
+  // 实际在用的一批。
+  const contestantsDir = path.join(ROOT, 'contestants');
+  if (fs.existsSync(contestantsDir)) {
+    const LABEL = {deepseek: 'DeepSeek', glm: 'GLM 5.3', glmflash: 'GLM 5.3 Flash'};
+    for (const name of fs.readdirSync(contestantsDir)) {
+      const file = path.join(contestantsDir, name, 'bot.js');
+      if (!fs.existsSync(file)) continue;
+      const bytes = fs.readFileSync(file);
+      if (bytes.length === 0 || bytes.length > 65536) continue;
+      out.push({
+        id: 'contestant-' + name,
+        name: LABEL[name] || name,
+        file,
+        code: bytes.toString('utf8'),
+        kind: 'entry',
+      });
+    }
+  }
+
   for (const area of ['ffa', 'duel']) {
     const dir = path.join(ROOT, 'training', 'authoring-v3', area, 'workspace', 'entries');
     if (!fs.existsSync(dir)) continue;
@@ -463,6 +486,27 @@ function isLegalDuelAction(action, state) {
   return true;
 }
 
+// 打满回合时按领地分高下。
+//
+// 返回的字符串要能被前端的 /胜|负|平|夺/ 识别，也要能被 computeElo 的
+// /蓝方/ /红方/ 抓到，否则这场对局不会进榜。
+function decideByLand(core, state) {
+  let blue = 0;
+  let red = 0;
+  try {
+    const frame = core.frame(state);
+    for (const cell of frame.cells) {
+      if (cell.owner === 0) blue++;
+      else if (cell.owner === 1) red++;
+    }
+  } catch {
+    return '判平';
+  }
+  if (blue === red) return '判平（领地 ' + blue + ':' + red + '）';
+  const winner = blue > red ? '蓝方' : '红方';
+  return winner + '领地领先而胜（' + blue + ':' + red + '）';
+}
+
 async function playDuel({rules = 'standard', blue, red, seed, maxTurns = 1800}) {
   const engine = ENGINE[rules];
   if (!engine) throw new Error('未知对局规则：' + rules);
@@ -500,11 +544,17 @@ async function playDuel({rules = 'standard', blue, red, seed, maxTurns = 1800}) 
       if (state.done || state.winner >= 0) {
         result = state.winner >= 0
           ? '第 ' + state.time + ' 回合，' + (state.winner === 0 ? '蓝方' : '红方') + '夺取对方主城'
-          : '打满 ' + state.time + ' 回合，判平';
+          : '打满 ' + state.time + ' 回合，' + decideByLand(core, state);
         break;
       }
       if (state.time >= maxTurns) {
-        result = '打满 ' + maxTurns + ' 回合，判平';
+        // 回合用完时按领地判高下，不只认夺主城。
+        //
+        // 冻结内核只在夺主城时设 winner，所以原来打满一律判平。这会让「不动」
+        // 变成安全策略：一个只返回等待的 bot 能拿到 5 平 1 负，而认真下棋的
+        // 起始包是 3 胜 3 负。实测还见过占 425:1 领地仍然判平的对局。
+        // 判定放在这一层，不动内核。
+        result = '打满 ' + maxTurns + ' 回合，' + decideByLand(core, state);
         break;
       }
       if (performance.now() - started > MATCH_TIMEOUT_MS) {

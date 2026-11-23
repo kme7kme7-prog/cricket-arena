@@ -23,6 +23,7 @@ function nb2(i, out) {
 }
 
 function update(o) {
+  if (M.visitCount && M.turn % 20 === 0) { for (let k = 0; k < M.visitCount.length; k++) M.visitCount[k] *= 0.5; }
   const H = M.H, W = M.W;
   M.turn = o.timestep;
   M.myCells = []; M.big = []; M.visibleEnemy = [];
