@@ -155,6 +155,20 @@ function act(o) {
     }
   }
   const genKeep = Math.max(1, Math.min(guardWant, Math.max(1, genArmy - 1)));
+  // 主城危险模式：只在「敌军真的可能夺城」时启动。
+  // 判定用「敌堆到主城时的剩余兵力」估计，而不是固定半径。
+  let genHold = false;
+  if (myGen >= 0) {
+    const gr = (myGen / W) | 0, gc = myGen - gr * W;
+    for (let i = 0; i < N; i++) {
+      if (!en[i] || army[i] < 3) continue;
+      const r = (i / W) | 0, c = i - r * W;
+      const dd = Math.abs(r - gr) + Math.abs(c - gc);
+      if (dd > 15) continue;
+      // 它走到主城时至少还剩这么多兵
+      if (army[i] - dd > genArmy) { genHold = true; break; }
+    }
+  }
 
   // ---------- B) 扩张：只要有一格能占，就必须占 ----------
   let capBest = null, capScore = -Infinity;
@@ -174,6 +188,13 @@ function act(o) {
         const tA = army[j];
         if (full <= tA) continue;
         if (a - full < keep) continue;
+        // 主城出击门槛：攒兵比乱送兵值钱。
+        if (isGen) {
+          if (genHold) continue;
+          const valuable = (gen[j] && en[j]) || city[j] || en[j] ||
+            openCnt[j] >= 2 || tA >= 2 || a >= 12;
+          if (!valuable) continue;
+        }
         let v = 120;
         if (gen[j] && en[j]) v = 1e9;
         else if (city[j]) v = en[j] ? 2300 : 3400;
@@ -209,6 +230,8 @@ function act(o) {
         if (growD[j] >= di) continue;
         // 等兵力互搬没有收益：会形成 2<->2 死循环
         if (a === army[j]) continue;
+        // 主城危险时留在原地攒兵（它是唯一稳定产兵源）
+        if (isGen && genHold) continue;
         let sc = 500 + a * 3 + Math.min(army[j], 300) * 3;
         if (openCnt[j] > 0) sc += 600;
         if (isGen) sc -= 350;

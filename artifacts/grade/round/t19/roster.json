@@ -1,0 +1,30 @@
+[
+  {
+    "id": "terra-bas",
+    "name": "terra-bas",
+    "api": "show1",
+    "source": "../../wrapped/terra-bastion.js",
+    "sha256": "960a9c21a2e4cdf5fe1c33ec4c6ac2da66317dc1ee574a5c6fa2ca79ae0b8d8a"
+  },
+  {
+    "id": "sol-van",
+    "name": "sol-van",
+    "api": "show1",
+    "source": "../../wrapped/sol-vanguard.js",
+    "sha256": "ba3d0e77dc7e5cba02c3608a9af13aa107d6d44f83eccf7a1419b9825ec27e4f"
+  },
+  {
+    "id": "luna-sen",
+    "name": "luna-sen",
+    "api": "show1",
+    "source": "../../wrapped/luna-sentinel.js",
+    "sha256": "3dfa425e90ace86e41b272e78be1d8f5991e7c5c630eee67bf929e7be7a3524b"
+  },
+  {
+    "id": "locust",
+    "name": "locust",
+    "api": "show1",
+    "source": "../../../../training/authoring-v3/ffa/workspace/engine/opponents/locust.js",
+    "sha256": "68f7f2b58623df18e0ee2fee960d115ff80b5f17375d24fd4e74e1783a0775fb"
+  }
+]
