@@ -41,12 +41,13 @@ for (const job of plan.jobs) {
   const file = path.join(runDir, job.id, 'verified.json');
   if (!fs.existsSync(file)) { console.log('FAULT', job.id); continue; }
   const v = JSON.parse(fs.readFileSync(file, 'utf8'));
-  const seat = job.seats.indexOf('a');
+  const target = seats[0].id;
+  const seat = job.seats.indexOf(target);
   if (seat < 0) continue;
   const win = v.winner === seat;
   const pts = v.ranks.reduce((s, other, i) => i === seat ? s : s + (v.ranks[seat] < other ? 1 : v.ranks[seat] === other ? 0.5 : 0), 0);
   for (const id of job.seats) {
-    if (id === 'a') continue;
+    if (id === target) continue;
     const it = table.get(id) || {games: 0, pts: 0, wins: 0};
     it.games++; it.pts += pts; it.wins += win ? 1 : 0;
     table.set(id, it);

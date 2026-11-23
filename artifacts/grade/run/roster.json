@@ -1,0 +1,30 @@
+[
+  {
+    "id": "probe",
+    "name": "probe",
+    "api": "modern",
+    "source": "../../../starter-ffa/bot.js",
+    "sha256": "0b111b756c43a90a2ce35eb4867eab3fcf30f862de95591d0d782ea3f6b33813"
+  },
+  {
+    "id": "sol",
+    "name": "sol",
+    "api": "modern",
+    "source": "../../../starter-ffa/coaches/sol.js",
+    "sha256": "321aeaaf3f85313d0b57824c3b44f9f94cbdf8136b8d1312ab1ad04bd3601576"
+  },
+  {
+    "id": "terra",
+    "name": "terra",
+    "api": "modern",
+    "source": "../../../starter-ffa/coaches/terra.js",
+    "sha256": "e2528d194dd2ff7d5f634bee556941f867a9405db59a4821242556d7f6cf2b67"
+  },
+  {
+    "id": "luna",
+    "name": "luna",
+    "api": "modern",
+    "source": "../../../starter-ffa/coaches/luna.js",
+    "sha256": "384e0cc754e5f75c861e9c2b16dee34e60bb79f019afe418bad31cad166a091f"
+  }
+]

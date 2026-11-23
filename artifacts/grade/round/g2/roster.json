@@ -1,0 +1,30 @@
+[
+  {
+    "id": "terra56",
+    "name": "terra56",
+    "api": "modern",
+    "source": "../../../../training/authoring-v3/ffa/workspace/bot-authoring/opponents/terra56.js",
+    "sha256": "e2528d194dd2ff7d5f634bee556941f867a9405db59a4821242556d7f6cf2b67"
+  },
+  {
+    "id": "sol6",
+    "name": "sol6",
+    "api": "modern",
+    "source": "../../../../training/authoring-v3/ffa/workspace/bot-authoring/opponents/sol6.js",
+    "sha256": "759eea957a4bcf46d5bf413b95fc6ff903c34ee8f8c2e52feb46cffa6b47aa13"
+  },
+  {
+    "id": "astra",
+    "name": "astra",
+    "api": "show1",
+    "source": "../../../../web/classic/bots/trial-astra-high.js",
+    "sha256": "78e422425ebbec2881d5cfc5194df09daa277db75b8c03174b04af6f6426c5e6"
+  },
+  {
+    "id": "sol61",
+    "name": "sol61",
+    "api": "show1",
+    "source": "../../../../web/classic/bots/trial-sol61-high.js",
+    "sha256": "05a9086beafef15f741d323cad018e0628a7c2f25a7769cf16fc83c13fb22a73"
+  }
+]

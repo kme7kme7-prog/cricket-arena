@@ -1,0 +1,1089 @@
+/* 蛐蛐场 · 坦克大战
+ *
+ * 排版骨架来自 /ladder/style.css（同一套分区编号、榜单 + 场边席两栏、分页条、
+ * 回放弹窗），只是把「将军棋的棋盘」换成「坦克的战场」。颜色一个值都不新增：
+ * 全部用 web/classic/web/style.css 里的变量。
+ *   --paper --panel --ink --muted --line --soft --accent --green
+ * 圆角一律 3px，分隔线一律 1px solid var(--line)。
+ *
+ * 四辆坦克的阵营色也不新造：沿用四人混战页已经在用的那四个赭红/蓝绿/土黄/
+ * 灰紫。它们不是主题色，是「第几席」的区分色，两页必须一致，否则同一个席位
+ * 在两个游戏里是两种颜色，观感上是两个系统。
+ */
+
+:root {
+  font-family: 'Microsoft YaHei', system-ui, sans-serif;
+  /* 四席标识色。取自 web/ffa/style.css 的 .seat 序列，保持全局一致。 */
+  --seat-a: #b9674f;
+  --seat-b: #568999;
+  --seat-c: #b49a50;
+  --seat-d: #847b9d;
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+h1 {
+  font-family: Georgia, 'Songti SC', SimSun, serif;
+  font-weight: 400;
+  font-size: clamp(30px, 3.4vw, 46px);
+  line-height: 1.28;
+  letter-spacing: -0.01em;
+}
+
+h1 span {
+  display: inline;
+  color: var(--accent);
+}
+
+h2 {
+  font-family: Georgia, 'Songti SC', SimSun, serif;
+  font-weight: 400;
+  font-size: 21px;
+  line-height: 1.4;
+}
+
+h3 {
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+code {
+  font-family: Consolas, monospace;
+  font-size: 0.92em;
+  background: var(--soft);
+  border-radius: 3px;
+  padding: 1px 4px;
+}
+
+/* ---- 与观赛台全局表的差异 ---------------------------------------------
+ * /classic/web/style.css 是观赛台（.desk）的三栏布局：main 被判成
+ * 「左栏 · 棋盘 · 右栏」，canvas 带 7px 面板边框。本页不是观赛台，
+ * 所以在这里显式改回来，而不是另抄一套颜色与控件样式。
+ */
+
+main {
+  display: block;
+  min-height: 0;
+}
+
+canvas {
+  border: 0;
+  max-height: none;
+  aspect-ratio: auto;
+  background: none;
+  box-shadow: none;
+  outline: 0;
+}
+
+.shell {
+  max-width: 1360px;
+  margin: 0 auto;
+  padding: 0 clamp(18px, 3vw, 44px) 60px;
+}
+
+/* ---- 页头 -------------------------------------------------------------- */
+
+.masthead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  min-height: 72px;
+  border-bottom: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+
+.masthead .brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 16px;
+  letter-spacing: 0.02em;
+}
+
+.masthead .brand-mark {
+  display: grid;
+  gap: 3px;
+  transform: skewY(-11deg);
+  width: 26px;
+}
+
+.masthead .brand-mark b {
+  display: block;
+  height: 6px;
+  background: #829a77;
+  transform: skewX(-12deg);
+  border-radius: 1px;
+}
+
+.masthead .brand-mark b:nth-child(2) {
+  background: #bb8861;
+  transform: translateX(-3px) skewX(-12deg);
+}
+
+.crumbs {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 12px;
+  color: var(--muted);
+  letter-spacing: 0.04em;
+}
+
+.crumbs a:hover {
+  color: var(--ink);
+}
+
+.crumbs i {
+  font-style: normal;
+  color: var(--line);
+}
+
+.crumbs b {
+  font-weight: 400;
+  color: var(--ink);
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  font-size: 13px;
+}
+
+.header-actions a {
+  color: var(--muted);
+}
+
+.header-actions a:hover {
+  color: var(--ink);
+}
+
+.icon-button {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+}
+
+.icon-button:hover {
+  color: var(--ink);
+  border-color: var(--muted);
+}
+
+/* ---- 页头标题区 -------------------------------------------------------- */
+
+.page-heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 30px;
+  padding: clamp(26px, 4vw, 46px) 0 clamp(20px, 3vw, 32px);
+  flex-wrap: wrap;
+}
+
+.page-title p {
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.9;
+  max-width: 46ch;
+  margin-top: 14px;
+}
+
+.eyebrow {
+  font-size: 10px;
+  letter-spacing: 0.2em;
+  color: var(--muted);
+  margin-bottom: 12px;
+}
+
+.season-stats {
+  display: flex;
+  gap: clamp(18px, 3vw, 40px);
+  border-left: 1px solid var(--line);
+  padding-left: clamp(18px, 3vw, 40px);
+}
+
+.season-stats div {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.season-stats strong {
+  font-family: Georgia, 'Songti SC', SimSun, serif;
+  font-weight: 400;
+  font-size: 27px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.season-stats span {
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  color: var(--muted);
+}
+
+/* ---- 标签页 ------------------------------------------------------------ */
+
+.tabs {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 26px;
+  flex-wrap: wrap;
+}
+
+.tab-links {
+  display: flex;
+  gap: 4px;
+}
+
+.tab-links button {
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: none;
+  padding: 12px 14px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.tab-links button:hover {
+  background: none;
+  color: var(--ink);
+}
+
+.tab-links button.selected {
+  color: var(--ink);
+  border-bottom-color: var(--accent);
+}
+
+.tabs .aside {
+  font-size: 11px;
+  color: var(--muted);
+  padding-bottom: 10px;
+}
+
+/* ---- 面板 -------------------------------------------------------------- */
+
+.panel {
+  display: block;
+}
+
+.surface {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+}
+
+.hall-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.62fr) minmax(290px, 0.86fr);
+  gap: clamp(16px, 2.2vw, 28px);
+  align-items: start;
+}
+
+.ranking-panel {
+  padding: clamp(18px, 2.2vw, 26px);
+  min-width: 0;
+}
+
+.section-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 18px;
+  flex-wrap: wrap;
+}
+
+.section-heading h2,
+.section-heading h3 {
+  margin-top: 4px;
+}
+
+.section-index {
+  display: block;
+  font-size: 9px;
+  letter-spacing: 0.18em;
+  color: var(--muted);
+}
+
+.quiet {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+/* ---- 榜单表 ------------------------------------------------------------ */
+
+.board-table {
+  overflow-x: auto;
+  margin: 0 -4px;
+}
+
+.leaderboard {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  min-width: 560px;
+}
+
+.leaderboard th {
+  text-align: left;
+  font-weight: 400;
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  color: var(--muted);
+  padding: 0 8px 10px;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+.leaderboard td {
+  padding: 12px 8px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+}
+
+.leaderboard tbody tr:hover {
+  background: var(--soft);
+}
+
+.leaderboard tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.leaderboard .rank {
+  font-family: Georgia, 'Songti SC', SimSun, serif;
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  width: 46px;
+}
+
+.leaderboard tr.top .rank {
+  color: var(--accent);
+}
+
+.leaderboard .who b {
+  display: block;
+  font-weight: 500;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.leaderboard .who small {
+  display: block;
+  color: var(--muted);
+  font-size: 10px;
+  margin-top: 4px;
+  line-height: 1.5;
+}
+
+.leaderboard .rating {
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.leaderboard .rating small {
+  color: var(--muted);
+  font-size: 10px;
+  margin-left: 4px;
+}
+
+/* 席位色点：同一个选手在榜单里也带自己的颜色，和战场上对得上。 */
+.seat-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  margin-right: 7px;
+  vertical-align: middle;
+  background: var(--muted);
+}
+
+.seat-dot.a { background: var(--seat-a); }
+.seat-dot.b { background: var(--seat-b); }
+.seat-dot.c { background: var(--seat-c); }
+.seat-dot.d { background: var(--seat-d); }
+
+.record {
+  display: flex;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.record b {
+  font-weight: 400;
+  color: var(--ink);
+}
+
+.pagination {
+  display: flex;
+  gap: 5px;
+  justify-content: center;
+  margin-top: 18px;
+  flex-wrap: wrap;
+}
+
+.pagination button {
+  min-width: 30px;
+  padding: 5px 9px;
+  font-size: 11px;
+  color: var(--muted);
+  border-color: transparent;
+}
+
+.pagination button[aria-current='page'] {
+  color: var(--ink);
+  border-color: var(--line);
+  background: var(--soft);
+}
+
+.board-note {
+  margin-top: 14px;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  line-height: 1.7;
+}
+
+/* ---- 战场 -------------------------------------------------------------- */
+
+.spectator {
+  padding: clamp(16px, 2vw, 22px);
+  position: sticky;
+  top: 16px;
+  min-width: 0;
+}
+
+.live-label {
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  color: var(--accent);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  padding: 3px 7px;
+  white-space: nowrap;
+}
+
+.arena-preview {
+  position: relative;
+  width: 100%;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  overflow: hidden;
+  background: var(--soft);
+  display: block;
+  line-height: 0;
+}
+
+.arena-preview canvas {
+  width: 100%;
+  height: auto;
+  display: block;
+  image-rendering: pixelated;
+}
+
+.watch-overlay {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 9px 12px;
+  font-size: 11px;
+  letter-spacing: 0.05em;
+  color: var(--on-green);
+  background: color-mix(in srgb, var(--green) 82%, transparent);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  line-height: 1.4;
+}
+
+.arena-preview:hover .watch-overlay {
+  background: var(--green);
+}
+
+/* 战场四席结算：分数、击杀、状态。 */
+.featured-info {
+  margin-top: 14px;
+}
+
+.featured-info .result-line {
+  font-family: Georgia, 'Songti SC', SimSun, serif;
+  font-size: 15px;
+  line-height: 1.6;
+  margin-bottom: 12px;
+}
+
+.featured-info .meta-line {
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.8;
+  margin-bottom: 12px;
+}
+
+.seat-rows {
+  display: grid;
+  gap: 1px;
+  background: var(--line);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.seat-row {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr) auto;
+  gap: 9px;
+  align-items: center;
+  padding: 8px 10px;
+  background: var(--panel);
+  font-size: 11px;
+}
+
+.seat-row .place {
+  font-family: Georgia, 'Songti SC', SimSun, serif;
+  font-size: 15px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.seat-row.first .place {
+  color: var(--accent);
+}
+
+.seat-row .who {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.seat-row .figs {
+  text-align: right;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.seat-row .figs b {
+  color: var(--ink);
+  font-weight: 400;
+}
+
+.seat-row.dead {
+  opacity: 0.55;
+}
+
+/* ---- 对局记录 ---------------------------------------------------------- */
+
+.match-list {
+  display: grid;
+  gap: 10px;
+}
+
+.match-card {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr) auto;
+  gap: 16px;
+  align-items: center;
+  padding: 13px 16px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  text-align: left;
+  width: 100%;
+  font-size: 12px;
+}
+
+.match-card:hover:not(:disabled) {
+  border-color: var(--muted);
+  background: var(--soft);
+}
+
+.match-card .stamp {
+  font-family: Georgia, 'Songti SC', SimSun, serif;
+  font-size: 13px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+}
+
+.match-card .line {
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.match-card .line small {
+  display: block;
+  font-size: 10px;
+  color: var(--muted);
+  margin-top: 4px;
+}
+
+.match-card .go {
+  font-size: 11px;
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+/* ---- 参赛指南 ---------------------------------------------------------- */
+
+.guide-intro {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  padding-bottom: 22px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 22px;
+  flex-wrap: wrap;
+}
+
+.guide-intro p {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 10px;
+}
+
+.guide-steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 14px;
+}
+
+.guide-steps article {
+  padding: 18px;
+  display: flex;
+  gap: 13px;
+  align-items: flex-start;
+}
+
+.guide-steps article > span {
+  font-family: Georgia, 'Songti SC', SimSun, serif;
+  font-size: 19px;
+  color: var(--accent);
+  line-height: 1;
+  padding-top: 2px;
+}
+
+.guide-steps p {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.9;
+  margin-top: 8px;
+}
+
+.rules {
+  margin-top: 18px;
+  padding: 0;
+}
+
+.rules summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 15px 18px;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+}
+
+.rules summary::-webkit-details-marker {
+  display: none;
+}
+
+.summary-mark {
+  font-size: 15px;
+  color: var(--muted);
+}
+
+.rules[open] .summary-mark {
+  transform: rotate(45deg);
+}
+
+.rules-content {
+  border-top: 1px solid var(--line);
+  padding: 18px;
+  display: grid;
+  gap: 18px;
+}
+
+.rules-content p {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.95;
+  margin-top: 8px;
+}
+
+/* ---- 回放弹窗 ---------------------------------------------------------- */
+
+dialog {
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--paper);
+  color: var(--ink);
+  padding: 0;
+  width: min(1000px, calc(100% - 28px));
+  max-height: 92dvh;
+  overflow: auto;
+  box-shadow: 0 24px 90px #0003;
+}
+
+dialog::backdrop {
+  background: color-mix(in srgb, var(--ink) 30%, transparent);
+  backdrop-filter: blur(4px);
+}
+
+.dialog-sheet {
+  padding: clamp(16px, 2.4vw, 26px);
+}
+
+.dialog-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  margin-bottom: 18px;
+}
+
+.dialog-header .eyebrow {
+  margin-bottom: 7px;
+}
+
+.replay-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 300px);
+  gap: clamp(16px, 2.4vw, 26px);
+  align-items: start;
+}
+
+.replay-stage {
+  min-width: 0;
+}
+
+.replay-stage canvas {
+  width: 100%;
+  height: auto;
+  display: block;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--soft);
+  image-rendering: pixelated;
+}
+
+.playback {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.playback input[type='range'] {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--green);
+  background: transparent;
+  border: 0;
+  padding: 0;
+}
+
+.playback output {
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  min-width: 62px;
+  text-align: right;
+}
+
+.playback select {
+  font-size: 11px;
+  padding: 4px 6px;
+}
+
+#replay-players .seat-row {
+  background: var(--panel);
+}
+
+/* ---- 空态与状态行 ------------------------------------------------------ */
+
+.empty {
+  padding: 30px 18px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.9;
+  border: 1px dashed var(--line);
+  border-radius: 3px;
+}
+
+.empty b {
+  display: block;
+  font-family: Georgia, 'Songti SC', SimSun, serif;
+  font-size: 17px;
+  font-weight: 400;
+  color: var(--ink);
+  margin-bottom: 8px;
+}
+
+.status-strip {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 11px;
+  color: var(--muted);
+  padding: 10px 0 0;
+}
+
+.status-strip i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--muted);
+  flex-shrink: 0;
+}
+
+.status-strip.live i {
+  background: #819671;
+}
+
+.status-strip.bad i {
+  background: var(--accent);
+}
+
+footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  border-top: 1px solid var(--line);
+  margin-top: 40px;
+  padding-top: 16px;
+  font-size: 11px;
+  color: var(--muted);
+  flex-wrap: wrap;
+}
+
+footer i {
+  font-style: normal;
+  color: var(--line);
+  padding: 0 7px;
+}
+
+footer a:hover {
+  color: var(--ink);
+}
+
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 34px;
+  transform: translate(-50%, 12px);
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 12px;
+  padding: 10px 16px;
+  border-radius: 3px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s, transform 0.2s;
+  z-index: 20;
+  max-width: min(420px, 86vw);
+}
+
+.toast.visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+/* ---- 窄屏 -------------------------------------------------------------- */
+
+@media (max-width: 980px) {
+  .hall-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .spectator {
+    position: static;
+  }
+
+  .replay-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .season-stats {
+    border-left: 0;
+    padding-left: 0;
+    gap: 24px;
+  }
+}
+
+@media (max-width: 680px) {
+  /* 手机上不要横向溢出。做法是：
+   *   · 榜单表把次要列（击杀/阵亡、场数）隐掉，只留名次/选手/排位分/战绩
+   *   · .board-table 显式 width:100%; min-width:0，否则作为 grid 子项
+   *     它的 min-width:auto 会被表内 520px 的 min-width 撑开，整个文档
+   *     就会比 390px 宽，右半边直接看不到也滚不到。
+   *   · 页头那行标签说明允许换行。
+   */
+  .page-heading {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 18px;
+  }
+
+  .hall-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ranking-panel {
+    min-width: 0;
+    padding: 14px;
+  }
+
+  .board-table {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* 表格在手机上的真问题是「内容宽度」而不是「容器宽度」：td 里的
+   * 战绩用 white-space:nowrap 写死，四列加起来就超过 375px，
+   * table 的自动排版又不会缩到 min-content 以下，于是被 .ranking-panel
+   * 的 overflow:hidden 截断。改成固定排版 + 允许换行 + 收紧内边距。 */
+  .leaderboard {
+    min-width: 0;
+    width: 100%;
+    table-layout: fixed;
+  }
+
+  .leaderboard th,
+  .leaderboard td {
+    padding: 10px 4px;
+  }
+
+  .leaderboard th:nth-child(1),
+  .leaderboard td:nth-child(1) {
+    width: 40px;
+  }
+
+  .leaderboard th:nth-child(3),
+  .leaderboard td:nth-child(3) {
+    width: 74px;
+  }
+
+  .leaderboard th:nth-child(4),
+  .leaderboard td:nth-child(4) {
+    width: 92px;
+  }
+
+  .leaderboard .record {
+    white-space: normal;
+    flex-wrap: wrap;
+    gap: 3px 5px;
+  }
+
+  .leaderboard .rating {
+    white-space: normal;
+    font-size: 13px;
+  }
+
+  .leaderboard th:nth-child(5),
+  .leaderboard td:nth-child(5),
+  .leaderboard th:nth-child(6),
+  .leaderboard td:nth-child(6) {
+    display: none;
+  }
+
+  .match-card {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 7px;
+  }
+
+  .match-card .stamp {
+    font-size: 11px;
+  }
+
+  .crumbs {
+    font-size: 11px;
+    flex-wrap: wrap;
+  }
+
+  .toast {
+    bottom: 18px;
+  }
+
+  .masthead {
+    min-height: 0;
+    padding: 12px 0;
+    gap: 10px;
+  }
+
+  .header-actions {
+    gap: 12px;
+    font-size: 12px;
+  }
+
+  h1 {
+    font-size: 30px;
+  }
+
+  .season-stats {
+    gap: 22px;
+  }
+
+  .tabs {
+    gap: 10px;
+  }
+
+  .tabs .aside {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}

@@ -976,7 +976,6 @@ footer a:hover {
 
   .ranking-panel {
     min-width: 0;
-    overflow: hidden;
     padding: 14px;
   }
 
@@ -984,11 +983,49 @@ footer a:hover {
     width: 100%;
     min-width: 0;
     max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
   }
 
+  /* 表格在手机上的真问题是「内容宽度」而不是「容器宽度」：td 里的
+   * 战绩用 white-space:nowrap 写死，四列加起来就超过 375px，
+   * table 的自动排版又不会缩到 min-content 以下，于是被 .ranking-panel
+   * 的 overflow:hidden 截断。改成固定排版 + 允许换行 + 收紧内边距。 */
   .leaderboard {
     min-width: 0;
     width: 100%;
+    table-layout: fixed;
+  }
+
+  .leaderboard th,
+  .leaderboard td {
+    padding: 10px 4px;
+  }
+
+  .leaderboard th:nth-child(1),
+  .leaderboard td:nth-child(1) {
+    width: 40px;
+  }
+
+  .leaderboard th:nth-child(3),
+  .leaderboard td:nth-child(3) {
+    width: 74px;
+  }
+
+  .leaderboard th:nth-child(4),
+  .leaderboard td:nth-child(4) {
+    width: 92px;
+  }
+
+  .leaderboard .record {
+    white-space: normal;
+    flex-wrap: wrap;
+    gap: 3px 5px;
+  }
+
+  .leaderboard .rating {
+    white-space: normal;
+    font-size: 13px;
   }
 
   .leaderboard th:nth-child(5),
