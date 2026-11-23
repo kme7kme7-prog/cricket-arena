@@ -40,10 +40,26 @@ async function main() {
 
   // 2. 席位轮换：24 个排列必须各不同，且都包含四个 id。
   const perms = Array.from({length: 24}, (_, i) => ffa.permutationFor(coaches, i).map((b) => b.id).join(','));
+
+  // 但「排列互不相同」不足以证明轮换公平：如果一个位置被钉死，
+  // 24 个排列仍然各不相同，只是某个选手永远坐同一个席位。
+  // 所以还要验每个选手在每个席位上的出现次数相等。
+  const seatCounts = {};
+  for (let i = 0; i < 24; i++) {
+    ffa.permutationFor(coaches, i).forEach((b, seat) => {
+      seatCounts[b.id] ||= [0, 0, 0, 0];
+      seatCounts[b.id][seat]++;
+    });
+  }
+  const balanced = coaches.every((b) => (seatCounts[b.id] || []).every((n) => n === 6));
+  const everySeat = coaches.every((b) => (seatCounts[b.id] || []).every((n) => n > 0));
+
   step('rotation', {
     unique: new Set(perms).size,
     allPermutations: new Set(perms).size === 24,
-    ok: new Set(perms).size === 24 && perms.every((p) => p.split(',').length === 4),
+    balanced,
+    seatCounts,
+    ok: new Set(perms).size === 24 && perms.every((p) => p.split(',').length === 4) && balanced && everySeat,
   });
 
   // 3. 动作归一：五整数、四元素、越界、垃圾 都要落到预期。

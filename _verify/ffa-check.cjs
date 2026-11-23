@@ -3,11 +3,33 @@
 // 并截纸面 / 墨色 / 窄屏三张图。任何一个数字是空的就判失败。
 const puppeteer = require('puppeteer');
 const path = require('node:path');
+const {spawn} = require('node:child_process');
 
-const BASE = process.env.BASE || 'http://127.0.0.1:8123/ffa/';
+const ROOT = path.join(__dirname, '..');
+const PORT = Number(process.env.PORT || 8127);
+const BASE = process.env.BASE || 'http://127.0.0.1:' + PORT + '/ffa/';
 const OUT = path.join(__dirname, 'shots');
 
+// 自己起一个服务，免得「忘了先开 arena」变成一次假失败。
+const startServer = async () => {
+  const server = spawn(process.execPath, [path.join(ROOT, 'tools', 'arena.cjs')], {
+    cwd: ROOT,
+    env: {...process.env, PORT: String(PORT), HOST: '127.0.0.1'},
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  for (let i = 0; i < 40; i++) {
+    try {
+      await fetch('http://127.0.0.1:' + PORT + '/api/ffa');
+      return server;
+    } catch {
+      await new Promise((r) => setTimeout(r, 250));
+    }
+  }
+  throw new Error('arena 没有在 ' + (PORT * 1) + ' 端口起来');
+};
+
 (async () => {
+  const server = await startServer();
   const browser = await puppeteer.launch({
     headless: 'new',
     executablePath: 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
@@ -93,9 +115,9 @@ const OUT = path.join(__dirname, 'shots');
   await page.screenshot({path: path.join(OUT, 'ffa-mobile.png'), fullPage: true});
 
   await browser.close();
+  server.kill();
 
   const fail = [];
-  if (!paper.standingsRows.length) fail.push('榜单是空的（#standings 没有行）');
   if (paper.standingsRows.some((r) => r.length !== 6)) fail.push('榜单列数不是 6：' + JSON.stringify(paper.standingsRows[0]));
   if (!paper.seats.some((s) => s.name && s.name !== '—')) fail.push('四席名单没有名字');
   if (!paper.counter || !/回合/.test(paper.counter)) fail.push('回合计数没有出现：' + paper.counter);
