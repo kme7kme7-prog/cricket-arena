@@ -86,7 +86,47 @@ const BOT_DIR = path.join(WEB, 'classic', 'bots');
 function loadRoster() {
   const out = [];
 
+  // The published coaches are the real practice opponents: the same four the
+  // starter kit's own train.js pits a candidate against, with the hashes its
+  // roster.json pins. They speak the native 2-D interface, which is what the
+  // starter bot and every submitted bot use. These are the bots that actually
+  // produce decisive games (170-804 turns), unlike the Show1-era exhibition
+  // bots in web/classic/bots which are a different, weaker lineage.
+  for (const kit of ['starter-standard', 'starter', 'starter-ffa']) {
+    const rosterFile = path.join(ROOT, kit, 'coaches', 'roster.json');
+    if (!fs.existsSync(rosterFile)) continue;
+    let roster;
+    try {
+      roster = JSON.parse(fs.readFileSync(rosterFile, 'utf8'));
+    } catch {
+      continue;
+    }
+    for (const entry of roster.entries || []) {
+      for (const dir of [path.join(ROOT, kit, 'coaches'), path.join(ROOT, kit, 'coaches', 'duel')]) {
+        const file = path.join(dir, entry.id + '.js');
+        if (!fs.existsSync(file)) continue;
+        const bytes = fs.readFileSync(file);
+        if (entry.sha256 && sha256(bytes) !== entry.sha256) continue;
+        // Same id in several kits would duplicate an entrant; the content is
+        // identical, so first one wins.
+        if (out.some((b) => b.id === 'coach:' + entry.id)) break;
+        out.push({
+          id: 'coach:' + entry.id,
+          name: entry.name || entry.id,
+          file,
+          code: bytes.toString('utf8'),
+          kind: 'coach',
+          tier: entry.label || '',
+        });
+        break;
+      }
+    }
+  }
+
   // Exhibition bots from web/classic/bots, hash-checked against roster.json.
+  // These are Show1's lineage: a flatter, weaker set kept for the classic
+  // sub-site. They are listed so the old pages keep working, not because they
+  // are good practice partners.
   if (fs.existsSync(ROSTER_FILE)) {
     const roster = JSON.parse(fs.readFileSync(ROSTER_FILE, 'utf8'));
     for (const entry of roster) {
@@ -126,64 +166,172 @@ function loadRoster() {
 
 // ---------------------------------------------------------------- sandbox
 //
-// Each action runs in a fresh worker with a deadline. Bot code is treated as
-// untrusted: no filesystem, no network, no timers beyond the deadline.
-// The worker is terminated on timeout, which is what makes the deadline real.
+// Bot code is untrusted: no filesystem, no network, no timers it controls.
+//
+// One worker is created per bot and kept alive for the whole match. The first
+// version created a fresh worker per action, which cost about 20 ms of thread
+// startup each time; at 600 turns x 2 seats that dominated a 28-second match
+// while the engine itself needed under a second. A persistent worker compiles
+// the bot once and only pays for a message round trip per action.
+//
+// The deadline is still real: on timeout the worker is terminated outright and
+// a fresh one is created for the next action, so a bot that hangs once cannot
+// wedge the match or keep running.
 
-function askBot(code, observation) {
-  return new Promise((resolve) => {
-    let settled = false;
-    const worker = new Worker(
-      `
-      const {parentPort, workerData} = require('node:worker_threads');
-      const vm = require('node:vm');
-      const module = {exports: {}};
-      const sandbox = {module, exports: module.exports, console: {log() {}, error() {}, warn() {}}};
-      try {
-        vm.createContext(sandbox);
-        vm.runInContext(workerData.code, sandbox, {timeout: workerData.compileMs, filename: 'bot.js'});
-        const api = module.exports && (module.exports.act ? module.exports : sandbox.module.exports);
-        if (!api || typeof api.act !== 'function') throw new Error('bot 必须导出 act(observation)');
-        const action = api.act(workerData.observation);
-        parentPort.postMessage({ok: true, action: Array.isArray(action) ? action : null});
-      } catch (error) {
-        parentPort.postMessage({ok: false, error: String(error && error.message || error)});
-      }
-      `,
-      {
-        eval: true,
-        workerData: {code, observation, compileMs: ACTION_TIMEOUT_MS},
-        resourceLimits: {maxOldGenerationSizeMb: 128},
-      }
-    );
-
-    const timer = setTimeout(() => {
-      if (settled) return;
-      settled = true;
-      worker.terminate().catch(() => {});
-      resolve({ok: false, error: '动作超时'});
-    }, ACTION_TIMEOUT_MS);
-
-    worker.once('message', (msg) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      worker.terminate().catch(() => {});
-      resolve(msg);
-    });
-    worker.once('error', (err) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      resolve({ok: false, error: String(err && err.message || err)});
-    });
-    worker.once('exit', () => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      resolve({ok: false, error: 'worker 提前退出'});
-    });
+const WORKER_SOURCE = `
+const {parentPort, workerData} = require('node:worker_threads');
+const vm = require('node:vm');
+const module = {exports: {}};
+const noop = () => {};
+const sandbox = {
+  module,
+  exports: module.exports,
+  console: {log: noop, error: noop, warn: noop, info: noop, debug: noop},
+  Math, JSON, Date, Array, Object, String, Number, Boolean, Map, Set,
+  Uint8Array, Int32Array, Float64Array, Uint32Array,
+};
+try {
+  vm.createContext(sandbox);
+  vm.runInContext(workerData.code, sandbox, {timeout: workerData.compileMs, filename: 'bot.js'});
+  const api = module.exports && (module.exports.act ? module.exports : sandbox.module.exports);
+  if (!api || typeof api.act !== 'function') throw new Error('bot 必须导出 act(observation)');
+  const act = api.act;
+  // Coaches keep memory between turns (phase, known generals, planned
+  // targets), so they expose reset() and the runner calls it once per game.
+  // Doing it at load time means the first game is not polluted by whatever a
+  // previous game left behind.
+  if (typeof api.reset === 'function') {
+    try { api.reset(); } catch (error) { /* a broken reset must not block play */ }
+  }
+  parentPort.on('message', (observation) => {
+    try {
+      const action = act(observation);
+      // Report the value as-is. Turning a non-array into null here would make
+      // garbage indistinguishable from a deliberate wait, so the caller could
+      // not tell a broken bot from a passive one.
+      parentPort.postMessage({ok: true, action: action === undefined ? null : action});
+    } catch (error) {
+      parentPort.postMessage({ok: false, error: String((error && error.message) || error)});
+    }
   });
+  parentPort.postMessage({ok: true, ready: true});
+} catch (error) {
+  parentPort.postMessage({ok: false, error: String((error && error.message) || error), ready: true});
+}
+`;
+
+class BotRunner {
+  constructor(label, code) {
+    this.label = label;
+    this.code = code;
+    this.worker = null;
+    this.ready = false;
+    this.faults = 0;
+  }
+
+  spawn() {
+    const worker = new Worker(WORKER_SOURCE, {
+      eval: true,
+      workerData: {code: this.code, compileMs: ACTION_TIMEOUT_MS},
+      resourceLimits: {maxOldGenerationSizeMb: 128},
+    });
+    this.worker = worker;
+    this.ready = false;
+    return new Promise((resolve) => {
+      let settled = false;
+      const finish = (result) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(result);
+      };
+      const timer = setTimeout(() => {
+        this.kill();
+        finish({ok: false, error: '加载超时'});
+      }, ACTION_TIMEOUT_MS);
+
+      const onMessage = (msg) => {
+        if (msg && msg.ready) {
+          this.ready = Boolean(msg.ok);
+          worker.off('message', onMessage);
+          finish(msg.ok ? {ok: true} : {ok: false, error: msg.error});
+        }
+      };
+      worker.on('message', onMessage);
+      worker.once('error', (err) => {
+        this.kill();
+        finish({ok: false, error: String((err && err.message) || err)});
+      });
+      worker.once('exit', () => {
+        // Only clear the slot if it still points at THIS worker; a newer one
+        // may already have replaced it.
+        if (this.worker === worker) {
+          this.worker = null;
+          this.ready = false;
+        }
+        finish({ok: false, error: 'worker 提前退出'});
+      });
+    });
+  }
+
+  kill() {
+    const w = this.worker;
+    this.worker = null;
+    this.ready = false;
+    if (w) {
+      w.removeAllListeners('message');
+      w.removeAllListeners('error');
+      w.removeAllListeners('exit');
+      w.terminate().catch(() => {});
+    }
+  }
+
+  async ensure() {
+    if (this.worker && this.ready) return {ok: true};
+    this.kill();
+    return this.spawn();
+  }
+
+  async ask(observation) {
+    const started = await this.ensure();
+    if (!started.ok) {
+      this.faults++;
+      return {ok: false, error: '加载失败：' + started.error};
+    }
+    const worker = this.worker;
+    if (!worker) {
+      this.faults++;
+      return {ok: false, error: 'worker 不可用'};
+    }
+    return new Promise((resolve) => {
+      let settled = false;
+      const finish = (result) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        worker.off('message', onMessage);
+        worker.off('error', onError);
+        resolve(result);
+      };
+      const timer = setTimeout(() => {
+        // A hung action must not keep running: drop the worker entirely. The
+        // next ask() sees this.worker === null and spawns a fresh one.
+        this.kill();
+        finish({ok: false, error: '动作超时'});
+      }, ACTION_TIMEOUT_MS);
+      const onMessage = (msg) => {
+        if (msg && msg.ready) return;
+        finish(msg);
+      };
+      const onError = (err) => {
+        this.kill();
+        finish({ok: false, error: String((err && err.message) || err)});
+      };
+      worker.on('message', onMessage);
+      worker.once('error', onError);
+      worker.postMessage(observation);
+    });
+  }
 }
 
 // ---------------------------------------------------------------- adapters
@@ -206,31 +354,44 @@ function askBot(code, observation) {
 // and no field is overwritten.
 const flat = (rows) => (Array.isArray(rows) && Array.isArray(rows[0]) ? rows.flat() : rows);
 
-function toBotView(observation, seat) {
-  if (observation && typeof observation.h === 'number') return observation; // already flat
-  const armies2d = observation.armies;
-  const h = armies2d.length;
-  const w = armies2d[0].length;
+// The two bot interfaces
+// ----------------------
+//
+// This project has two bot contracts and they collide on the SAME NAME:
+//
+//   native   what the cores observe() return, and what the starter kits and
+//            every submitted bot are written against:
+//              armies[row][col]        owned_cells[row][col]
+//              mountains[row][col]     generals[row][col]
+//   show1    what the classic exhibition bots in web/classic/bots read:
+//              armies[i]               owned[i]           generals[i]
+//              with h/w and flat planes
+//
+// `armies`, `mountains` and `generals` mean the same thing in both but must be
+// shaped differently, and no single object can be both. An attempt to carry
+// both shapes at once silently broke the classic bots: they indexed a 2-D array
+// with a flat number, got `undefined`, and never moved a single tile. Because a
+// bot that always waits raises no error, the arena reported a clean match with
+// zero faults and a 100% draw rate instead of surfacing the problem.
+//
+// So the shape is chosen per bot from where it came from, once, before the game
+// starts. `kind === 'exhibition'` means the file came from web/classic/bots and
+// speaks show1; everything else speaks native, which is the documented contract
+// in the starter kits and the one submissions are written against.
+const isShow1Bot = (bot) => bot && bot.kind === 'exhibition';
+
+function toNativeView(observation) {
+  // The core's observation already IS the documented native interface.
+  return observation;
+}
+
+function toShow1View(observation, seat) {
+  const h = observation.armies.length;
+  const w = observation.armies[0].length;
   const counts = (n) => (n > 0 ? 1 : 0);
+  const flatBool = (rows) => (rows ? flat(rows).map(counts) : null);
 
   return {
-    // ---- native names, unchanged 2-D shape ----
-    armies: observation.armies,
-    owned_cells: observation.owned_cells,
-    opponent_cells: observation.opponent_cells,
-    neutral_cells: observation.neutral_cells,
-    fog_cells: observation.fog_cells,
-    mountains: observation.mountains,
-    castles: observation.castles,
-    generals: observation.generals,
-    structures_in_fog: observation.structures_in_fog,
-    owned_land_count: observation.owned_land_count,
-    owned_army_count: observation.owned_army_count,
-    opponent_land_count: observation.opponent_land_count,
-    opponent_army_count: observation.opponent_army_count,
-    timestep: observation.timestep,
-
-    // ---- show1 aliases, flattened ----
     apiVersion: 'aob-generals-bot/1',
     mode: 'duel',
     players: 2,
@@ -238,15 +399,28 @@ function toBotView(observation, seat) {
     h,
     w,
     turn: observation.timestep ?? 0,
-    owned: flat(observation.owned_cells).map(counts),
-    opponent: flat(observation.opponent_cells).map(counts),
-    neutral: flat(observation.neutral_cells).map(counts),
-    fog: flat(observation.fog_cells).map(counts),
+    armies: flat(observation.armies),
+    owned: flatBool(observation.owned_cells),
+    opponent: flatBool(observation.opponent_cells),
+    neutral: flatBool(observation.neutral_cells),
+    fog: flatBool(observation.fog_cells),
+    mountains: flatBool(observation.mountains),
+    castles: flatBool(observation.castles),
+    generals: flatBool(observation.generals),
+    structures_in_fog: flatBool(observation.structures_in_fog),
+    owners: flat(observation.owned_cells).map((v, i) =>
+      v ? seat : flat(observation.opponent_cells)[i] ? 1 - seat : -1
+    ),
     land: observation.owned_land_count ?? 0,
     army: observation.owned_army_count ?? 0,
     enemy_land: observation.opponent_land_count ?? 0,
     enemy_army: observation.opponent_army_count ?? 0,
+    max: {h, w},
   };
+}
+
+function toBotView(observation, seat, bot) {
+  return isShow1Bot(bot) ? toShow1View(observation, seat) : toNativeView(observation);
 }
 
 // The classic roster answers in Show1's shape: [row, col, dir, splitBoolean]
@@ -265,47 +439,22 @@ function toDuelAction(action) {
   return null;
 }
 
-function toShow1(observation, seat) {
-  if (observation && typeof observation.h === 'number' && Array.isArray(observation.armies) && !Array.isArray(observation.armies[0])) {
-    // already flat: leave it alone
-    return observation;
-  }
-  const armies2d = observation.armies;
-  const h = armies2d.length;
-  const w = armies2d[0].length;
-  const counts = (n) => (n > 0 ? 1 : 0);
-  const flatObs = {
-    apiVersion: 'aob-generals-bot/1',
-    mode: 'duel',
-    players: 2,
-    player: seat,
-    h,
-    w,
-    turn: observation.timestep ?? 0,
-    armies: flat(observation.armies),
-    owned: flat(observation.owned_cells).map(counts),
-    opponent: flat(observation.opponent_cells).map(counts),
-    neutral: flat(observation.neutral_cells).map(counts),
-    fog: flat(observation.fog_cells).map(counts),
-    mountains: flat(observation.mountains).map(counts),
-    castles: flat(observation.castles).map(counts),
-    generals: flat(observation.generals).map(counts),
-    structures_in_fog: flat(observation.structures_in_fog).map(counts),
-    land: observation.owned_land_count ?? 0,
-    army: observation.owned_army_count ?? 0,
-    enemy_land: observation.opponent_land_count ?? 0,
-    enemy_army: observation.opponent_army_count ?? 0,
-  };
-  // Keep the native 2-D fields reachable too. The authored starter bot reads
-  // observation.armies[row][col] and observation.owned_cells[row][col], which
-  // is exactly what the core already hands us, so a bot written against the
-  // documented interface must not have to care which shape arrived.
-  flatObs.native = observation;
-  flatObs.armies_2d = observation.armies;
-  flatObs.owned_cells_2d = observation.owned_cells;
-  return flatObs;
+// A bot may answer with a well-formed array that is still not a legal move
+// (five integers that name a tile off the board, an unknown direction, a
+// negative split). The core silently treats those as a wait, so the match
+// stays playable, but the arena must still record that the bot produced
+// garbage rather than hiding it. `null` means "deliberately waited".
+function isLegalDuelAction(action, state) {
+  if (action === null) return true;
+  if (!Array.isArray(action) || action.length !== 5) return false;
+  const [pass, row, col, dir, split] = action;
+  if (pass !== 0) return true; // an explicit pass is legal
+  if (!Number.isInteger(row) || !Number.isInteger(col)) return false;
+  if (row < 0 || col < 0 || row >= state.H || col >= state.W) return false;
+  if (!Number.isInteger(dir) || dir < 0 || dir > 3) return false;
+  if (split !== 0 && split !== 1) return false;
+  return true;
 }
-
 
 async function playDuel({rules = 'standard', blue, red, seed, maxTurns = 1800}) {
   const engine = ENGINE[rules];
@@ -324,43 +473,64 @@ async function playDuel({rules = 'standard', blue, red, seed, maxTurns = 1800}) 
   const seats = [blue, red];
   const faults = [0, 0];
   const frames = [];
+  // One persistent worker per seat: the bot is compiled once instead of on
+  // every action. Terminated in the finally block so a thrown error cannot
+  // leave an orphan thread holding memory.
+  const runners = [
+    new BotRunner(seats[0].name, seats[0].code),
+    new BotRunner(seats[1].name, seats[1].code),
+  ];
 
   const started = performance.now();
   let result = '';
 
-  for (let turn = 0; ; turn++) {
-    // supply's own frame() seeds the connectivity mask for both seats, so the
-    // 'supplied' flag is correct without the caller passing anything.
-    frames.push(core.frame(state));
+  try {
+    for (;;) {
+      // supply's own frame() seeds the connectivity mask for both seats, so the
+      // 'supplied' flag is correct without the caller passing anything.
+      frames.push(core.frame(state));
 
-    if (state.done || state.winner >= 0) {
-      result = state.winner >= 0
-        ? '第 ' + state.time + ' 回合，' + (state.winner === 0 ? '蓝方' : '红方') + '夺取对方主城'
-        : '打满 ' + state.time + ' 回合，判平';
-      break;
-    }
-    if (state.time >= maxTurns) {
-      result = '打满 ' + maxTurns + ' 回合，判平';
-      break;
-    }
-    if (performance.now() - started > MATCH_TIMEOUT_MS) {
-      result = '超过单局时长上限，判平';
-      break;
-    }
-
-    const actions = [];
-    for (let seat = 0; seat < 2; seat++) {
-      const obs = toBotView(core.observe(state, seat), seat);
-      const reply = await askBot(seats[seat].code, obs);
-      if (!reply.ok) {
-        faults[seat]++;
-        if (faults[seat] === 1) seats[seat].lastError = reply.error;
-        actions.push(null);
-      } else {
-        actions.push(toDuelAction(reply.action));
+      if (state.done || state.winner >= 0) {
+        result = state.winner >= 0
+          ? '第 ' + state.time + ' 回合，' + (state.winner === 0 ? '蓝方' : '红方') + '夺取对方主城'
+          : '打满 ' + state.time + ' 回合，判平';
+        break;
       }
+      if (state.time >= maxTurns) {
+        result = '打满 ' + maxTurns + ' 回合，判平';
+        break;
+      }
+      if (performance.now() - started > MATCH_TIMEOUT_MS) {
+        result = '超过单局时长上限，判平';
+        break;
+      }
+
+      const actions = [];
+      for (let seat = 0; seat < 2; seat++) {
+        const obs = toBotView(core.observe(state, seat), seat, seats[seat]);
+        const reply = await runners[seat].ask(obs);
+        if (!reply.ok) {
+          faults[seat]++;
+          if (faults[seat] === 1) seats[seat].lastError = reply.error;
+          actions.push(null);
+        } else {
+          const converted = toDuelAction(reply.action);
+          // A reply that was not a deliberate wait but did not survive the
+          // conversion is a fault, not a normal turn.
+          if (reply.action != null && converted === null) {
+            faults[seat]++;
+            if (faults[seat] === 1) seats[seat].lastError = '非法动作：' + JSON.stringify(reply.action);
+          } else if (!isLegalDuelAction(converted, state)) {
+            faults[seat]++;
+            if (faults[seat] === 1) seats[seat].lastError = '非法动作：' + JSON.stringify(reply.action);
+          }
+          actions.push(converted);
+        }
+      }
+      core.step(state, actions);
     }
-    core.step(state, actions);
+  } finally {
+    for (const runner of runners) runner.kill();
   }
 
   return {
@@ -487,6 +657,95 @@ async function readBody(req, limit = 1 << 20) {
 
 // ---------------------------------------------------------------- store
 
+// ---------------------------------------------------------------- ratings
+//
+// A real Elo, not a win-minus-loss counter.
+//
+// The first version of this ladder scored `2000 + 32 * (wins - losses)`, which
+// ignores who you beat: beating the strongest bot and beating the weakest moved
+// a rating by the same amount, so the number could not rank anyone. It is now
+// the standard Elo update:
+//
+//   expected = 1 / (1 + 10^((opponent - you) / 400))
+//   next     = you + K * (actual - expected)
+//
+// with K = 64 during the placement phase (first PLACEMENT_GAMES rated games)
+// and K = 16 afterwards, so a new entrant can move quickly and an established
+// one is stable. A draw scores 0.5 for both sides.
+const ELO_START = 2000;
+const ELO_K_PLACEMENT = 64;
+const ELO_K_ESTABLISHED = 16;
+const PLACEMENT_GAMES = 12;
+
+function computeElo(matches) {
+  const rows = new Map();
+  const row = (name) => {
+    if (!rows.has(name)) {
+      rows.set(name, {
+        id: name,
+        name,
+        model: '',
+        played: 0,
+        wins: 0,
+        draws: 0,
+        losses: 0,
+        elo: ELO_START,
+        peak: ELO_START,
+        history: [],
+      });
+    }
+    return rows.get(name);
+  };
+
+  // Replay in chronological order so a rating is the result of the games up to
+  // that point, and so the same match list always yields the same table.
+  const ordered = [...matches].sort((a, b) => String(a.at || '').localeCompare(String(b.at || '')));
+
+  for (const m of ordered) {
+    if (!Array.isArray(m.seats) || m.seats.length !== 2) continue;
+    const names = m.seats.map((s) => s.name);
+    const blueWon = /蓝方/.test(m.result);
+    const redWon = /红方/.test(m.result);
+    if (!blueWon && !redWon && !/平/.test(m.result)) continue; // inconclusive, not rated
+    const scoreFor = (seat) => (blueWon ? (seat === 0 ? 1 : 0) : redWon ? (seat === 1 ? 1 : 0) : 0.5);
+
+    const a = row(names[0]);
+    const b = row(names[1]);
+    const scoreA = scoreFor(0);
+    const scoreB = scoreFor(1);
+    const expA = 1 / (1 + 10 ** ((b.elo - a.elo) / 400));
+    const expB = 1 - expA;
+    const kA = a.played < PLACEMENT_GAMES ? ELO_K_PLACEMENT : ELO_K_ESTABLISHED;
+    const kB = b.played < PLACEMENT_GAMES ? ELO_K_PLACEMENT : ELO_K_ESTABLISHED;
+
+    a.elo += kA * (scoreA - expA);
+    b.elo += kB * (scoreB - expB);
+
+    for (const [r, score] of [[a, scoreA], [b, scoreB]]) {
+      r.played++;
+      if (score === 1) r.wins++;
+      else if (score === 0.5) r.draws++;
+      else r.losses++;
+      r.peak = Math.max(r.peak, r.elo);
+      r.history.push({at: m.at || null, elo: Math.round(r.elo)});
+      if (r.history.length > 50) r.history.shift();
+    }
+  }
+
+  return [...rows.values()]
+    .map((r) => ({
+      ...r,
+      elo: Math.round(r.elo),
+      peak: Math.round(r.peak),
+      provisional: r.played < PLACEMENT_GAMES,
+      // Placement progress is shown in the UI so a 186-game rating is never
+      // presented as if it were as settled as a 3,000-game one.
+      placementGames: PLACEMENT_GAMES,
+    }))
+    .sort((x, y) => y.elo - x.elo || y.wins - x.wins || x.name.localeCompare(y.name))
+    .map((r, i) => ({...r, rank: i + 1}));
+}
+
 class ArenaStore {
   constructor(dir) {
     this.dir = dir;
@@ -514,7 +773,7 @@ class ArenaStore {
     fs.writeFileSync(this.file(name), JSON.stringify(this[key], null, 2) + '\n', 'utf8');
   }
 
-  addMatch(match) {
+  addMatch(match, {rated = true} = {}) {
     const id = sha256(JSON.stringify([match.rules, match.seed, match.seats, match.frames.length])).slice(0, 16);
     if (this.matches.some((m) => m.id === id)) return id;
     // Keep the last 40 matches in full; older ones keep only the summary.
@@ -526,6 +785,9 @@ class ArenaStore {
       result: match.result,
       turns: match.frames.length - 1,
       at: new Date().toISOString(),
+      // A demo or a tutorial replay is a real game but must not move anybody's
+      // rating, so it is stored with rated:false and skipped by the ladder.
+      rated,
       frames: match.frames,
     });
     for (const m of this.matches.slice(40)) delete m.frames;
@@ -562,7 +824,9 @@ async function handleApi(req, res, url, store) {
     const blue = bots.find((b) => b.id === 'locust') || bots[0];
     const red = bots.find((b) => b.id === 'blitz') || bots[1];
     const match = await playDuel({rules: 'standard', blue, red, seed: 12010, maxTurns: 400});
-    store.addMatch(match);
+    // The demo runs the same fixed game every time; counting it would inflate
+    // whichever two exhibition bots it happens to use.
+    store.addMatch(match, {rated: false});
     return json(res, 200, match);
   }
 
@@ -632,24 +896,11 @@ async function handleApi(req, res, url, store) {
 
   if (p === '/api/trial' || p === '/api/elo' || p === '/api/ffa') {
     const rules = url.searchParams.get('rules') || 'standard';
-    const list = store.matches.filter((m) => !rules || m.rules.includes(rules));
-    const tally = new Map();
-    for (const m of list) {
-      const names = m.seats.map((s) => s.name);
-      const won = /蓝方/.test(m.result) ? 0 : /红方/.test(m.result) ? 1 : -1;
-      names.forEach((name, seat) => {
-        const row = tally.get(name) || {id: name, name, model: '', played: 0, wins: 0, draws: 0, losses: 0, elo: 2000};
-        row.played++;
-        if (won === -1) row.draws++;
-        else if (won === seat) row.wins++;
-        else row.losses++;
-        tally.set(name, row);
-      });
-    }
-    const standings = [...tally.values()]
-      .map((r) => ({...r, elo: Math.round(2000 + 32 * (r.wins - r.losses)), provisional: r.played < 12}))
-      .sort((a, b) => b.elo - a.elo)
-      .map((r, i) => ({...r, rank: i + 1}));
+    // Only rated games count. Replays and the fixed demo are real games but
+    // must not move a rating, otherwise running the demo repeatedly would
+    // push two exhibition bots up the ladder.
+    const list = store.matches.filter((m) => m.rated !== false && (!rules || m.rules.includes(rules)));
+    const standings = computeElo(list);
     if (p === '/api/ffa') return json(res, 200, {standings: []});
     return json(res, 200, {standings, note: '共 ' + standings.length + ' 位选手 · ' + list.length + ' 场已记录'});
   }
