@@ -73,6 +73,35 @@ select {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* ---- 与观赛台全局表的差异 ---------------------------------------------
+ *
+ * /classic/web/style.css 是观赛台（.desk）的三栏布局：main 被判成
+ * "左栏 · 棋盘 · 右栏"，h1 span 被判成块级（标题逐字竖排），canvas 带
+ * 7px 面板边框。本页不是观赛台，也不是全屏棋盘，所以在这里显式改回来，
+ * 而不是另抄一套颜色与控件样式。
+ */
+
+main {
+  display: block;
+  min-height: 0;
+  padding: 0;
+  gap: 0;
+}
+
+.page-title h1 {
+  margin: 14px 0 0;
+}
+
+.page-title h1 span {
+  display: inline;
+  color: inherit;
+}
+
+dialog::backdrop {
+  background: color-mix(in srgb, var(--ink) 45%, transparent);
+  opacity: 1;
+}
+
 /* ---- 骨架 ------------------------------------------------------------- */
 
 .shell {
@@ -988,8 +1017,7 @@ dialog[open] {
 }
 
 dialog::backdrop {
-  background: var(--soft);
-  opacity: 0.82;
+  background: color-mix(in srgb, var(--ink) 45%, transparent);
 }
 
 .dialog-sheet {
