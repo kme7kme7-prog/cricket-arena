@@ -1,8 +1,0 @@
-{
-  "coordinator": "http://127.0.0.1:8137",
-  "name": "本机节点",
-  "concurrency": 4,
-  "logFile": "../_staging/node-test/agent.log",
-  "stateFile": "../_staging/node-test/agent-state.json",
-  "queueFile": "../_staging/node-test/agent-queue.json"
-}

@@ -206,7 +206,7 @@ function decide(o) {
       let ts;
       if (M.owner[i] === 1 && M.lastEnemy[i] === turn) {
         if (i === M.enemyGen) ts = 25000;
-        else { ts = 150 + Math.min(200, M.arm[i] * 1.6); if (M.terrain[i] === 2) ts += 180; }
+        else { ts = 90 + Math.min(200, M.arm[i] * 1.6); if (M.terrain[i] === 2) ts += 180; }
       } else if (M.terrain[i] === 2) {
         if (M.arm[i] > cityBudget) continue;
         ts = 420;

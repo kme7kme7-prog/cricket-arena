@@ -341,7 +341,7 @@ function startProbes({loadRoster}) {
         anchors: duelAnchors,
         srcOf,
         run: ({mode, seed, maxTurns, seats}) =>
-          playDuelTask({taskId: 'probe', mode: mode === 'supply' ? 'supply' : 'standard', seed, maxTurns, rotation: 0, sources: seats}),
+          playDuelTask({taskId: 'seat-check', mode: mode === 'supply' ? 'supply' : 'standard', seed, maxTurns, rotation: 0, sources: seats}),
         log: (m) => console.log('[probe] ' + m),
       });
       for (const [id, v] of verdicts) suit.set('duel:seat:' + id, v);
@@ -362,7 +362,7 @@ function startProbes({loadRoster}) {
         anchors: ffaAnchors,
         srcOf,
         run: ({seed, maxTurns, seats}) =>
-          playFfaTask({taskId: 'probe', mode: 'ffa', seed, maxTurns, rotation: 0, sources: seats}),
+          playFfaTask({taskId: 'seat-check', mode: 'ffa', seed, maxTurns, rotation: 0, sources: seats}),
         log: (m) => console.log('[probe] ' + m),
       });
       for (const [id, v] of verdicts) suit.set('ffa:seat:' + id, v);

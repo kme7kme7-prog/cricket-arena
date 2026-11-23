@@ -1,0 +1,33 @@
+{
+  "_comment": "交卷门槛。改这个文件等于改规则，主持人应该先想清楚。",
+
+  "minChallengeGames": 54,
+  "_minChallengeGames": "挑战批最低场次。9 位陪练 × 3 个种子 × 换边 2 = 54。低于这个数，胜率的 95% 区间会宽到 ±20%，那个数字没有意义。",
+
+  "minOpponents": 6,
+  "_minOpponents": "至少要打过多少位不同陪练。只打一个对手练不出泛化，也练不出反制。",
+
+  "minSeeds": 3,
+  "_minSeeds": "至少几个不同种子。防止背一张地图。",
+
+  "plateauRounds": 8,
+  "_plateauRounds": "连续多少次迭代还在噪声带内，才允许声称「无法提升」。这是退出通道：允许真的没招了的人交卷，但不允许试四五次就放弃。",
+
+  "confidence": 0.95,
+  "_confidence": "胜率区间的置信水平。用 Wilson 区间，小样本会给出很宽的区间——这是诚实的，不是缺陷。",
+
+  "stages": {
+    "practice": {
+      "maxTurns": 600,
+      "_comment": "冒烟测试。确认程序会走棋、不崩溃。不做强度判断。"
+    },
+    "challenge": {
+      "maxTurns": 1800,
+      "_comment": "正式强度。对手会用真实预算，回合也够长。"
+    },
+    "holdout": {
+      "maxTurns": 1800,
+      "_comment": "留出复核。定稿后跑，种子不参与调参。"
+    }
+  }
+}
