@@ -26,3 +26,6 @@ _verify/probe-dom.html
 _verify/overflow-dom.html
 _verify/replay-ffa.json
 _verify/roster-dom.html
+
+# Arena runtime store (match history, submissions)
+artifacts/arena/

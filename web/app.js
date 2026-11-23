@@ -92,6 +92,17 @@ function show(data) {
   buildMoments();
   buildRoster(data);
   buildFinish(data);
+
+  // Open on the deciding frame, not turn 0. A finished match is far more
+  // legible if the viewer lands where the generalship actually ended; the
+  // transport is right there to rewind. This only applies when the match is
+  // over and the result is a real outcome rather than a mid-game note.
+  const last = data.frames[data.frames.length - 1];
+  const outcome = typeof data.result === 'string' ? data.result : last?.note || '';
+  if (/胜|负|平|夺/.test(outcome)) {
+    frameIndex = data.frames.length - 1;
+  }
+
   render();
 }
 
