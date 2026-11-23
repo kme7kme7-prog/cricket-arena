@@ -821,11 +821,26 @@ async function handleApi(req, res, url, store) {
   if (p === '/api/demo') {
     const bots = loadRoster();
     if (bots.length < 2) return json(res, 503, {error: '选手库为空，无法演示'});
-    const blue = bots.find((b) => b.id === 'locust') || bots[0];
-    const red = bots.find((b) => b.id === 'blitz') || bots[1];
-    const match = await playDuel({rules: 'standard', blue, red, seed: 12010, maxTurns: 400});
+    // The demo's job is to show what this platform looks like at its best, so
+    // it uses the published coaches, not the weaker Show1-era exhibition bots.
+    // Those coaches are also the only ones that produce decisive, watchable
+    // games on a fixed seed.
+    const pickCoach = (id, fallbackIndex) =>
+      bots.find((b) => b.id === 'coach:' + id) || bots[fallbackIndex];
+    const blue = pickCoach('luna', 0);
+    const red = pickCoach('terra', 1);
+    // The front-end labels this tab 断粮战例, so the demo runs supply, which is
+    // the rule that tab is about. `?rules=standard` still serves the other one.
+    //
+    // This particular pairing is chosen because it is the one that makes the
+    // supply rule visible: on seed 12010 luna vs terra reaches 56 cut tiles at
+    // its peak and still ends in a decisive capture at turn 375. The more even
+    // luna vs sol is a better match but runs to the 1,800-turn cap in a draw,
+    // which teaches nothing and ships a 28 MB response.
+    const rules = url.searchParams.get('rules') === 'standard' ? 'standard' : 'supply';
+    const match = await playDuel({rules, blue, red, seed: 12010, maxTurns: 1800});
     // The demo runs the same fixed game every time; counting it would inflate
-    // whichever two exhibition bots it happens to use.
+    // whichever two bots it happens to use.
     store.addMatch(match, {rated: false});
     return json(res, 200, match);
   }
