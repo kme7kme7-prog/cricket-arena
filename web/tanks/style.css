@@ -957,10 +957,45 @@ footer a:hover {
 }
 
 @media (max-width: 680px) {
+  /* 手机上不要横向溢出。做法是：
+   *   · 榜单表把次要列（击杀/阵亡、场数）隐掉，只留名次/选手/排位分/战绩
+   *   · .board-table 显式 width:100%; min-width:0，否则作为 grid 子项
+   *     它的 min-width:auto 会被表内 520px 的 min-width 撑开，整个文档
+   *     就会比 390px 宽，右半边直接看不到也滚不到。
+   *   · 页头那行标签说明允许换行。
+   */
   .page-heading {
     align-items: flex-start;
     flex-direction: column;
     gap: 18px;
+  }
+
+  .hall-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ranking-panel {
+    min-width: 0;
+    overflow: hidden;
+    padding: 14px;
+  }
+
+  .board-table {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .leaderboard {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .leaderboard th:nth-child(5),
+  .leaderboard td:nth-child(5),
+  .leaderboard th:nth-child(6),
+  .leaderboard td:nth-child(6) {
+    display: none;
   }
 
   .match-card {
@@ -972,16 +1007,40 @@ footer a:hover {
     font-size: 11px;
   }
 
-  .leaderboard {
-    min-width: 480px;
-  }
-
   .crumbs {
     font-size: 11px;
+    flex-wrap: wrap;
   }
 
   .toast {
     bottom: 18px;
+  }
+
+  .masthead {
+    min-height: 0;
+    padding: 12px 0;
+    gap: 10px;
+  }
+
+  .header-actions {
+    gap: 12px;
+    font-size: 12px;
+  }
+
+  h1 {
+    font-size: 30px;
+  }
+
+  .season-stats {
+    gap: 22px;
+  }
+
+  .tabs {
+    gap: 10px;
+  }
+
+  .tabs .aside {
+    display: none;
   }
 }
 

@@ -683,6 +683,14 @@
     if (replay) drawReplayFrame();
   });
 
-  switchTab(location.hash === '#matches' ? 'matches' : location.hash === '#guide' ? 'guide' : 'hall');
-  load();
+  // 先把 hash 存下来：switchTab() 会把 location.hash 改写成当前标签页
+  // （hall 就是空字符串），所以之后再读 #replay 已经晚了——这个坑真的
+  // 踩过：弹窗永远不打开。
+  const initialHash = location.hash;
+  switchTab(initialHash === '#matches' ? 'matches' : initialHash === '#guide' ? 'guide' : 'hall');
+  load().then(() => {
+    // 深链接：/tanks/#replay 直接打开最近一局回放。没有帧就什么也不做，
+    // 不要弹一个空弹窗。
+    if (initialHash === '#replay' && featured) openReplay(featured);
+  });
 })();

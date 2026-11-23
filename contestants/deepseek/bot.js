@@ -187,50 +187,7 @@ function act(o) {
   }
   if (capBest) return capBest;
 
-  // ---------- C) 无扩张机会：分两步，先「合兵」再「推进」 ----------
-  // C1. 合兵：把兵并入邻格里兵力更大的己方堆，同时不远离边境。
-  //     这是解决「小区域里两格互相推」的关键 —— 兵要汇成一团，
-  //     而不是在等距格之间来回横跳。
-  let mBest = null, mScore = -Infinity;
-  for (let r = 0, i = 0; r < H; r++) {
-    for (let c = 0; c < W; c++, i++) {
-      if (!own[i]) continue;
-      const a = army[i];
-      if (a < 2) continue;
-      const isGen = i === myGen;
-      const keep = isGen ? genKeep : 1;
-      if (a - 1 < keep) continue;
-      for (let d = 0; d < 4; d++) {
-        const nr = r + DR[d], nc = c + DC[d];
-        if (nr < 0 || nr >= H || nc < 0 || nc >= W) continue;
-        const j = nr * W + nc;
-        if (!pass[j] || !own[j]) continue;
-        // 只有当这一堆在自己位置「动不了任何东西」时才考虑并入邻堆：
-        //   · 邻格是己方，且兵力 >= 本堆（并过去能凑成一团）
-        //   · 邻格不更远离最近空地（growD 不变大）
-        //   · 本堆原本无法吞掉任何非己方邻格（确实被困）
-        // 否则保持原位蓄力，不要打乱正常扩张节奏。
-        if (army[j] < a) continue;
-        if (growD[j] > growD[i]) continue;
-        let canEatHere = 0;
-        for (let dd = 0; dd < 4; dd++) {
-          const ar2 = r + DR[dd], ac2 = c + DC[dd];
-          if (ar2 < 0 || ar2 >= H || ac2 < 0 || ac2 >= W) continue;
-          const aj = ar2 * W + ac2;
-          if (!pass[aj] || own[aj]) continue;
-          if (a - 1 > army[aj]) { canEatHere = 1; break; }
-        }
-        if (canEatHere) continue;
-        let sc = 800 + army[j] * 6 + a * 2;
-        if (growD[j] < growD[i]) sc += 300;
-        if (isGen) sc -= 300;
-        if (sc > mScore) { mScore = sc; mBest = [0, r, c, d, 0]; }
-      }
-    }
-  }
-  if (mBest) return mBest;
-
-  // C2. 推进：朝 growD 严格更小的方向，优先把最大堆推向边境。
+  // ---------- C) 无扩张机会：推进（growD 严格递减，无环） ----------
   let bBest = null, bScore = -Infinity;
   for (let r = 0, i = 0; r < H; r++) {
     for (let c = 0; c < W; c++, i++) {

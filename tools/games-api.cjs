@@ -62,9 +62,11 @@ function tally(matches, game) {
   const mine = (matches || []).filter((m) => {
     const r = String(m.rules || '');
     if (rules.some((x) => r.includes(x))) return true;
-    // Fall back to a distinctive token so a rule-string rename does not hide
-    // stored history.
-    return game.id === 'generals' ? r.includes('cricket-arena') : r.includes('tank');
+    // 兼容旧记录时不能用 "cricket-arena" 当将军棋的特征串：坦克的规则也
+    // 叫 cricket-arena/tanks-brawl-2.6.0，这样写会把坦克局算进将军棋。
+    // 用更窄的记号：将军棋的三个变体都带 duel- 或 ffa-。
+    if (game.id === 'generals') return /\b(duel|ffa)-/.test(r);
+    return r.includes('tanks-brawl') || r.includes('tank/brawl');
   });
   const names = new Set();
   for (const m of mine) {

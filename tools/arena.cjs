@@ -39,6 +39,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const {Worker} = require('node:worker_threads');
+const {spawn} = require('node:child_process');
 const {performance} = require('node:perf_hooks');
 const mountStateApi = require('./state-api.cjs');
 const ffaArena = require('./ffa-arena.cjs');
@@ -1115,6 +1116,31 @@ if (require.main === module) {
       nodesApi.startProbes({loadRoster});
     } catch (error) {
       console.error('[probe] 启动探测失败：' + String((error && error.message) || error));
+    }
+
+    // 自连：本机既是协调器又是计算节点。
+    //
+    // 用户要的是「解压、打开就能连、自动接任务」。单机场景下多一个手动步骤
+    // 就多一个放弃的理由，所以默认把本机节点拉起来；想只看不算（比如云服务器
+    // 只当展示站）时用 CRICKET_AUTONODE=0 关掉。
+    if (process.env.CRICKET_AUTONODE !== '0') {
+      const kit = path.join(ROOT, 'node-kit', 'agent.mjs');
+      const cfg = path.join(ROOT, 'node-kit', 'config.json');
+      if (fs.existsSync(kit) && fs.existsSync(cfg)) {
+        try {
+          const child = spawn(process.execPath, [kit, '--config', cfg], {
+            cwd: path.join(ROOT, 'node-kit'),
+            stdio: 'inherit',
+            env: {...process.env, CRICKET_NODE_BASE: 'http://' + HOST + ':' + PORT},
+          });
+          child.on('exit', (code) => {
+            if (code) console.error('[node] 本机节点退出，码 ' + code + '（服务继续运行，只是不自动算了）');
+          });
+          console.log('  本机节点    : 已拉起（CRICKET_AUTONODE=0 可关）');
+        } catch (error) {
+          console.error('[node] 拉起本机节点失败：' + String((error && error.message) || error));
+        }
+      }
     }
   });
 }

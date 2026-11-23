@@ -1,0 +1,11 @@
+<!doctype html><meta charset=utf-8><title>tank replay shot</title>
+<body style="margin:0;background:#f1efe5">
+<iframe id=f src="http://127.0.0.1:8123/tanks/" style="width:1440px;height:1100px;border:0"></iframe>
+<script>
+const f = document.getElementById('f');
+f.onload = () => {
+  const d = f.contentDocument;
+  const btn = d.getElementById('featured-watch');
+  if (btn) setTimeout(() => btn.click(), 1200);
+};
+</script>
