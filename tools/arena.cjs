@@ -84,17 +84,43 @@ const ROSTER_FILE = path.join(WEB, 'classic', 'roster.json');
 const BOT_DIR = path.join(WEB, 'classic', 'bots');
 
 function loadRoster() {
-  if (!fs.existsSync(ROSTER_FILE)) return [];
-  const roster = JSON.parse(fs.readFileSync(ROSTER_FILE, 'utf8'));
   const out = [];
-  for (const entry of roster) {
-    const file = path.join(BOT_DIR, entry.id + '.js');
-    if (!fs.existsSync(file)) continue;
-    const bytes = fs.readFileSync(file);
-    // The frontend refuses a bot whose digest differs; do the same here.
-    if (sha256(bytes) !== entry.sha256) continue;
-    out.push({id: entry.id, name: entry.name, file, code: bytes.toString('utf8')});
+
+  // Exhibition bots from web/classic/bots, hash-checked against roster.json.
+  if (fs.existsSync(ROSTER_FILE)) {
+    const roster = JSON.parse(fs.readFileSync(ROSTER_FILE, 'utf8'));
+    for (const entry of roster) {
+      const file = path.join(BOT_DIR, entry.id + '.js');
+      if (!fs.existsSync(file)) continue;
+      const bytes = fs.readFileSync(file);
+      // The frontend refuses a bot whose digest differs; do the same here.
+      if (sha256(bytes) !== entry.sha256) continue;
+      out.push({id: entry.id, name: entry.name, file, code: bytes.toString('utf8'), kind: 'exhibition'});
+    }
   }
+
+  // Entries under training/authoring-v3/*/workspace/entries/<name>/bot.js are the
+  // real competition submissions. They take the native 2-D interface the cores
+  // produce, so they run unmodified.
+  for (const area of ['ffa', 'duel']) {
+    const dir = path.join(ROOT, 'training', 'authoring-v3', area, 'workspace', 'entries');
+    if (!fs.existsSync(dir)) continue;
+    for (const name of fs.readdirSync(dir)) {
+      if (!/^[a-z][a-z0-9-]{0,39}$/.test(name)) continue;
+      const file = path.join(dir, name, 'bot.js');
+      if (!fs.existsSync(file)) continue;
+      const bytes = fs.readFileSync(file);
+      if (bytes.length === 0 || bytes.length > 65536) continue;
+      out.push({
+        id: name,
+        name: name + '（' + area + ' 参赛稿）',
+        file,
+        code: bytes.toString('utf8'),
+        kind: 'entry',
+      });
+    }
+  }
+
   return out;
 }
 
@@ -164,18 +190,64 @@ function askBot(code, observation) {
 //
 // Two bot interfaces exist in this project and both must keep working:
 //
-//   modern  what the duel and ffa cores observe(): 2-D boolean/int rows,
-//           named *_cells and counts, plus rule metadata.
-//   show1   what the classic exhibition bots expect: flat 1-D arrays with
-//           h/w and the names used by Show1's own viewer (armies, owned,
-//           opponent, neutral, fog, mountains, castles, generals,
-//           structures_in_fog, player, turn).
+//   native  what the cores observe() return: 2-D rows (armies[row][col]),
+//           owned_cells / opponent_cells / mountains / structures_in_fog /
+//           castles / generals as 2-D boolean rows, plus the land/army counts.
+//           This is the interface the authored starter bot is written against.
+//   show1   what the classic exhibition bots expect: the same information
+//           flattened to 1-D with h/w, plus the names Show1's viewer used
+//           (armies, owned, opponent, neutral, fog, mountains, castles,
+//           generals, structures_in_fog, player, turn).
 //
-// The classic roster in web/classic/bots is entirely show1, so the arena
-// converts the modern observation into the flat shape before handing it over.
-// No rule changes: this is a pure projection of what the seat is allowed to
-// see.
+// Both shapes are derivable from the one observation the core produces, so the
+// arena sends a single object that carries BOTH: the native 2-D fields keep
+// their names from the core, and the flat aliases are added alongside. A bot
+// written against either interface finds what it reads; nothing is inferred
+// and no field is overwritten.
 const flat = (rows) => (Array.isArray(rows) && Array.isArray(rows[0]) ? rows.flat() : rows);
+
+function toBotView(observation, seat) {
+  if (observation && typeof observation.h === 'number') return observation; // already flat
+  const armies2d = observation.armies;
+  const h = armies2d.length;
+  const w = armies2d[0].length;
+  const counts = (n) => (n > 0 ? 1 : 0);
+
+  return {
+    // ---- native names, unchanged 2-D shape ----
+    armies: observation.armies,
+    owned_cells: observation.owned_cells,
+    opponent_cells: observation.opponent_cells,
+    neutral_cells: observation.neutral_cells,
+    fog_cells: observation.fog_cells,
+    mountains: observation.mountains,
+    castles: observation.castles,
+    generals: observation.generals,
+    structures_in_fog: observation.structures_in_fog,
+    owned_land_count: observation.owned_land_count,
+    owned_army_count: observation.owned_army_count,
+    opponent_land_count: observation.opponent_land_count,
+    opponent_army_count: observation.opponent_army_count,
+    timestep: observation.timestep,
+
+    // ---- show1 aliases, flattened ----
+    apiVersion: 'aob-generals-bot/1',
+    mode: 'duel',
+    players: 2,
+    player: seat,
+    h,
+    w,
+    turn: observation.timestep ?? 0,
+    owned: flat(observation.owned_cells).map(counts),
+    opponent: flat(observation.opponent_cells).map(counts),
+    neutral: flat(observation.neutral_cells).map(counts),
+    fog: flat(observation.fog_cells).map(counts),
+    land: observation.owned_land_count ?? 0,
+    army: observation.owned_army_count ?? 0,
+    enemy_land: observation.opponent_land_count ?? 0,
+    enemy_army: observation.opponent_army_count ?? 0,
+  };
+}
 
 // The classic roster answers in Show1's shape: [row, col, dir, splitBoolean]
 // or null to wait. The duel core wants [pass, row, col, dir, split] with integer
@@ -202,7 +274,7 @@ function toShow1(observation, seat) {
   const h = armies2d.length;
   const w = armies2d[0].length;
   const counts = (n) => (n > 0 ? 1 : 0);
-  return {
+  const flatObs = {
     apiVersion: 'aob-generals-bot/1',
     mode: 'duel',
     players: 2,
@@ -224,6 +296,14 @@ function toShow1(observation, seat) {
     enemy_land: observation.opponent_land_count ?? 0,
     enemy_army: observation.opponent_army_count ?? 0,
   };
+  // Keep the native 2-D fields reachable too. The authored starter bot reads
+  // observation.armies[row][col] and observation.owned_cells[row][col], which
+  // is exactly what the core already hands us, so a bot written against the
+  // documented interface must not have to care which shape arrived.
+  flatObs.native = observation;
+  flatObs.armies_2d = observation.armies;
+  flatObs.owned_cells_2d = observation.owned_cells;
+  return flatObs;
 }
 
 
@@ -270,7 +350,7 @@ async function playDuel({rules = 'standard', blue, red, seed, maxTurns = 1800}) 
 
     const actions = [];
     for (let seat = 0; seat < 2; seat++) {
-      const obs = toShow1(core.observe(state, seat), seat);
+      const obs = toBotView(core.observe(state, seat), seat);
       const reply = await askBot(seats[seat].code, obs);
       if (!reply.ok) {
         faults[seat]++;
@@ -464,7 +544,15 @@ async function handleApi(req, res, url, store) {
   const p = url.pathname;
 
   if (p === '/api/bots') {
-    const bots = loadRoster().map((b) => ({id: b.id, name: b.name}));
+    const bots = loadRoster().map((b) => ({id: b.id, name: b.name, kind: b.kind}));
+    // Accepted submissions are playable too: they are the whole point of the
+    // arena, so they join the same list rather than living in a separate one.
+    for (const s of store.submissions) {
+      if (!s.stored) continue;
+      const file = path.join(STORE, s.stored);
+      if (!fs.existsSync(file)) continue;
+      bots.push({id: 'submission:' + s.sha256.slice(0, 12), name: s.name + '（投稿）', kind: 'submission', file});
+    }
     return json(res, 200, {bots});
   }
 
@@ -487,7 +575,23 @@ async function handleApi(req, res, url, store) {
       return json(res, 400, {error: '请求体必须是 JSON'});
     }
     const bots = loadRoster();
-    const pick = (id) => bots.find((b) => b.id === id);
+    // Resolve an id from either the exhibition roster or an accepted
+    // submission, so a submitted script can be played immediately.
+    const pick = (id) => {
+      const found = bots.find((b) => b.id === id);
+      if (found) return found;
+      if (typeof id === 'string' && id.startsWith('submission:')) {
+        const prefix = id.slice('submission:'.length);
+        const s = store.submissions.find((x) => x.sha256.startsWith(prefix));
+        if (s && s.stored) {
+          const file = path.join(STORE, s.stored);
+          if (fs.existsSync(file)) {
+            return {id, name: s.name, file, code: fs.readFileSync(file, 'utf8'), kind: 'submission'};
+          }
+        }
+      }
+      return null;
+    };
     const blue = pick(body.blue);
     const red = pick(body.red);
     if (!blue || !red) return json(res, 400, {error: '未知选手'});
@@ -580,23 +684,59 @@ async function handleApi(req, res, url, store) {
     const raw = await readBody(req, 4 << 20);
     const type = req.headers['content-type'] || '';
     if (!type.includes('multipart/form-data')) return json(res, 415, {error: '需要 multipart/form-data'});
+
+    // The form is UTF-8 but the byte payload of a .js file must stay byte-exact,
+    // so parse on a latin1 view for structure and decode only the text fields.
     const text = raw.toString('latin1');
+
+    // Decode a text field tolerantly. Some shells (notably Git Bash + curl on a
+    // GBK console) send form fields in the console codepage rather than UTF-8,
+    // so a strict decode would replace every character with U+FFFD. Try UTF-8
+    // first, then GB18030, and keep whichever round-trips without replacement
+    // characters.
+    const decodeField = (latin1) => {
+      const bytes = Buffer.from(latin1, 'latin1');
+      const attempt = (encoding) => {
+        try {
+          const s = new TextDecoder(encoding, {fatal: true}).decode(bytes);
+          return s.includes('\uFFFD') ? null : s;
+        } catch {
+          return null;
+        }
+      };
+      return attempt('utf-8') ?? attempt('gb18030') ?? bytes.toString('utf8');
+    };
+
     const nameMatch = /name="name"\r?\n\r?\n([\s\S]*?)\r?\n--/.exec(text);
     const scriptMatch = /name="script"; filename="([^"]*)"\r?\nContent-Type:[^\r\n]*\r?\n\r?\n([\s\S]*?)\r?\n--/.exec(text);
     if (!scriptMatch) return json(res, 400, {error: '没有收到 bot.js'});
-    const name = (nameMatch && nameMatch[1].trim()) || scriptMatch[1] || 'submission';
-    const code = scriptMatch[2];
-    if (code.length === 0 || code.length > 65536) return json(res, 400, {error: 'bot.js 须为 1–65536 字节'});
+    const name = (nameMatch && decodeField(nameMatch[1]).trim()) || decodeField(scriptMatch[1]) || 'submission';
+    const codeBytes = Buffer.from(scriptMatch[2], 'latin1');
+    if (codeBytes.length === 0 || codeBytes.length > 65536) {
+      return json(res, 400, {error: 'bot.js 须为 1–65536 字节'});
+    }
+    // Refuse anything that is not valid UTF-8 JavaScript we can load.
+    let code;
+    try {
+      code = new TextDecoder('utf-8', {fatal: true}).decode(codeBytes);
+    } catch {
+      return json(res, 400, {error: 'bot.js 须为 UTF-8'});
+    }
     const entry = {
       name,
-      file: scriptMatch[1],
-      sha256: sha256(Buffer.from(code, 'latin1')),
-      bytes: code.length,
+      file: decodeField(scriptMatch[1]),
+      sha256: sha256(codeBytes),
+      bytes: codeBytes.length,
       at: new Date().toISOString(),
     };
+    // Store the script so the arena can actually schedule it.
+    const safe = entry.sha256.slice(0, 16);
+    fs.mkdirSync(path.join(STORE, 'submissions'), {recursive: true});
+    fs.writeFileSync(path.join(STORE, 'submissions', safe + '.js'), codeBytes);
+    entry.stored = path.join('submissions', safe + '.js');
     store.submissions.push(entry);
     store.save('submissions', 'submissions.json');
-    return json(res, 200, {ok: true, name, sha256: entry.sha256});
+    return json(res, 200, {ok: true, name, sha256: entry.sha256, bytes: entry.bytes});
   }
 
   return json(res, 404, {error: '未知接口：' + p});
