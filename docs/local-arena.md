@@ -83,4 +83,10 @@ POST /api/match {"blue":"locust","red":"blitz","seed":12010}
 
 POST /api/invite  上传 starter-standard/bot.js 为「月澄测试稿」
   -> 存入，名字往返正确，出现在选手库，能和 locust 打满 600 回合（73 格对 1 格）
+
+node tools/verify-supply.cjs
+  -> PASS，原版 0 格断供，断粮 3 格断供
 ```
+
+断粮规则的隔离验证单独成工具，因为**实战对局验不出它**：
+贪婪扩张总把领地连成一片，连成一片就不会断供。详见 `_verify/05-supply-rule.md`。

@@ -44,19 +44,17 @@ for (start of queue) {
 
 ## 已验证
 
-同一组选手、同一张图、同一批动作，跑原版和断粮：
+用 `tools/verify-supply.cjs` 做隔离验证：手工铺一条第 0 行 0..6 列的走廊，
+主城在 (0,0)，再把 (0,3) 变中立。
 
 ```
-standard | 第 174 回合，蓝方夺取对方主城
-supply   | 第 174 回合，蓝方夺取对方主城
+| rule     | connected       | after the hole | cut tiles |
+| standard | Y Y Y Y Y Y Y   | Y Y Y · Y Y Y  |     0     |
+| supply   | Y Y Y Y Y Y Y   | Y Y Y · n n n  |     3     |
 ```
 
-两局一样，是因为断供还没发生就结束了。跑 120 回合内会出现分歧：
+原版仍把 7 格全判为连通（它根本没有补给概念），断粮把洞口以东恰好 3 格判为断供。
 
-```
-first differing frame: 114
-differing cells in that frame: 21
-示例：{turn:114, cell:21, standard:"1/1/true", supply:"1/1/false"}
-```
-
-即：第 114 帧有 21 格在原版是 `supplied: true`，在断粮是 `false`。规则确实生效。
+**不要用实战对局来验这条规则。** 实测 4 组选手 × 4 个回合上限、三张公开图，
+断供格数全部为 0 —— 贪婪扩张总把领地连成一片，连成一片就不会断供。
+要看到断供，得有人主动去切对方的补给线。
