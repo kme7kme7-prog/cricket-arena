@@ -325,17 +325,30 @@ function mountGamesApi({
         return true;
       }
       const roster = tanks.loadTankRoster();
-      const pick = (id) => {
+      const pick = (id, used) => {
         if (id) {
           const found = roster.find((b) => b.id === id);
           if (found) return found;
         }
-        // Random fill so a bare {} still produces a legal four-seat game.
-        return roster[Math.floor(Math.random() * roster.length)];
+        // 随机填位，但要避开已经选过的：引擎会拒绝同一选手重复入场，
+        // 而「现场打一局」按钮不带 seats，四席全从这里抽。
+        const free = roster.filter((b) => !used.has(b.id));
+        const pool = free.length ? free : roster;
+        return pool[Math.floor(Math.random() * pool.length)];
       };
-      const seats = Array.isArray(body.seats) && body.seats.length === 4
-        ? body.seats.map(pick)
-        : [pick(), pick(), pick(), pick()];
+
+      let seats;
+      if (Array.isArray(body.seats) && body.seats.length === 4) {
+        seats = body.seats.map((id) => pick(id, new Set()));
+      } else {
+        const used = new Set();
+        seats = [];
+        for (let i = 0; i < 4; i++) {
+          const seat = pick(null, used);
+          if (seat) used.add(seat.id);
+          seats.push(seat);
+        }
+      }
       if (seats.some((s) => !s)) {
         json(res, 503, {ok: false, error: '坦克选手库为空'});
         return true;
