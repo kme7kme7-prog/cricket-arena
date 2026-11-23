@@ -21,10 +21,10 @@
     "sha256": "1fd1f311a1af0f5f889651bd1161948b5924b737f4debe381559a6fb725dd810"
   },
   {
-    "id": "luna6",
-    "name": "luna6",
-    "api": "modern",
-    "source": "../../../../training/authoring-v3/ffa/workspace/bot-authoring/opponents/luna6.js",
-    "sha256": "384e0cc754e5f75c861e9c2b16dee34e60bb79f019afe418bad31cad166a091f"
+    "id": "astra",
+    "name": "astra",
+    "api": "show1",
+    "source": "../../wrapped/trial-astra-high.js",
+    "sha256": "f6849b7a7199265fa040a985fb69ba4cb08c6a40c279e0023027dee1be01f5ea"
   }
 ]

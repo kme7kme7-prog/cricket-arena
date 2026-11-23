@@ -196,13 +196,17 @@
     );
     if (sort !== 'rating') entries.sort((a, b) => (b[sort] || 0) - (a[sort] || 0) || b.games - a.games);
 
-    // 名次对所有选手都显示，定位中的用胜平负旁已有的「定级 n/12」标识说明。
-    // 旧页面把未定级的一律写作「—」，本地总共只有几个人、且都还在定位期时，
-    // 整列会全是横杠，看上去像「没有排名」而不是「还没定级」。
-    // 名次仍然只按已定级的先后排在前，未定级的接在后面由 rating 决定。
-    const placed = [...state.rankings].sort(
-      (a, b) => (a.provisional ? 1 : 0) - (b.provisional ? 1 : 0) || (b.rating || 0) - (a.rating || 0)
-    );
+    // 名次按当前排序算，但要在「全部选手」上算，不是搜索过滤后的子集。
+    //
+    // 两个坑：
+    //   1. 名次和正文用两套顺序 → 会出现「第一名 2024、第二名 2142」。
+    //   2. 名次在过滤后的列表上算 → 搜一个人出来，他永远显示第 1 名。
+    // 所以：先把完整榜按当前排序排好，再拿它查名次。
+    // 定级与否是信息，放在「定级 n/12」标签里说，不改变名次。
+    const placed = [...state.rankings];
+    if (sort !== 'rating') {
+      placed.sort((a, b) => (b[sort] || 0) - (a[sort] || 0) || b.games - a.games);
+    }
     const slice = pageOf(entries, 'rank');
     const tbody = $('rankings');
     if (!tbody) return;

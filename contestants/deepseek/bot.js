@@ -177,7 +177,7 @@ function act(o) {
         if (gen[j] && en[j]) v = 1e9;
         else if (city[j]) v = en[j] ? 2300 : 3400;
         else if (en[j]) v = 900 + 4 * tA;
-        v += openCnt[j] * 170;
+        v += openCnt[j] * 420;
         v += Math.min(a, 220) * 3.0;
         if (full - tA <= 1) v -= 200;
         if (isGen) v -= 70;
@@ -197,6 +197,8 @@ function act(o) {
       const isGen = i === myGen;
       const keep = isGen ? genKeep : 1;
       if (a - 1 < keep) continue;
+      // 1 兵堆搬不动任何东西，只会在两格之间来回推，白烧回合。
+      if (a < 2) continue;
       const di = growD[i];
       for (let d = 0; d < 4; d++) {
         const nr = r + DR[d], nc = c + DC[d];
@@ -204,6 +206,8 @@ function act(o) {
         const j = nr * W + nc;
         if (!pass[j] || !own[j]) continue;
         if (growD[j] >= di) continue;
+        // 等兵力互搬没有收益：会形成 2<->2 死循环
+        if (a === army[j]) continue;
         let sc = 500 + a * 3 + Math.min(army[j], 300) * 3;
         if (openCnt[j] > 0) sc += 600;
         if (isGen) sc -= 350;

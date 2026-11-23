@@ -172,4 +172,3 @@ function act(v) {
 }
 
 
-module.exports={act};

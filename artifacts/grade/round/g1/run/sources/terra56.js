@@ -1,336 +1,61 @@
-'use strict';
+// 边境潮汐：只保留可由当前视野验证的地形和将军末次位置。
+// 任一观察都可重建决策，因此 worker 冷启动和残局不会依赖开局步骤。
+let mem = null;
+const DR = [-1, 1, 0, 0], DC = [0, 0, -1, 1];
 
-// Fog-safe, map-size-independent free-for-all bot. It remembers only terrain
-// and enemy structures that have appeared in its own observations.
-let memory = null;
-
-const DIRS = [[-1, 0], [1, 0], [0, -1], [0, 1]];
-const WAIT = [1, 0, 0, 0, 0];
-
-function reset() {
-  memory = null;
+function reset(v) {
+  const n = v.h * v.w;
+  mem = { h:v.h, w:v.w, players:v.players, player:v.player, turn:-1,
+    terrain:new Int8Array(n), enemyGeneral:new Int32Array(v.players).fill(-1), seenAt:new Int32Array(n).fill(-1) };
 }
+function neighbor(i,d,v){const r=(i/v.w)|0,c=i%v.w;if(d===0)return r?i-v.w:-1;if(d===1)return r+1<v.h?i+v.w:-1;if(d===2)return c?i-1:-1;return c+1<v.w?i+1:-1;}
+function direction(a,b,w){if(b===a-w)return 0;if(b===a+w)return 1;if(b===a-1)return 2;if(b===a+1)return 3;return -1;}
+function move(s,d,split,v){return [(s/v.w)|0,s%v.w,d,!!split];}
 
-function makeMemory(h, w) {
-  return {
-    h,
-    w,
-    lastTurn: -1,
-    // 0 unknown, 1 open, 2 mountain, 3 known city/general, 4 unclassified
-    // fog structure. Type 4 is never entered blindly.
-    terrain: new Int8Array(h * w),
-    ownGeneral: -1,
-    enemyGenerals: new Set(),
-    enemyCells: new Set(),
-    knownCities: new Set(),
-  };
-}
-
-function cell(r, c, w) {
-  return r * w + c;
-}
-
-function rc(i, w) {
-  return [Math.floor(i / w), i % w];
-}
-
-function inBounds(r, c, h, w) {
-  return r >= 0 && c >= 0 && r < h && c < w;
-}
-
-function boolAt(grid, r, c) {
-  return !!(grid && grid[r] && grid[r][c]);
-}
-
-function numAt(grid, r, c) {
-  const value = grid && grid[r] && grid[r][c];
-  return Number.isFinite(value) ? value : 0;
-}
-
-function updateMemory(o, h, w) {
-  if (!memory || memory.h !== h || memory.w !== w || o.timestep <= memory.lastTurn) {
-    memory = makeMemory(h, w);
+function update(v) {
+  if(!mem||mem.h!==v.h||mem.w!==v.w||mem.players!==v.players||mem.player!==v.player||v.turn<=mem.turn)reset(v);
+  mem.turn=v.turn;
+  for(let i=0,n=v.h*v.w;i<n;i++)if(v.visible[i]){
+    mem.seenAt[i]=v.turn;mem.terrain[i]=v.mountains[i]?-1:(v.castles[i]?2:1);
+    if(v.generals[i]&&v.owners[i]>=0)mem.enemyGeneral[v.owners[i]]=i;
   }
-  memory.lastTurn = o.timestep;
-
-  for (let r = 0; r < h; r++) {
-    for (let c = 0; c < w; c++) {
-      const i = cell(r, c, w);
-      const seen = !boolAt(o.fog_cells, r, c) || boolAt(o.owned_cells, r, c) ||
-        boolAt(o.opponent_cells, r, c) || boolAt(o.neutral_cells, r, c);
-      if (boolAt(o.mountains, r, c)) {
-        memory.terrain[i] = 2;
-      } else if (boolAt(o.castles, r, c) || boolAt(o.generals, r, c)) {
-        memory.terrain[i] = 3;
-        memory.knownCities.add(i);
-      } else if (seen && memory.terrain[i] !== 3) {
-        memory.terrain[i] = 1;
-      } else if (boolAt(o.structures_in_fog, r, c) && memory.terrain[i] === 0) {
-        memory.terrain[i] = 4;
-      }
-
-      if (boolAt(o.generals, r, c)) {
-        if (boolAt(o.owned_cells, r, c)) memory.ownGeneral = i;
-        else if (boolAt(o.opponent_cells, r, c)) memory.enemyGenerals.add(i);
-      }
-      if (boolAt(o.opponent_cells, r, c)) memory.enemyCells.add(i);
-      else if (seen) memory.enemyCells.delete(i);
-    }
-  }
+  for(let p=0;p<v.players;p++){const g=mem.enemyGeneral[p];if(p!==v.player&&g>=0&&v.visible[g]&&(!v.generals[g]||v.owners[g]!==p))mem.enemyGeneral[p]=-1;}
 }
 
-function mayTraverse(i) {
-  return memory.terrain[i] !== 2 && memory.terrain[i] !== 4;
+// 路径只把已知山当绝对障碍；未确认的雾结构在首步由安全检查拦截。
+function route(v,start,score){
+  const n=v.h*v.w,q=new Int32Array(n),dist=new Int16Array(n),first=new Int32Array(n);dist.fill(-1);first.fill(-1);
+  let head=0,tail=0,target=-1,best=-1e30;q[tail++]=start;dist[start]=0;
+  const limit=Math.min(n,Math.max(28,(v.h+v.w)*3));
+  while(head<tail){const x=q[head++],dd=dist[x];if(x!==start&&score[x]>-1e20){const value=score[x]-dd*3.4;if(value>best){best=value;target=x;}}if(dd>=limit)continue;for(let d=0;d<4;d++){const y=neighbor(x,d,v);if(y<0||dist[y]>=0||mem.terrain[y]<0||v.mountains[y])continue;dist[y]=dd+1;first[y]=x===start?y:first[x];q[tail++]=y;}}
+  return target<0?null:{step:first[target],distance:dist[target],value:best};
+}
+function ownedRoute(v,start,target){
+  const n=v.h*v.w,q=new Int32Array(n),parent=new Int32Array(n);parent.fill(-2);let head=0,tail=0;q[tail++]=start;parent[start]=-1;
+  while(head<tail){const x=q[head++];if(x===target)break;for(let d=0;d<4;d++){const y=neighbor(x,d,v);if(y>=0&&parent[y]===-2&&v.owned[y]){parent[y]=x;q[tail++]=y;}}}
+  if(parent[target]===-2)return -1;let x=target;while(parent[x]!==start){x=parent[x];if(x<0)return -1;}return direction(start,x,v.w);
+}
+function frontier(i,v){for(let d=0;d<4;d++){const j=neighbor(i,d,v);if(j>=0&&!v.owned[j]&&!v.mountains[j])return true;}return false;}
+
+function act(v){
+  update(v);const n=v.h*v.w,mine=[],sources=[],enemyGens=[];let general=-1;
+  const remaining=Number.isInteger(v.maxTurns)?Math.max(0,v.maxTurns-v.turn):9999;
+  for(let i=0;i<n;i++){if(v.owned[i]){mine.push(i);if(v.generals[i])general=i;if(v.armies[i]>1)sources.push(i);}if(v.opponent[i]&&v.generals[i])enemyGens.push(i);}
+  if(!mine.length||!sources.length)return null;
+  // 直接斩首是短残局唯一能够即时兑现的目标。
+  for(const g of enemyGens)for(let d=0;d<4;d++){const s=neighbor(g,d,v);if(s>=0&&v.owned[s]&&v.armies[s]-1>v.armies[g])return move(s,direction(s,g,v.w),false,v);}
+  // 相邻威胁先处理；当前观察本身足够触发，不依赖开局历史。
+  if(general>=0){let attacker=-1,danger=0;for(let d=0;d<4;d++){const x=neighbor(general,d,v);if(x>=0&&v.opponent[x]&&v.armies[x]>danger){attacker=x;danger=v.armies[x];}}
+    if(attacker>=0){if(v.armies[general]-1>danger)return move(general,direction(general,attacker,v.w),false,v);let donor=-1,strength=0,donorDir=-1;for(const s of sources){if(s===general)continue;const d=ownedRoute(v,s,general);if(d>=0&&v.armies[s]>strength){donor=s;strength=v.armies[s];donorDir=d;}}if(donor>=0)return move(donor,donorDir,false,v);}}
+  const goals=new Float64Array(n);goals.fill(-1e30);
+  for(let i=0;i<n;i++){if(v.opponent[i])goals[i]=v.generals[i]?15000:300+Math.min(120,v.armies[i]*2);else if(v.castles[i]&&!v.owned[i])goals[i]=230-Math.min(120,v.armies[i]);else if(v.neutral[i]&&!v.castles[i])goals[i]=55;else if(v.fog[i]&&!v.structures_in_fog[i])goals[i]=remaining<=4?3:34;}
+  for(let p=0;p<v.players;p++){const g=mem.enemyGeneral[p];if(p!==v.player&&g>=0&&!v.owned[g]&&mem.terrain[g]>=0)goals[g]=Math.max(goals[g],remaining<30?8000:4800);}
+  sources.sort((a,b)=>v.armies[b]-v.armies[a]);const selected=sources.slice(0,n>4096?8:18);for(const s of sources)if(selected.length<(n>4096?16:34)&&frontier(s,v))selected.push(s);
+  let best=null;
+  for(const s of selected){const army=v.armies[s],isGeneral=s===general,opening=isGeneral&&mine.length<4&&v.turn<46,reserve=opening?1:(isGeneral?Math.max(6,Math.min(38,7+Math.ceil(v.enemy_army/Math.max(1,v.players-1)*.11))):1);if(army<=reserve)continue;const path=route(v,s,goals);if(!path||path.step<0)continue;const d=direction(s,path.step,v.w),first=path.step;if(d<0||v.mountains[first])continue;const defense=v.visible[first]&&!v.owned[first]?v.armies[first]:0,hidden=v.structures_in_fog[first]&&mem.terrain[first]===0,available=army-1;if((hidden&&available<=52)||(!v.owned[first]&&available<=defense))continue;let split=false;if(isGeneral&&v.owned[first]&&Math.floor(army/2)>=reserve)split=true;const sent=split?Math.floor(army/2):available;if(sent<=defense||isGeneral&&army-sent<reserve)continue;let merit=path.value+Math.min(70,army)*1.7-(isGeneral?24:0);if(opening)merit+=45;if(!v.owned[first]&&v.generals[first])merit+=10000;if(remaining<=3&&!v.generals[first]&&goals[first]<1000)merit-=500;if(!best||merit>best.merit)best={s,d,split,merit};}
+  if(best)return move(best.s,best.d,best.split,v);
+  // 无目标时向最强前沿汇兵，避免后方兵力永久闲置。
+  let anchor=-1;for(const s of mine)if(frontier(s,v)&&(anchor<0||v.armies[s]>v.armies[anchor]))anchor=s;if(anchor>=0)for(const s of sources){if(s===anchor||(s===general&&v.armies[s]<10))continue;const d=ownedRoute(v,s,anchor);if(d>=0)return move(s,d,false,v);}
+  return null;
 }
 
-// Reverse breadth-first distance. Unknown ordinary squares are allowed for
-// planning, but every actual step is still checked against the current view.
-function distancesFrom(targets, h, w) {
-  const n = h * w;
-  const dist = new Int32Array(n);
-  dist.fill(-1);
-  const queue = new Int32Array(n);
-  let head = 0;
-  let tail = 0;
-  for (const t of targets) {
-    if (t >= 0 && t < n && mayTraverse(t) && dist[t] < 0) {
-      dist[t] = 0;
-      queue[tail++] = t;
-    }
-  }
-  while (head < tail) {
-    const here = queue[head++];
-    const r = Math.floor(here / w);
-    const c = here % w;
-    const nextDistance = dist[here] + 1;
-    for (let d = 0; d < 4; d++) {
-      const nr = r + DIRS[d][0];
-      const nc = c + DIRS[d][1];
-      if (!inBounds(nr, nc, h, w)) continue;
-      const ni = cell(nr, nc, w);
-      if (dist[ni] < 0 && mayTraverse(ni)) {
-        dist[ni] = nextDistance;
-        queue[tail++] = ni;
-      }
-    }
-  }
-  return dist;
-}
-
-function adjacentEnemyArmy(o, r, c, h, w) {
-  let threat = 0;
-  for (let d = 0; d < 4; d++) {
-    const nr = r + DIRS[d][0];
-    const nc = c + DIRS[d][1];
-    if (inBounds(nr, nc, h, w) && boolAt(o.opponent_cells, nr, nc)) {
-      threat = Math.max(threat, numAt(o.armies, nr, nc));
-    }
-  }
-  return threat;
-}
-
-function isKnownCity(o, r, c, i) {
-  return boolAt(o.castles, r, c) || boolAt(o.generals, r, c) || memory.terrain[i] === 3;
-}
-
-function openFogAround(o, r, c, h, w) {
-  let score = 0;
-  for (let d = 0; d < 4; d++) {
-    const nr = r + DIRS[d][0];
-    const nc = c + DIRS[d][1];
-    if (inBounds(nr, nc, h, w) && boolAt(o.fog_cells, nr, nc) &&
-        !boolAt(o.structures_in_fog, nr, nc)) score++;
-  }
-  return score;
-}
-
-function frontierCells(o, h, w) {
-  const out = [];
-  for (let r = 0; r < h; r++) {
-    for (let c = 0; c < w; c++) {
-      if (!boolAt(o.owned_cells, r, c)) continue;
-      for (let d = 0; d < 4; d++) {
-        const nr = r + DIRS[d][0];
-        const nc = c + DIRS[d][1];
-        if (!inBounds(nr, nc, h, w)) continue;
-        const ni = cell(nr, nc, w);
-        if (boolAt(o.owned_cells, nr, nc) || !mayTraverse(ni)) continue;
-        if (!boolAt(o.fog_cells, nr, nc)) {
-          out.push(cell(r, c, w));
-          break;
-        }
-      }
-    }
-  }
-  return out;
-}
-
-function act(o) {
-  try {
-    const armies = o && o.armies;
-    if (!Array.isArray(armies) || armies.length === 0 || !Array.isArray(armies[0]) || armies[0].length === 0) {
-      return WAIT;
-    }
-    const h = armies.length;
-    const w = armies[0].length;
-    updateMemory(o, h, w);
-
-    // In four-way games an eliminated player's old general becomes an ordinary
-    // city. Drop that target as soon as our own view proves the change.
-    for (const i of memory.enemyGenerals) {
-      const [r, c] = rc(i, w);
-      if (!boolAt(o.fog_cells, r, c) &&
-          !(boolAt(o.generals, r, c) && boolAt(o.opponent_cells, r, c))) {
-        memory.enemyGenerals.delete(i);
-      }
-    }
-
-    let defenseDist = null;
-    let defendGeneral = false;
-    if (memory.ownGeneral >= 0) {
-      defenseDist = distancesFrom([memory.ownGeneral], h, w);
-      const [gr, gc] = rc(memory.ownGeneral, w);
-      const generalArmy = numAt(armies, gr, gc);
-      let nearbyEnemy = 0;
-      for (let r = 0; r < h; r++) {
-        for (let c = 0; c < w; c++) {
-          const i = cell(r, c, w);
-          if (boolAt(o.opponent_cells, r, c) && defenseDist[i] >= 0 && defenseDist[i] <= 4) {
-            nearbyEnemy = Math.max(nearbyEnemy, numAt(armies, r, c));
-          }
-        }
-      }
-      defendGeneral = nearbyEnemy > generalArmy + 4;
-    }
-
-    const targetGenerals = [];
-    for (const i of memory.enemyGenerals) {
-      const [r, c] = rc(i, w);
-      // A square visibly reclaimed from an opponent is no longer a useful old target.
-      if (!boolAt(o.owned_cells, r, c)) targetGenerals.push(i);
-    }
-    const generalDist = targetGenerals.length ? distancesFrom(targetGenerals, h, w) : null;
-    const seenEnemyTargets = [];
-    if (!targetGenerals.length) {
-      for (const i of memory.enemyCells) {
-        const [r, c] = rc(i, w);
-        if (!boolAt(o.owned_cells, r, c)) seenEnemyTargets.push(i);
-      }
-    }
-    const pursuitDist = generalDist || (seenEnemyTargets.length ? distancesFrom(seenEnemyTargets, h, w) : null);
-    const fronts = frontierCells(o, h, w);
-    const frontierDist = fronts.length ? distancesFrom(fronts, h, w) : null;
-
-    let best = null;
-    let bestScore = -Infinity;
-    const offer = (score, r, c, d, split) => {
-      if (Number.isFinite(score) && score > bestScore) {
-        bestScore = score;
-        best = [0, r, c, d, split];
-      }
-    };
-
-    // If a visible enemy can take our general next move, reinforce it before
-    // pursuing expansion. A direct winning capture remains even higher.
-    if (memory.ownGeneral >= 0) {
-      const [gr, gc] = rc(memory.ownGeneral, w);
-      const generalArmy = numAt(armies, gr, gc);
-      const threat = adjacentEnemyArmy(o, gr, gc, h, w);
-      if (threat > generalArmy) {
-        for (let d = 0; d < 4; d++) {
-          const sr = gr + DIRS[d][0];
-          const sc = gc + DIRS[d][1];
-          if (!inBounds(sr, sc, h, w) || !boolAt(o.owned_cells, sr, sc)) continue;
-          const sourceArmy = numAt(armies, sr, sc);
-          if (sourceArmy > 1) offer(900000000 + sourceArmy, sr, sc, d ^ 1, 0);
-        }
-      }
-    }
-
-    for (let r = 0; r < h; r++) {
-      for (let c = 0; c < w; c++) {
-        if (!boolAt(o.owned_cells, r, c)) continue;
-        const sourceArmy = numAt(armies, r, c);
-        if (sourceArmy <= 1) continue;
-        const si = cell(r, c, w);
-        const sourceCity = isKnownCity(o, r, c, si);
-        const localThreat = adjacentEnemyArmy(o, r, c, h, w);
-
-        for (let d = 0; d < 4; d++) {
-          const nr = r + DIRS[d][0];
-          const nc = c + DIRS[d][1];
-          if (!inBounds(nr, nc, h, w)) continue;
-          const ni = cell(nr, nc, w);
-          // An unseen structure could be a mountain. Known cities are passable.
-          if (!mayTraverse(ni)) continue;
-          const ownTarget = boolAt(o.owned_cells, nr, nc);
-          const targetFog = boolAt(o.fog_cells, nr, nc);
-          if (!ownTarget && targetFog) continue;
-
-          const targetArmy = numAt(armies, nr, nc);
-          const full = sourceArmy - 1;
-          const half = Math.floor(sourceArmy / 2);
-          const destinationCity = isKnownCity(o, nr, nc, ni);
-          const destinationEnemy = boolAt(o.opponent_cells, nr, nc);
-          const destinationGeneral = destinationEnemy && boolAt(o.generals, nr, nc);
-
-          if (!ownTarget) {
-            // A move only captures when the travelling force is strictly larger.
-            for (const split of [0, 1]) {
-              const moving = split ? half : full;
-              if (moving <= targetArmy) continue;
-              const surplus = moving - targetArmy;
-              let score = surplus * 12;
-              if (destinationEnemy) score += 9000 + targetArmy * 4;
-              // Early land is the source of both scouting and the fifty-turn
-              // income pulse. Prefer a real, safe frontier capture over merely
-              // passing a one-army stack back and forth behind that frontier.
-              else score += 2200 + openFogAround(o, nr, nc, h, w) * 175;
-              if (destinationCity) score += destinationEnemy ? 18000 : 11000;
-              if (destinationGeneral) score += 1000000000;
-              if (pursuitDist && pursuitDist[ni] >= 0) score += Math.max(0, 1400 - pursuitDist[ni] * 35);
-              // A productive neutral city is especially useful in a four-way
-              // board: it lets a small border survive a third-party attack.
-              if (destinationCity && !destinationEnemy) score += 900;
-              if (defendGeneral && destinationEnemy && defenseDist && defenseDist[ni] >= 0 && defenseDist[ni] <= 2) {
-                score += 750000000;
-              }
-              // Do not casually empty a threatened production structure for a
-              // small expansion; a half move can still be the tactical answer.
-              if (!split && sourceCity && localThreat >= 2 && !destinationGeneral) score -= 7000;
-              if (split && sourceCity && localThreat >= 2) score += 350;
-              offer(score, r, c, d, split);
-            }
-            continue;
-          }
-
-          // Shift stacks through friendly territory. This supplies frontier
-          // attacks and, after seeing an enemy general, forms a direct pursuit.
-          let toward = 0;
-          if (defendGeneral && defenseDist && defenseDist[si] >= 0 && defenseDist[ni] >= 0) {
-            toward = defenseDist[si] - defenseDist[ni];
-          } else if (pursuitDist && pursuitDist[si] >= 0 && pursuitDist[ni] >= 0) {
-            toward = pursuitDist[si] - pursuitDist[ni];
-          } else if (frontierDist && frontierDist[si] >= 0 && frontierDist[ni] >= 0) {
-            toward = frontierDist[si] - frontierDist[ni];
-          }
-          if (toward > 0) {
-            let score = 450 + Math.min(sourceArmy, 80) * 13 + toward * 900;
-            if (defendGeneral && defenseDist && defenseDist[ni] >= 0) score += 700000000;
-            else if (pursuitDist && pursuitDist[ni] >= 0) score += generalDist ? 4500 : 2600;
-            if (sourceCity && localThreat >= 2) score -= 5000;
-            offer(score, r, c, d, 0);
-            if (sourceCity && localThreat >= 2 && half > 0) offer(score + 600, r, c, d, 1);
-          }
-        }
-      }
-    }
-
-    return best || WAIT;
-  } catch (_) {
-    // A deterministic legal fallback is safer than a protocol fault.
-    return WAIT;
-  }
-}
-
-module.exports = {reset, act};
