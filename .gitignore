@@ -43,3 +43,9 @@ _verify/tmp/
 # 参赛者本机练习记录（每人几百 MB 的回放），只保留 strategy.md
 contestants/*/.practice/
 contestants/*/submissions/
+
+# 运行产物。artifacts/ 下也有需要进版本库的东西（已发布的 ZIP、评分脚本），
+# 所以不能整体忽略，只忽略每次跑都会变的部分。
+artifacts/arena/
+artifacts/grade/*/run/
+artifacts/grade/*/*/run/
