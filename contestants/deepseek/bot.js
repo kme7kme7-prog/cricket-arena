@@ -148,9 +148,10 @@ function act(o) {
       if (!en[i]) continue;
       const r = (i / W) | 0, c = i - r * W;
       const dd = Math.abs(r - gr) + Math.abs(c - gc);
-      if (dd > 5) continue;
+      if (dd > 12) continue;
+      if (army[i] < 4) continue;
       const arrive = army[i] - dd;
-      if (arrive >= genArmy) guardWant = Math.max(guardWant, arrive + 2);
+      if (arrive >= genArmy * 0.7) guardWant = Math.max(guardWant, arrive + 3);
     }
   }
   const genKeep = Math.max(1, Math.min(guardWant, Math.max(1, genArmy - 1)));
@@ -242,5 +243,6 @@ function act(o) {
 }
 
 module.exports = {reset, act};
+
 
 
