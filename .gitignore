@@ -37,3 +37,9 @@ node-kit/.node-queue.json
 node-kit/node.log
 node-kit/node.log.1
 node-kit/config.*.json
+
+# headless Edge 在 _verify/tmp/ 下留的浏览器配置，不是产物
+_verify/tmp/
+# 参赛者本机练习记录（每人几百 MB 的回放），只保留 strategy.md
+contestants/*/.practice/
+contestants/*/submissions/

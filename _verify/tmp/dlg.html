@@ -1,8 +1,0 @@
-<!doctype html><meta charset=utf-8><body>
-<dialog id=d><p>hello</p></dialog>
-<output id=o>init</output>
-<script>
-try { document.getElementById('d').showModal();
-  document.getElementById('o').textContent = 'open=' + document.getElementById('d').open;
-} catch(e) { document.getElementById('o').textContent = 'ERR ' + e.message; }
-</script>
