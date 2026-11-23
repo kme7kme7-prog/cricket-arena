@@ -1,0 +1,6 @@
+{
+  "name": "cricket-arena-tanks",
+  "private": true,
+  "type": "module",
+  "description": "四人坦克（brawl）引擎，来自上一代项目 Tank 2.6.0。engine/core/ 下的文件逐字节复制，不在这里改写。"
+}

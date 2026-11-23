@@ -42,6 +42,7 @@ const {Worker} = require('node:worker_threads');
 const {performance} = require('node:perf_hooks');
 const mountStateApi = require('./state-api.cjs');
 const ffaArena = require('./ffa-arena.cjs');
+const gamesApi = require('./games-api.cjs');
 
 const ROOT = path.join(__dirname, '..');
 const WEB = path.join(ROOT, 'web');
@@ -813,6 +814,17 @@ async function handleApi(req, res, url, store) {
 
   // 四人混战全部实现都在 tools/ffa-arena.cjs：调度、榜单、回放、席位轮换。
   if (ffaArena.mountFfaApi({json, res, url, store, req})) return;
+
+  // 多游戏平台的两级路由：/api/games、/api/tanks/brawl/*、/api/generals/:mode/*。
+  // 坦克的调度与榜单在 games/tanks/ 下，将军棋的别名直接复用上面两个实现，
+  // 不在这里重新计分。
+  if (await gamesApi.mountGamesApi({
+    json, res, url, store, req,
+    computeElo,
+    ffaStandings: ffaArena.ffaStandings,
+    loadRoster,
+    readBody,
+  })) return;
 
   if (p === '/api/bots') {
     const bots = loadRoster().map((b) => ({id: b.id, name: b.name, kind: b.kind}));

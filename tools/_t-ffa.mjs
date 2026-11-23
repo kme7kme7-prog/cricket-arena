@@ -1,0 +1,14 @@
+import {createRequire} from 'node:module';
+const require = createRequire(import.meta.url);
+const {playFfa, loadFfaRoster, permutationFor} = require('./ffa-arena.cjs');
+const bots = loadFfaRoster();
+console.log('pool', bots.length, bots.map(b=>b.id).join(','));
+const coaches = bots.filter(b=>b.kind==='coach');
+const ordered = permutationFor(coaches.slice(0,4), 6);
+console.log('seats', ordered.map(b=>b.id).join(','));
+const t0 = Date.now();
+const m = await playFfa({seats: ordered, seed: 11, maxTurns: 600, rotation: 6});
+console.log('elapsed', Date.now()-t0, 'ms turns', m.turns, 'result', m.result);
+console.log('ranks', m.seats.map(s=>s.name+'#'+s.rank).join(' '));
+console.log('frames', m.frames.length, 'stride', m.stride, 'frameBytes', JSON.stringify(m.frames[0]).length);
+console.log('totalBytes', JSON.stringify(m).length);
