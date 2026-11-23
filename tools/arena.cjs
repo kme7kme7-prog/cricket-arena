@@ -39,6 +39,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const {Worker} = require('node:worker_threads');
 const {performance} = require('node:perf_hooks');
+const mountStateApi = require('./state-api.cjs');
 
 const ROOT = path.join(__dirname, '..');
 const WEB = path.join(ROOT, 'web');
@@ -578,7 +579,7 @@ function mulberry32(a) {
   };
 }
 
-module.exports = {playDuel, loadRoster, fallbackGrid};
+module.exports = {playDuel, loadRoster, fallbackGrid, computeElo};
 
 // ---------------------------------------------------------------- server
 
@@ -804,6 +805,9 @@ class ArenaStore {
 
 async function handleApi(req, res, url, store) {
   const p = url.pathname;
+
+  // 老天梯页需要的 /api/state 等适配端点，实现都在 tools/state-api.cjs 里。
+  if (mountStateApi({json, res, url, store, computeElo, loadRoster})) return;
 
   if (p === '/api/bots') {
     const bots = loadRoster().map((b) => ({id: b.id, name: b.name, kind: b.kind}));

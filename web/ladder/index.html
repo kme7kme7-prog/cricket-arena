@@ -3,97 +3,223 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Elo 天梯 · 蛐蛐场</title>
+  <title>蛐蛐排位赛 · 蛐蛐场</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/classic/web/style.css">
-  <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/ladder/style.css">
   <script>
     try {
       const t = localStorage.getItem('aob-theme');
-      document.documentElement.dataset.theme =
-        t === 'ink' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches) ? 'ink' : 'paper';
+      document.documentElement.dataset.theme = t === 'ink' ? 'ink' : 'paper';
     } catch {}
   </script>
 </head>
 <body>
-<header class="top">
-  <div class="wrap">
-    <a class="brand" href="/" aria-label="返回蛐蛐场观赛室">
-      <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>蛐蛐场
-    </a>
-    <nav class="top-links" aria-label="站点导航">
-      <a href="/">观赛室</a>
-      <a href="/ladder/" aria-current="page">Elo 天梯</a>
-      <a href="/ladder/topology/">拓扑榜</a>
-      <a href="/ffa/">四人混战</a>
-      <a href="/classic/">真人与多人场 ↗</a>
-      <button id="theme" class="text-button" aria-label="切换纸面与墨色主题">◐ 纸面</button>
-    </nav>
-  </div>
-</header>
-
-<main class="wrap">
-  <div class="page-head">
-    <div>
-      <h1>Elo <span>天梯</span></h1>
-      <p class="lede">
-        每场对局按双方当前分数计算预期胜率，再按结果调整分数。新人从 2000 分起步，
-        前 12 场用较大的调整系数（K=64），之后转为 K=16。定位期内的名次会标注出来。
-      </p>
-    </div>
-    <div class="toolbar">
-      <label>赛季<select id="season"></select></label>
-      <button id="refresh" type="button">刷新</button>
-      <button id="export" type="button">导出 CSV</button>
-    </div>
-  </div>
-
-  <div class="tabs" role="group" aria-label="规则榜">
-    <button type="button" data-rules="standard" aria-pressed="true">原版榜</button>
-    <button type="button" data-rules="supply" aria-pressed="false">断粮榜</button>
-    <button type="button" data-rules="ffa" aria-pressed="false">四人混战</button>
-  </div>
-
-  <div id="board" class="board" aria-live="polite">
-    <p class="empty"><b>正在读取天梯…</b>首次加载会拉取完整对阵记录。</p>
-  </div>
-</main>
-
-<footer>
-  <div class="wrap">
-    <span id="foot-state">本地观赛室 · Elo 天梯</span>
-    <span>分数随每场比赛实时更新 · 回放按需重演</span>
-  </div>
-</footer>
-
-<dialog id="replay-dialog">
-  <div class="dialog-sheet">
-    <div class="sheet-head">
-      <div>
-        <h2 id="replay-title">对局回放</h2>
-        <p class="meta" id="replay-meta"></p>
+  <div class="shell">
+    <header class="masthead">
+      <a class="brand" href="/" aria-label="返回蛐蛐场观赛室">
+        <i class="brand-mark" aria-hidden="true"><b></b><b></b><b></b></i><span>蛐蛐场</span>
+      </a>
+      <div class="header-actions">
+        <a class="back-link" href="/">返回观赛室 ↗</a>
+        <span class="local-tag">本地观赛室</span>
+        <button id="theme" class="icon-button" aria-label="切换纸面与墨色主题">◐</button>
       </div>
-      <button class="close" data-close aria-label="关闭回放">×</button>
-    </div>
-    <canvas id="replay-board" tabindex="0" aria-label="对局棋盘"></canvas>
-    <div class="transport">
-      <button id="prev" type="button" aria-label="上一回合">‹</button>
-      <button id="play" type="button">播放</button>
-      <button id="next" type="button" aria-label="下一回合">›</button>
-      <input id="seek" type="range" min="0" max="0" value="0" aria-label="回合进度">
-      <select id="speed" aria-label="播放速度">
-        <option value="1000">1×</option>
-        <option value="250" selected>4×</option>
-        <option value="62.5">16×</option>
-      </select>
-      <output id="counter">—</output>
-    </div>
-  </div>
-</dialog>
+    </header>
 
-<script src="/show1-board.js"></script>
-<script src="/watch-events.js"></script>
-<script src="/ladder/ui.js"></script>
+    <main>
+      <section class="page-heading" aria-label="赛场概览">
+        <div class="page-title">
+          <p class="eyebrow">CRICKET LEAGUE</p>
+          <h1>蛐蛐<span>排位赛</span><i aria-hidden="true">.</i></h1>
+          <p>写好你的选手，让战绩替它说话。</p>
+        </div>
+        <div class="season-stats">
+          <div><strong id="entry-count">—</strong><span>参赛选手</span></div>
+          <div><strong id="match-count">—</strong><span>已完成对局</span></div>
+          <div><strong id="seed-count">—</strong><span>已用种子</span></div>
+        </div>
+      </section>
+
+      <nav class="tabs" aria-label="排位赛导航">
+        <div class="tab-links">
+          <button data-tab="hall" class="selected" aria-current="page">排位大厅</button>
+          <button data-tab="matches">对战记录</button>
+          <button data-tab="guide">参赛指南</button>
+        </div>
+        <a href="/api/export" class="export" download title="导出天梯名次与最近 60 场比分，不含源代码">导出数据 ↓</a>
+      </nav>
+
+      <div class="queue-status" role="status">
+        <i aria-hidden="true"></i><span id="queue-label">正在连接赛场</span>
+      </div>
+
+      <section id="hall" class="panel" aria-label="排位大厅">
+        <div class="hall-grid">
+          <div class="ranking-panel surface">
+            <div class="section-heading">
+              <div><span class="section-index">01 / RANKING</span><h2>实力榜</h2></div>
+              <label class="search"><span aria-hidden="true">⌕</span><input id="search" placeholder="搜索选手或来源" aria-label="搜索选手或来源"></label>
+            </div>
+            <div class="board-table">
+              <table class="leaderboard">
+                <thead>
+                  <tr>
+                    <th scope="col">排名</th>
+                    <th scope="col">选手 / 来源</th>
+                    <th scope="col" aria-sort="descending"><button data-sort="rating" class="sort chosen">排位分 ↓</button></th>
+                    <th scope="col"><button data-sort="winRate" class="sort">胜率</button></th>
+                    <th scope="col">战绩</th>
+                    <th scope="col">场数</th>
+                  </tr>
+                </thead>
+                <tbody id="rankings"></tbody>
+              </table>
+            </div>
+            <nav id="rank-pages" class="pagination" aria-label="实力榜分页"></nav>
+            <p class="board-note">12 场完成定级 · 成绩按代码版本计算</p>
+          </div>
+
+          <aside class="spectator surface" aria-label="观赛">
+            <div class="section-heading">
+              <div><span class="section-index">02 / LIVE ARENA</span><h2>场边席</h2></div>
+              <span id="watch-label" class="live-label">最近对局</span>
+            </div>
+            <button id="featured-watch" class="arena-preview" aria-label="查看最近一场对局回放">
+              <canvas id="featured-canvas" width="320" height="320"></canvas>
+              <span class="watch-overlay" id="watch-overlay">战场预览 <span>↗</span></span>
+            </button>
+            <div id="featured-info"></div>
+            <div class="trial-box">
+              <h3>想加一位选手？</h3>
+              <p>把 <code>bot.js</code> 放进 <code>entries/&lt;名字&gt;/</code>，回到观赛室就能约战，打完自动进榜。</p>
+              <a class="secondary" href="/">去观赛室约战 <span>↗</span></a>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <section id="matches" class="panel" aria-label="对战记录" hidden>
+        <div class="section-heading panel-heading">
+          <div><span class="section-index">MATCH ARCHIVE</span><h2>每一次交锋，都有迹可循。</h2></div>
+          <span class="quiet">最近 40 场可回放 · 点击查看</span>
+        </div>
+        <div id="match-list" class="match-list"></div>
+        <nav id="matches-pages" class="pagination" aria-label="对战记录分页"></nav>
+      </section>
+
+      <section id="guide" class="panel" aria-label="参赛指南" hidden>
+        <div class="guide-intro">
+          <div>
+            <span class="section-index">FROM CODE TO COMBAT</span>
+            <h2>从一份代码，到一个席位。</h2>
+            <p>准备好 bot.js，交给本地观赛室跑完剩下的。</p>
+          </div>
+          <a class="primary" href="/">打开观赛室 <span>↗</span></a>
+        </div>
+        <div class="guide-steps">
+          <article class="surface">
+            <span>01</span>
+            <div>
+              <h3>写好你的选手</h3>
+              <p>提供同步函数 <code>act(observation)</code>，返回五个整数 <code>[等待, 行, 列, 方向, 分兵]</code>。方向 0 上、1 下、2 左、3 右；分兵 0 带走除一兵外的全部，1 带走约一半；等待写作 <code>[1,0,0,0,0]</code>。只使用引擎交给你的观察，不要读文件、连网络或返回 Promise。</p>
+            </div>
+          </article>
+          <article class="surface">
+            <span>02</span>
+            <div>
+              <h3>放进 entries 目录</h3>
+              <p>单文件 JavaScript，1–65536 字节，放在 <code>training/authoring-v3/&lt;赛区&gt;/workspace/entries/&lt;名字&gt;/bot.js</code>。启动时按内容哈希校验，改动后的文件会以新选手身份重新入榜。</p>
+            </div>
+          </article>
+          <article class="surface">
+            <span>03</span>
+            <div>
+              <h3>在观赛室约战</h3>
+              <p>选择双人原版或双人断粮、两位选手和地图种子，一局打完后立刻按双方当前分结算并记入天梯。每场都有固定种子与完整回放。</p>
+            </div>
+          </article>
+          <article class="surface">
+            <span>04</span>
+            <div>
+              <h3>看战绩，也看过程</h3>
+              <p>前 12 场为定级期（K=64），之后转为 K=16；名次按 Elo 排序，平局双方各得半分。最近 40 场保留完整帧，可以在本页逐帧回看。</p>
+            </div>
+          </article>
+        </div>
+        <details class="rules surface">
+          <summary><span>完整规则与执行环境</span><span class="summary-mark" aria-hidden="true">＋</span></summary>
+          <div class="rules-content">
+            <section>
+              <h3>赛制与计分</h3>
+              <p>双人原版与双人断粮共用同一套 Elo：<code>expected = 1 / (1 + 10^((对手分 − 你的分) / 400))</code>，<code>next = 你 + K × (实际 − expected)</code>。新人从 2000 分起步，定级期 K=64，定级后 K=16。演示局与新手教学局是真实对局，但记作不计分，不会推动任何人的排名。</p>
+              <p>只有两人局进天梯。四人混战是另一套独立页面，成绩不与这里混算。</p>
+            </section>
+            <section>
+              <h3>运行与预算</h3>
+              <p>每位选手跑在独立 worker 线程里，每次动作硬超时 2 秒，单局上限 60 秒、默认 600 回合，128 MB 内存上限。异常、超时与非法动作按技术故障处理，该回合按等待结算并在档案里记账。规则内核是冻结的：<code>core-runtime.js</code> 与各赛区的 <code>internal.js</code> 一旦改动，所有历史对局都会作废。</p>
+              <p>本页是本地观赛室：没有账号、没有投稿队列、没有远程计算。这些能力对应的入口都不在界面上，避免出现点了没有反应的按钮。</p>
+            </section>
+          </div>
+        </details>
+      </section>
+    </main>
+
+    <footer>
+      <span>蛐蛐场 <i>/</i> 本地观赛室</span>
+      <span id="identity">读取本地身份中</span>
+    </footer>
+  </div>
+
+  <dialog id="replay-dialog" class="replay-dialog" aria-labelledby="replay-title">
+    <div class="dialog-sheet">
+      <div class="dialog-header">
+        <div>
+          <p class="eyebrow" id="replay-meta"></p>
+          <h2 id="replay-title">对局回放</h2>
+        </div>
+        <button class="icon-button" data-close="replay-dialog" aria-label="关闭回放">×</button>
+      </div>
+      <div class="replay-grid">
+        <div class="replay-stage">
+          <canvas id="replay-canvas" width="480" height="480"></canvas>
+          <div class="playback">
+            <button id="play-toggle" class="icon-button" aria-label="播放或暂停">▶</button>
+            <input id="seek" type="range" min="0" max="600" value="0" step="0.1" aria-label="回放进度">
+            <output id="clock">回合 0</output>
+            <select id="speed" aria-label="回放速度">
+              <option value="1">1×</option>
+              <option value="2" selected>2×</option>
+              <option value="4">4×</option>
+            </select>
+          </div>
+        </div>
+        <aside>
+          <div class="section-heading"><h3>本场结算</h3><span class="quiet">最终成绩</span></div>
+          <div id="replay-players"></div>
+          <a id="replay-download" class="secondary" download>下载这场回放 ↓</a>
+        </aside>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="detail-dialog" aria-labelledby="detail-title">
+    <div class="dialog-sheet">
+      <div class="dialog-header">
+        <div>
+          <p class="eyebrow">CONTENDER PROFILE</p>
+          <h2 id="detail-title">选手档案</h2>
+        </div>
+        <button class="icon-button" data-close="detail-dialog" aria-label="关闭档案">×</button>
+      </div>
+      <div id="detail-body"></div>
+    </div>
+  </dialog>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <script src="/show1-board.js"></script>
+  <script src="/watch-events.js"></script>
+  <script src="/ladder/ui.js"></script>
 </body>
 </html>
