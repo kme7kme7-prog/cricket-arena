@@ -42,11 +42,14 @@ const {Worker} = require('node:worker_threads');
 const {performance} = require('node:perf_hooks');
 const mountStateApi = require('./state-api.cjs');
 const ffaArena = require('./ffa-arena.cjs');
+const nodesApi = require('./nodes.cjs');
 const gamesApi = require('./games-api.cjs');
 
 const ROOT = path.join(__dirname, '..');
 const WEB = path.join(ROOT, 'web');
-const STORE = path.join(ROOT, 'artifacts', 'arena');
+const STORE = process.env.ARENA_STORE
+  ? path.resolve(process.env.ARENA_STORE)
+  : path.join(ROOT, 'artifacts', 'arena');
 const PORT = Number(process.env.PORT || 8100);
 const HOST = process.env.HOST || '127.0.0.1';
 
@@ -603,6 +606,26 @@ function route(req, res, store) {
 function serveStatic(res, p) {
   let rel = decodeURIComponent(p);
   if (rel.endsWith('/')) rel += 'index.html';
+
+  // 两级导航的路径别名。老路径一个都没改，只是把新路径指到同一份文件上：
+  //
+  //   /                 → web/index.html          平台入口（选游戏）
+  //   /tanks/           → web/tanks/index.html    坦克：榜单 + 看对局
+  //   /generals/        → web/generals/index.html 将军棋：选三个变体
+  //   /generals/standard/ → web/watch/index.html    1v1 原版（按 mode 过滤）
+  //   /generals/supply/   → web/watch/index.html    断粮（同一页，按 mode 过滤）
+  //   /generals/ffa/      → web/ffa/index.html      四人混战
+  //
+  // 老端点 /classic/ /ladder/ /ffa/ /watch/ 仍然照旧能用，一个都没删。
+  const PAGE_ALIAS = {
+    '/tanks/': '/tanks/index.html',
+    '/generals/': '/generals/index.html',
+    '/generals/standard/': '/watch/index.html',
+    '/generals/supply/': '/watch/index.html',
+    '/generals/ffa/': '/ffa/index.html',
+  };
+  if (PAGE_ALIAS[decodeURIComponent(p)]) rel = PAGE_ALIAS[decodeURIComponent(p)];
+
   const runtime = rel.startsWith('/generals/') ? rel.slice('/generals'.length) : rel;
   const candidates = [
     path.join(WEB, rel),
@@ -814,6 +837,9 @@ async function handleApi(req, res, url, store) {
 
   // 四人混战全部实现都在 tools/ffa-arena.cjs：调度、榜单、回放、席位轮换。
   if (ffaArena.mountFfaApi({json, res, url, store, req})) return;
+
+  // 计算节点全部实现都在 tools/nodes.cjs：注册、心跳派单、结果去重。
+  if (nodesApi.mountNodesApi({json, res, url, req, store, loadRoster})) return;
 
   // 多游戏平台的两级路由：/api/games、/api/tanks/brawl/*、/api/generals/:mode/*。
   // 坦克的调度与榜单在 games/tanks/ 下，将军棋的别名直接复用上面两个实现，
@@ -1031,5 +1057,14 @@ if (require.main === module) {
     console.log('cricket-arena arena on http://' + HOST + ':' + PORT + '/');
     console.log('  static root : ' + WEB);
     console.log('  store       : ' + STORE);
+    // 没有任何节点心跳时也要把任务队列排好，打开 /api/nodes 就能看到队列在动。
+    nodesApi.startTicker({store, loadRoster});
+    // 先探一遍选手库：把「不是这种对局的稿件」挑出来，不要排进队列。
+    // 探测失败不影响服务，只是退化成不过滤。
+    try {
+      nodesApi.startProbes({loadRoster});
+    } catch (error) {
+      console.error('[probe] 启动探测失败：' + String((error && error.message) || error));
+    }
   });
 }

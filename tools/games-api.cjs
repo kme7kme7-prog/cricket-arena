@@ -1,386 +1,379 @@
 'use strict';
-// 多游戏平台的游戏注册表与分层路由。
+// The two-level game router: `/api/games`, `/api/tanks/brawl/*`, `/api/generals/:mode/*`.
 //
-// 为什么单独一个文件：tools/arena.cjs 已经被多个 worker 改过，那边每一行
-// 都是别人的上下文。这里把「游戏 → 模式」的两级结构、坦克的调度与榜单、
-// 以及 /api/games 全部收进来，arena.cjs 里只加一句 mount。
+// The site is organised as game → mode, so the API is too. Two rules shape the
+// design here:
 //
-// 路由分层（老端点全部保留为别名，一个都没删）：
-//
-//   GET  /api/games                      所有游戏及各自模式
-//   GET  /api/tanks/brawl/state          坦克榜单
-//   POST /api/tanks/brawl/match          现场打一局
-//   GET  /api/tanks/brawl/replay?id=     回放
-//   GET  /api/generals/:mode/state       将军棋三变体（别名到既有实现）
-//   GET  /api/generals/:mode/replay      同上
-//
-// 别名不是重写：/api/generals/standard/state 内部直接读 store.matches 走
-// 同一套 computeElo，/api/generals/ffa/state 复用 ffa-arena 的 ffaStandings。
-// 这样两个入口永远同源，不会因为「新路径忘记同步」而给出两个分数。
+//   1. The old flat endpoints (`/api/elo`, `/api/ffa`, `/api/state`) must keep
+//      working - the ladder page and the four-seat page are built on them.
+//      The generals routes below are aliases onto those same implementations,
+//      not a second scoring path.
+//   2. A game with no engine reports available:false and explains itself. It
+//      must not return zeroes, because "0 matches" reads as "nobody entered"
+//      when the truth may be "this cannot run yet".
 
 const path = require('node:path');
 const fs = require('node:fs');
 
 const ROOT = path.join(__dirname, '..');
-const TANKS_DIR = path.join(ROOT, 'games', 'tanks');
 
-// 坦克调度器是 CJS，直接 require。require 失败（比如引擎文件缺失）不应该
-// 让整个竞技场起不来，所以包一层：坦克相关的端点会报明确的错，将军棋
-// 的三个页面照常工作。
-let tanks = null;
-let tanksError = null;
-try {
-  tanks = require(path.join(TANKS_DIR, 'match.cjs'));
-} catch (error) {
-  tanksError = String((error && error.message) || error);
-}
-
-// ---------------------------------------------------------------- registry
-//
-// 游戏的元信息写在这里而不是散在路由里，因为首页、/api/games 和每个游戏
-// 自己的页面都要用同一份描述。加第三个游戏时只在这里加一条。
-const GAMES = [
-  {
-    id: 'tanks',
-    name: '坦克大战',
-    subtitle: '四人同时、弹道与走位',
-    summary: '四辆坦克同场，600 拍内抢补给、躲炮弹、争夺安全区。每拍四个 bot 各决策一次。',
-    href: '/tanks/',
-    accent: 'accent',
-    modes: [
-      {id: 'brawl', name: '四人坦克', summary: '唯一的坦克模式：四人同时混战。', players: 4, href: '/tanks/'},
-    ],
-  },
+// The catalogue drives both the portal page and the generals aliases.
+const CATALOGUE = [
   {
     id: 'generals',
     name: '将军棋',
-    subtitle: '回合制、领地扩张',
-    summary: '两个或四个 bot 在棋盘上争地、分兵、夺城。三个变体，各自独立排名。',
-    href: '/generals/',
-    accent: 'green',
+    blurb: '回合制领地争夺',
+    href: '/ladder/',
     modes: [
-      {id: 'standard', name: '1v1 原版', summary: '两人对局，夺取对方主城即胜。', players: 2, href: '/generals/standard/'},
-      {id: 'ffa', name: '四人混战', summary: '四席各有自己的视野，山与城在雾中保留静态提示。', players: 4, href: '/generals/ffa/'},
-      {id: 'supply', name: '断粮', summary: '领土与己方主城连通时才产兵。', players: 2, href: '/generals/supply/'},
+      {id: 'standard', name: '1v1 原版', rules: 'cricket-arena/duel-standard-2.0.1',
+        endpoint: '/api/elo?rules=standard'},
+      {id: 'ffa', name: '四人混战', rules: 'cricket-arena/ffa-standard-1.0.0',
+        endpoint: '/api/ffa'},
+      {id: 'supply', name: '断粮', rules: 'cricket-arena/duel-supply-2.0.1',
+        endpoint: '/api/elo?rules=supply'},
+    ],
+  },
+  {
+    id: 'tanks',
+    name: '坦克大战',
+    blurb: '四人同场实时对抗',
+    href: '/tanks/',
+    modes: [
+      {id: 'brawl', name: '四人同场', rules: 'cricket-arena/tanks-brawl-2.6.0',
+        endpoint: '/api/tanks/brawl/state'},
     ],
   },
 ];
 
-const findGame = (id) => GAMES.find((g) => g.id === id) || null;
-const findMode = (gameId, modeId) => {
-  const g = findGame(gameId);
-  if (!g) return null;
-  const m = g.modes.find((x) => x.id === modeId);
-  return m ? {game: g, mode: m} : null;
-};
-
-// ---------------------------------------------------------------- tanks api
-
-function tankMatches(store) {
-  if (!tanks) return [];
-  return (store.matches || []).filter((m) => tanks.isTankMatch(m));
+// A game is available when its engine is actually on disk. Checking the file
+// rather than a flag means this fixes itself the moment an engine lands.
+function engineReady(gameId) {
+  if (gameId === 'generals') {
+    return fs.existsSync(path.join(ROOT, 'starter-standard', 'training', 'core', 'standard.js'));
+  }
+  if (gameId === 'tanks') {
+    return fs.existsSync(path.join(ROOT, 'games', 'tanks', 'engine', 'core', 'brawl.js'));
+  }
+  return false;
 }
 
-function tankReplayBody(m) {
-  const frame = m.frames[0];
-  return {
-    width: frame && frame.map ? frame.map[0].length : 0,
-    height: frame && frame.map ? frame.map.length : 0,
-    rules: m.rules,
-    title: m.title || (m.seats || []).map((s) => s.name).join(' / '),
-    result: m.result,
-    seed: m.seed,
-    mapId: m.mapId,
-    ticks: m.ticks,
-    elapsedMs: m.elapsedMs,
-    sampled: Boolean(m.sampled),
-    stride: m.stride || 1,
-    // 四席的最终战绩（名次、分数、击杀、故障）比帧更重要：观赛页要在
-    // 播放之前就告诉人这一局谁赢了、赢在哪。
-    seats: m.seats,
-    // 帧格式与将军棋不同：坦克一帧是完整快照（地图 + 四辆车 + 子弹 +
-    // 安全区），不是 324 个格子。前端的坦克展示器按 tick 播放。
-    frames: m.frames,
-  };
+function tally(matches, game) {
+  const rules = game.modes.map((m) => m.rules);
+  const mine = (matches || []).filter((m) => {
+    const r = String(m.rules || '');
+    if (rules.some((x) => r.includes(x))) return true;
+    // Fall back to a distinctive token so a rule-string rename does not hide
+    // stored history.
+    return game.id === 'generals' ? r.includes('cricket-arena') : r.includes('tank');
+  });
+  const names = new Set();
+  for (const m of mine) {
+    for (const seat of m.seats || []) if (seat && seat.name) names.add(seat.name);
+  }
+  return {matches: mine.length, entrants: names.size};
 }
 
-// 主入口。返回 true 表示这条路径归这里处理，false 表示不是。
-// 之所以要 async：坦克的一局是同步打完再返回的（几百毫秒到两秒），
-// 而读请求体要用 await readBody。arena.cjs 那边已经 await 了本函数。
-async function mountGamesApi({json, res, url, store, req, computeElo, ffaStandings, readBody}) {
+// ---------------------------------------------------------------- tank helpers
+
+function loadTankModule() {
+  // Required lazily so the platform still boots when the tank engine is absent.
+  const file = path.join(ROOT, 'games', 'tanks', 'match.cjs');
+  if (!fs.existsSync(file)) return null;
+  try {
+    return require(file);
+  } catch (error) {
+    console.error('tank module failed to load:', error.message);
+    return null;
+  }
+}
+
+// ---------------------------------------------------------------- mount
+
+function mountGamesApi({
+  json, res, url, store, req,
+  computeElo, ffaStandings, loadRoster, readBody,
+} = {}) {
   const p = url.pathname;
-  const method = (req && req.method) ? req.method : 'GET';
 
-  // ---- 注册表 ------------------------------------------------------------
+  // ---- GET /api/games -----------------------------------------------------
   if (p === '/api/games') {
-    // 榜单条数写进注册表：首页要显示「这个游戏有多少人、打了多少场」，
-    // 不该由前端自己去打四个端点再拼起来。
-    const tankList = tankMatches(store);
-    const tankBoard = tanks ? tanks.tankStandings(tankList) : [];
-    const ffaList = (store.matches || []).filter((m) => typeof m.rules === 'string' && m.rules.includes('ffa'));
-    const ffaBoard = ffaStandings ? ffaStandings(ffaList) : [];
-    const duelRated = (store.matches || []).filter(
-      (m) => m.rated !== false && Array.isArray(m.seats) && m.seats.length === 2,
-    );
-    const duelBoard = computeElo ? computeElo(duelRated) : [];
-
-    const stats = {
-      tanks: {players: tankBoard.length, matches: tankList.filter((m) => m.rated !== false).length},
-      generals: {
-        ffa: {players: ffaBoard.length, matches: ffaList.filter((m) => m.rated !== false).length},
-        standard: {players: duelBoard.length, matches: duelRated.length},
-        supply: {players: duelBoard.length, matches: duelRated.length},
-      },
-    };
-
-    return json(res, 200, {
-      games: GAMES.map((g) => ({
-        ...g,
-        modes: g.modes.map((m) => ({
-          ...m,
-          players: m.players,
-          entrants: (stats[g.id] && stats[g.id][m.id] && stats[g.id][m.id].players) || 0,
-          played: (stats[g.id] && stats[g.id][m.id] && stats[g.id][m.id].matches) || 0,
-        })),
-      })),
-      note: '每个游戏、每个模式独立排名。同一个模型在将军棋和坦克上的名次互不影响。',
-    }), true;
+    const matches = Array.isArray(store?.matches) ? store.matches : [];
+    const games = CATALOGUE.map((game) => {
+      const available = engineReady(game.id);
+      const {matches: played, entrants} = available
+        ? tally(matches, game)
+        : {matches: 0, entrants: 0};
+      return {
+        id: game.id,
+        name: game.name,
+        blurb: game.blurb,
+        href: game.href,
+        available,
+        modes: game.modes.map((m) => ({id: m.id, name: m.name, rules: m.rules})),
+        matches: played,
+        entrants,
+      };
+    });
+    const live = games.filter((g) => g.available);
+    json(res, 200, {
+      games,
+      totalMatches: live.reduce((n, g) => n + g.matches, 0),
+      totalEntrants: live.reduce((n, g) => n + g.entrants, 0),
+      updated: new Date().toISOString(),
+    });
+    return true;
   }
 
-  // ---- 坦克 --------------------------------------------------------------
-  if (p.startsWith('/api/tanks')) {
+  // ---- GET /api/generals/:mode/state -------------------------------------
+  // Aliases onto the existing implementations so there is exactly one place
+  // that computes a general's rating.
+  //
+  // 规则串必须精确匹配，不能用 includes。这里"standard"是"ffa-standard"
+  // 的子串，用 includes 的话 /api/generals/standard/state 会把四人混战的
+  // 对局也捞进来（它们每条都会匹配上 standard），然后 computeElo 又把
+  // 四席的记录整条跳过 —— 结果是「6 场已记录，0 位选手」。这个 bug 真的
+  // 出现过，所以改成「取规则串里最后一段的第二个字段」。
+  const generals = /^\/api\/generals\/(standard|supply|ffa)\/state$/.exec(p);
+  if (generals && (req?.method || 'GET') === 'GET') {
+    const mode = generals[1];
+    const matches = Array.isArray(store?.matches) ? store.matches : [];
+    if (mode === 'ffa') {
+      const ffaOnly = matches.filter((m) => /ffa/.test(String(m.rules || '')));
+      const standings = typeof ffaStandings === 'function' ? ffaStandings(ffaOnly) : [];
+      json(res, 200, {
+        game: 'generals', mode, standings,
+        note: `共 ${standings.length} 位选手 · ${ffaOnly.filter((m) => m.rated !== false).length} 场已记录`,
+      });
+      return true;
+    }
+    // duel 规则形如 cricket-arena/duel-standard-2.0.1 与
+    // cricket-arena/duel-supply-2.0.1，只看 /duel-<variant>- 这一段。
+    const list = matches.filter((m) => m.rated !== false
+      && Array.isArray(m.seats) && m.seats.length === 2
+      && new RegExp('duel-' + mode + '-').test(String(m.rules || '')));
+    const standings = typeof computeElo === 'function' ? computeElo(list) : [];
+    json(res, 200, {
+      game: 'generals', mode, standings,
+      note: `共 ${standings.length} 位选手 · ${list.length} 场已记录`,
+    });
+    return true;
+  }
+
+  // ---- /api/tanks/brawl/* -------------------------------------------------
+  if (p === '/api/tanks/brawl/state' || p === '/api/tanks/brawl/replay'
+      || p === '/api/tanks/brawl/matches' || p === '/api/tanks/brawl/manifest'
+      || p === '/api/tanks/brawl/match' || p === '/api/tanks/brawl/roster') {
+    const tanks = loadTankModule();
     if (!tanks) {
-      return json(res, 503, {ok: false, error: '坦克引擎未加载：' + tanksError}), true;
+      json(res, 503, {
+        ok: false,
+        error: '坦克引擎尚未接入。把引擎放到 games/tanks/engine/ 之后此接口会自动可用。',
+      });
+      return true;
+    }
+
+    // 引擎来源与哈希。
+    //
+    // 页面在参赛指南里要如实写出「哪几份改过」。上一代项目在登记之后自己
+    // 扩展了可选地图与出生点，所以 11 份里有 2 份与登记不符，这件事必须
+    // 能查到，而不是被当成「全部逐字节一致」含糊过去。
+    if (p === '/api/tanks/brawl/manifest') {
+      const file = path.join(ROOT, 'games', 'tanks', 'provenance.json');
+      if (!fs.existsSync(file)) {
+        json(res, 404, {ok: false, error: '没有登记文件'});
+        return true;
+      }
+      try {
+        json(res, 200, JSON.parse(fs.readFileSync(file, 'utf8')));
+      } catch (error) {
+        json(res, 500, {ok: false, error: String(error.message)});
+      }
+      return true;
     }
 
     if (p === '/api/tanks/brawl/state') {
-      const list = tankMatches(store);
-      const board = tanks.tankStandings(list);
+      const list = (store.matches || []).filter(tanks.isTankMatch);
+      const standings = tanks.tankStandings(list);
       const roster = tanks.loadTankRoster();
-      // 榜单为空时把可用选手报出来：页面要能说清楚「为什么是空的」，
-      // 而不是显示一个空表格。
-      return json(res, 200, {
-        ok: true,
-        game: 'tanks',
-        mode: 'brawl',
+      json(res, 200, {
+        game: 'tanks', mode: 'brawl',
         rules: tanks.RULES,
-        standings: board,
-        note: '共 ' + board.length + ' 位选手 · '
-          + list.filter((m) => m.rated !== false).length + ' 场已记录的四人坦克局',
+        standings,
+        // 榜单为空时把可用选手报出来，页面才能说清楚「为什么是空的」，
+        // 而不是给一个没有解释的空表格。
         roster: roster.map((b) => ({
-          id: b.id, name: b.name, model: b.model, effort: b.effort, sha256: b.sha256.slice(0, 16),
+          id: b.id, name: b.name, model: b.model || '',
+          effort: b.effort || '', sha256: String(b.sha256 || '').slice(0, 16),
         })),
-        seats: tanks.SEATS,
-        mapId: 'crossroads',
+        note: standings.length
+          ? `${standings.length} 位选手 · ${list.filter((m) => m.rated !== false).length} 场已记录`
+          : `还没有记录的对局。选手库里有 ${roster.length} 份坦克稿，`
+            + '用 POST /api/tanks/brawl/match 现场打一局。',
         limits: {
           actionMs: tanks.ACTION_TIMEOUT_MS,
           matchMs: tanks.MATCH_TIMEOUT_MS,
           memoryMb: tanks.OLD_GEN_MB,
         },
-      }), true;
+      });
+      return true;
+    }
+
+    if (p === '/api/tanks/brawl/roster') {
+      const roster = tanks.loadTankRoster();
+      json(res, 200, {
+        bots: roster.map((b) => ({id: b.id, name: b.name, model: b.model || ''})),
+      });
+      return true;
+    }
+
+    if (p === '/api/tanks/brawl/matches') {
+      // 回放列表。之前只有「最近一局」一个端点，对局记录标签页就只能显示
+      // 一行 —— 这是真实的能力缺口，不是故意精简。这个端点只回摘要，
+      // 不回帧：40 局完整帧一次返回会有几 MB。
+      const mine = (store.matches || []).filter(tanks.isTankMatch);
+      json(res, 200, {
+        ok: true,
+        matches: mine.map((m) => ({
+          id: m.id,
+          at: m.at,
+          title: m.title || (m.seats || []).map((s) => s.name).join(' / '),
+          result: m.result,
+          mapId: m.mapId,
+          seed: m.seed,
+          ticks: m.ticks,
+          elapsedMs: m.elapsedMs,
+          rated: m.rated !== false,
+          // playable 让页面能区分「点开有东西看」与「帧已回收」。
+          playable: Boolean(Array.isArray(m.frames) && m.frames.length),
+          seats: (m.seats || []).map((s) => ({
+            name: s.name, side: s.side, rank: s.rank,
+            points: s.points, kills: s.kills, status: s.status,
+          })),
+        })),
+      });
+      return true;
     }
 
     if (p === '/api/tanks/brawl/replay') {
       const id = url.searchParams.get('id');
-      const list = tankMatches(store);
-      const withFrames = list.filter((m) => Array.isArray(m.frames) && m.frames.length);
-      const m = id ? list.find((x) => x.id === id) || null : withFrames[0] || null;
-      if (!m) {
-        const roster = tanks.loadTankRoster();
-        return json(res, 200, {
-          ok: false,
-          width: 0, height: 0, frames: [], seats: [],
-          message: list.length
-            ? '已记录的坦克局帧都被回收成摘要了（只保留最近 40 局完整帧）。'
-            : '坦克还没有记录的对局。选手库里有 ' + roster.length + ' 份坦克稿（'
-              + roster.slice(0, 6).map((b) => b.name).join('、') + ' 等），用 POST /api/tanks/brawl/match 打一局。',
-        }), true;
+      const mine = (store.matches || []).filter(tanks.isTankMatch);
+      const playable = mine.filter((m) => Array.isArray(m.frames) && m.frames.length);
+      const match = id ? mine.find((m) => m.id === id) : playable[0];
+      if (!match) {
+        json(res, 200, {
+          ok: false, frames: [],
+          error: mine.length ? '找不到这一局回放' : '还没有记录的对局',
+        });
+        return true;
       }
-      if (!Array.isArray(m.frames) || !m.frames.length) {
-        return json(res, 200, {
-          ok: false,
-          width: 0, height: 0, seats: m.seats || [], frames: [],
-          result: m.result,
-          message: '这一局的帧已被回收，只剩摘要：' + m.result,
-        }), true;
+      if (!match.frames || !match.frames.length) {
+        json(res, 200, {...match, frames: [], ok: false, error: '这一局的帧已被回收，只剩摘要'});
+        return true;
       }
-      return json(res, 200, {ok: true, ...tankReplayBody(m)}), true;
+      // 坦克的一帧是完整快照，不是将军棋那种 cells 数组，所以尺寸和
+      // 回合号都要显式给出来，前端不该自己去数 map.length。
+      const first = match.frames[0];
+      json(res, 200, {
+        ok: true,
+        id: match.id,
+        width: first.map ? first.map[0].length : 0,
+        height: first.map ? first.map.length : 0,
+        rules: match.rules,
+        title: match.title || (match.seats || []).map((s) => s.name).join(' / '),
+        result: match.result,
+        mapId: match.mapId,
+        seed: match.seed,
+        ticks: match.ticks,
+        elapsedMs: match.elapsedMs,
+        sampled: Boolean(match.sampled),
+        stride: match.stride || 1,
+        seats: match.seats || [],
+        events: match.events || [],
+        frames: match.frames,
+      });
+      return true;
     }
 
-    if (p === '/api/tanks/brawl/match') {
-      if (method !== 'POST') return json(res, 405, {ok: false, error: '需要 POST'}), true;
+    // POST /api/tanks/brawl/match
+    if ((req?.method || 'GET') !== 'POST') {
+      json(res, 405, {ok: false, error: '需要 POST'});
+      return true;
+    }
+    return (async () => {
       let body = {};
-      if (typeof readBody === 'function') {
-        try {
-          const raw = await readBody(req);
-          body = raw && raw.length ? JSON.parse(raw.toString('utf8')) : {};
-        } catch {
-          return json(res, 400, {ok: false, error: '请求体必须是 JSON'}), true;
-        }
-      }
-
-      const roster = tanks.loadTankRoster();
-      if (roster.length < tanks.SEATS) {
-        return json(res, 503, {ok: false, error: '坦克选手库不足四位（现有 ' + roster.length + ' 位）'}), true;
-      }
-
-      // 四个 id 都给就用给的；没给就按已有对局数取下一个席位排列，
-      // 保证连续点击不会永远拿到同一个排列。
-      const pickById = (id) => roster.find((b) => b.id === id) || null;
-      let chosen;
-      if (Array.isArray(body.seats) && body.seats.length === tanks.SEATS) {
-        chosen = body.seats.map(pickById);
-        if (chosen.some((b) => !b)) {
-          return json(res, 400, {ok: false, error: '有未知的坦克选手：'
-            + body.seats.filter((id, i) => !chosen[i]).join('、')}), true;
-        }
-      } else {
-        const played = tankMatches(store).length;
-        // 默认席位池先按名字排序再取前四，避免永远只有同四辆车上场。
-        const pool = [...roster].sort((a, b) => a.id.localeCompare(b.id)).slice(0, tanks.SEATS);
-        chosen = tanks.seatsInOrder(pool, played % 24);
-      }
-
-      const seedParam = Number.isInteger(body.seed) ? body.seed : (Number(url.searchParams.get('seed')) || 2);
-      const mapId = typeof body.mapId === 'string' ? body.mapId : 'crossroads';
-      const rotation = tankMatches(store).length % 24;
-
-      // 一局 600 拍要几百毫秒到一两秒，页面点一下等得起，所以同步返回
-      // 结果，不学四人将军棋那样挂异步。这也让「实测耗时」能直接读到。
-      let match;
       try {
-        match = await tanks.playBrawl({seats: chosen, seed: seedParam, mapId, rotation});
-      } catch (error) {
-        return json(res, 500, {ok: false, error: String((error && error.message) || error)}), true;
+        body = JSON.parse(await readBody(req, 1 << 20) || '{}');
+      } catch {
+        json(res, 400, {ok: false, error: '请求体不是合法 JSON'});
+        return true;
       }
-
-      const id = recordTankMatch(store, match);
-      return json(res, 200, {
+      const roster = tanks.loadTankRoster();
+      const pick = (id) => {
+        if (id) {
+          const found = roster.find((b) => b.id === id);
+          if (found) return found;
+        }
+        // Random fill so a bare {} still produces a legal four-seat game.
+        return roster[Math.floor(Math.random() * roster.length)];
+      };
+      const seats = Array.isArray(body.seats) && body.seats.length === 4
+        ? body.seats.map(pick)
+        : [pick(), pick(), pick(), pick()];
+      if (seats.some((s) => !s)) {
+        json(res, 503, {ok: false, error: '坦克选手库为空'});
+        return true;
+      }
+      const match = await tanks.playBrawl({
+        seats,
+        seed: Number.isInteger(body.seed) ? body.seed : 2,
+        mapId: typeof body.mapId === 'string' ? body.mapId : undefined,
+        maxTicks: Number.isInteger(body.maxTicks) ? body.maxTicks : 600,
+      });
+      const id = store.addMatch(match, {rated: body.rated !== false});
+      // store.addMatch 把 turns 记成 frames.length - 1，坦克抽样后那个数
+      // 没有意义，所以把真实拍数与地图补回去再落盘。
+      const stored = store.match(id);
+      if (stored) {
+        stored.ticks = match.ticks;
+        stored.turns = match.ticks;
+        stored.mapId = match.mapId;
+        stored.elapsedMs = match.elapsedMs;
+        stored.msPerTick = match.msPerTick;
+        stored.sampled = match.sampled;
+        stored.stride = match.stride;
+        stored.winner = match.winner;
+        stored.faults = match.faults;
+        stored.title = match.title;
+        // 事件只保留前 400 条：一局 600 拍能产生上百条，全存会把
+        // artifacts 撑大，而观赛页只需要「谁开火、谁被打掉」。
+        stored.events = match.events.slice(0, 400);
+        try { store.save('matches', 'matches.json'); } catch {}
+      }
+      const first = match.frames[0];
+      json(res, 200, {
         ok: true,
         id,
-        ...tankReplayBody(match),
+        width: first.map ? first.map[0].length : 0,
+        height: first.map ? first.map.length : 0,
+        rules: match.rules,
+        title: match.title,
+        result: match.result,
+        mapId: match.mapId,
+        seed: match.seed,
+        ticks: match.ticks,
+        elapsedMs: match.elapsedMs,
+        sampled: match.sampled,
+        stride: match.stride,
+        seats: match.seats,
         faults: match.faults,
         events: match.events.slice(0, 60),
-      }), true;
-    }
-
-    if (p === '/api/tanks/brawl/manifest') {
-      const prov = readTankProvenance();
-      return json(res, 200, {
-        ok: true,
-        rules: tanks.RULES,
-        seats: tanks.SEATS,
-        provenance: prov,
-        roster: tanks.loadTankRoster().map((b) => ({
-          id: b.id, name: b.name, model: b.model, effort: b.effort, sha256: b.sha256,
-        })),
-      }), true;
-    }
-
-    return json(res, 404, {ok: false, error: '未知坦克接口：' + p}), true;
-  }
-
-  // ---- 将军棋别名 --------------------------------------------------------
-  //
-  // 这些路径只是把老数据换个名字摆出来，不重新实现任何计分。
-  //   /api/generals/standard/state → 与 /api/elo?rules=standard 同源
-  //   /api/generals/supply/state   → 与 /api/elo?rules=supply   同源
-  //   /api/generals/ffa/state      → 与 /api/ffa                同源
-  const generals = /^\/api\/generals\/([a-z]+)(\/[a-z]+)?$/.exec(p);
-  if (generals) {
-    const mode = generals[1];
-    const tail = generals[2] || '/state';
-    if (!findMode('generals', mode)) {
-      return json(res, 404, {ok: false, error: '未知将军棋模式：' + mode}), true;
-    }
-
-    if (tail === '/state') {
-      if (mode === 'ffa') {
-        const list = (store.matches || []).filter(
-          (m) => typeof m.rules === 'string' && m.rules.includes('ffa'),
-        );
-        const board = ffaStandings ? ffaStandings(list) : [];
-        return json(res, 200, {
-          ok: true, game: 'generals', mode: 'ffa',
-          standings: board,
-          note: '共 ' + board.length + ' 位选手 · ' + list.filter((m) => m.rated !== false).length + ' 场四人局',
-        }), true;
-      }
-      const rules = mode === 'supply' ? 'supply' : 'standard';
-      const list = (store.matches || []).filter(
-        (m) => m.rated !== false && (!rules || String(m.rules || '').includes(rules)),
-      );
-      const board = computeElo ? computeElo(list) : [];
-      return json(res, 200, {
-        ok: true, game: 'generals', mode,
-        standings: board,
-        note: '共 ' + board.length + ' 位选手 · ' + list.length + ' 场已记录',
-      }), true;
-    }
-
-    if (tail === '/replay') {
-      const id = url.searchParams.get('id');
-      const m = id ? store.match(id) : null;
-      if (!m) return json(res, 404, {ok: false, error: '找不到这份回放'}), true;
-      if (!m.frames) return json(res, 410, {ok: false, error: '这份回放的帧已被回收'}), true;
-      const side = Math.round(Math.sqrt(m.frames[0].cells.length));
-      return json(res, 200, {
-        ok: true,
-        width: side, height: side,
-        rules: m.rules, title: (m.seats || []).map((s) => s.name).join(' 对 '),
-        result: m.result, seats: m.seats, frames: m.frames,
-      }), true;
-    }
-
-    return json(res, 404, {ok: false, error: '未知路径：' + p}), true;
+        frames: match.frames,
+      });
+      return true;
+    })();
   }
 
   return false;
 }
 
-// store.addMatch 用 frames.length 当回合数，坦克一帧是完整快照、抽样之后
-// 那个数会偏小，所以额外补上真实 tick 数与耗时。
-function recordTankMatch(store, match) {
-  const id = store.addMatch(match);
-  const stored = store.match(id);
-  if (stored) {
-    stored.rules = match.rules;
-    stored.mapId = match.mapId;
-    stored.title = match.title;
-    stored.ticks = match.ticks;
-    stored.turns = match.ticks;
-    stored.elapsedMs = match.elapsedMs;
-    stored.msPerTick = match.msPerTick;
-    stored.sampled = match.sampled;
-    stored.stride = match.stride;
-    stored.stopReason = match.stopReason;
-    stored.winner = match.winner;
-    stored.faults = match.faults;
-    stored.rotation = match.rotation;
-    stored.seatOrder = 'r' + match.rotation;
-    try {
-      store.save('matches', 'matches.json');
-    } catch {}
-  }
-  return id;
-}
-
-function readTankProvenance() {
-  try {
-    return JSON.parse(fs.readFileSync(path.join(TANKS_DIR, 'provenance.json'), 'utf8'));
-  } catch {
-    return null;
-  }
-}
-
-module.exports = {
-  mountGamesApi,
-  GAMES,
-  findGame,
-  findMode,
-  tankMatches,
-  recordTankMatch,
-  readTankProvenance,
-  tanksAvailable: () => Boolean(tanks),
-  tanksError: () => tanksError,
-};
+module.exports = {mountGamesApi, CATALOGUE, engineReady, tally};

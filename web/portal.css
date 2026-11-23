@@ -1,0 +1,310 @@
+/* 平台入口页样式。
+   只使用 web/classic/web/style.css 里已有的变量，不新增任何色值。
+   排版沿用天梯页的编号体系（01 / 02），保持全市一致的观感。 */
+
+.portal {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 0 clamp(18px, 3vw, 48px) 64px;
+}
+
+.portal header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  height: 76px;
+  border-bottom: 1px solid var(--line);
+}
+
+.portal .brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 17px;
+  letter-spacing: 0.02em;
+}
+
+.portal .brand-mark {
+  display: grid;
+  gap: 4px;
+  transform: skewY(-11deg);
+  width: 33px;
+}
+
+.portal .brand-mark i {
+  display: block;
+  width: 30px;
+  height: 7px;
+  background: #829a77;
+  transform: skewX(-12deg);
+}
+
+.portal .brand-mark i:nth-child(2) {
+  background: #bb8861;
+  transform: translateX(-4px) skewX(-12deg);
+}
+
+.portal .header-actions {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+}
+
+/* ---- 主标题 ---- */
+
+.portal-head {
+  padding: clamp(40px, 6vw, 82px) 0 clamp(28px, 4vw, 44px);
+}
+
+.portal-head .eyebrow {
+  font-size: 10px;
+  letter-spacing: 0.2em;
+  color: var(--muted);
+}
+
+.portal-head h1 {
+  font-family: Georgia, 'Songti SC', SimSun, serif;
+  font-weight: 400;
+  font-size: clamp(32px, 4vw, 54px);
+  line-height: 1.34;
+  margin: 20px 0 0;
+  max-width: 15ch;
+  text-wrap: balance;
+}
+
+.portal-head h1 em {
+  font-style: normal;
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+.portal-head p {
+  margin-top: 22px;
+  max-width: 46ch;
+  font-size: 13px;
+  line-height: 1.95;
+  color: var(--muted);
+}
+
+/* ---- 游戏卡片 ---- */
+
+.game-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: clamp(18px, 2.4vw, 30px);
+}
+
+.game-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: clamp(24px, 3vw, 36px);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  text-decoration: none;
+  color: inherit;
+  transition: border-color 0.2s, transform 0.2s;
+}
+
+.game-card:hover {
+  border-color: var(--muted);
+  transform: translateY(-2px);
+}
+
+.game-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+}
+
+.game-card .index {
+  font: italic 13px Georgia, serif;
+  color: var(--accent);
+  letter-spacing: 0.08em;
+}
+
+.game-card h2 {
+  font-family: Georgia, 'Songti SC', SimSun, serif;
+  font-weight: 400;
+  font-size: clamp(26px, 2.6vw, 34px);
+  line-height: 1.3;
+  margin: 0;
+}
+
+.game-card .blurb {
+  font-size: 13px;
+  line-height: 1.9;
+  color: var(--muted);
+  margin: 0;
+}
+
+.game-card .modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.game-card .modes span {
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  padding: 4px 9px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  color: var(--muted);
+}
+
+.game-card .card-foot {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: auto;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+
+.game-card .figures {
+  display: flex;
+  gap: 26px;
+}
+
+.game-card .figure b {
+  display: block;
+  font-size: 22px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.game-card .figure small {
+  display: block;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: var(--muted);
+  margin-top: 5px;
+}
+
+.game-card .enter {
+  font-size: 13px;
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+/* 坦克卡片的缩略示意：小方块阵列，不用图片 */
+.mini-board {
+  display: grid;
+  grid-template-columns: repeat(9, 1fr);
+  gap: 2px;
+  width: 100%;
+  max-width: 132px;
+  aspect-ratio: 1;
+  margin-top: 4px;
+}
+
+.mini-board i {
+  display: block;
+  background: var(--soft);
+  border-radius: 1px;
+}
+
+.mini-board i.wall {
+  background: var(--line);
+}
+
+.mini-board i.blue {
+  background: #7e93b8;
+}
+
+.mini-board i.red {
+  background: var(--accent);
+}
+
+.mini-board i.gold {
+  background: #c9a961;
+}
+
+/* 将军棋的领地示意：同尺寸，但用领地色块与城池符号 */
+.mini-board.territory i.city {
+  background: var(--soft);
+  box-shadow: inset 0 0 0 1px var(--muted);
+}
+
+.mini-board.territory i.general {
+  background: var(--ink);
+  box-shadow: inset 0 0 0 2px var(--panel);
+}
+
+/* ---- 状态行 ---- */
+
+.portal-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  flex-wrap: wrap;
+  margin-top: clamp(34px, 5vw, 56px);
+  padding-top: 22px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.portal-foot .dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #819671;
+  margin-right: 8px;
+  vertical-align: middle;
+}
+
+.portal-foot a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.portal-foot a:hover {
+  text-decoration: underline;
+}
+
+/* ---- 窄屏 ---- */
+
+@media (max-width: 720px) {
+  .portal header {
+    height: 62px;
+  }
+
+  .portal .brand {
+    font-size: 14px;
+  }
+
+  .portal .header-actions {
+    gap: 14px;
+  }
+
+  .portal-head {
+    padding: 34px 0 26px;
+  }
+
+  .game-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .game-card {
+    padding: 22px;
+  }
+
+  .game-card .card-foot {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 14px;
+  }
+
+  .mini-board {
+    max-width: 96px;
+  }
+}

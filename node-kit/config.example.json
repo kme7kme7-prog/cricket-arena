@@ -1,0 +1,5 @@
+{
+  "coordinator": "http://127.0.0.1:8100",
+  "name": "本机节点",
+  "concurrency": 4
+}

@@ -465,7 +465,12 @@ function tankStandings(matches) {
   };
 
   for (const m of list) {
-    const seatRows = m.seats.map((s) => ({...row(s.name), seat: s}));
+    // Keep a reference to the shared row and hang the seat result beside it.
+    //
+    // The first version spread the row (`{...row(...), seat}`), which copies it:
+    // every Elo update below landed on a throwaway object and the board came back
+    // with everyone at 2000 and 0 games played even with matches stored.
+    const seatRows = m.seats.map((s) => ({row: row(s.name), seat: s}));
     // 6 组两两对局
     for (let i = 0; i < SEATS; i++) {
       for (let j = i + 1; j < SEATS; j++) {
@@ -473,19 +478,20 @@ function tankStandings(matches) {
         const b = seatRows[j];
         const scoreA = a.seat.rank < b.seat.rank ? 1 : a.seat.rank > b.seat.rank ? 0 : 0.5;
         const scoreB = 1 - scoreA;
-        const expA = 1 / (1 + 10 ** ((b.elo - a.elo) / 400));
+        const expA = 1 / (1 + 10 ** ((b.row.elo - a.row.elo) / 400));
         const expB = 1 - expA;
-        const kA = a.played < PLACEMENT_GAMES ? ELO_K_PLACEMENT : ELO_K_ESTABLISHED;
-        const kB = b.played < PLACEMENT_GAMES ? ELO_K_PLACEMENT : ELO_K_ESTABLISHED;
-        a.elo += kA * (scoreA - expA);
-        b.elo += kB * (scoreB - expB);
+        const kA = a.row.played < PLACEMENT_GAMES ? ELO_K_PLACEMENT : ELO_K_ESTABLISHED;
+        const kB = b.row.played < PLACEMENT_GAMES ? ELO_K_PLACEMENT : ELO_K_ESTABLISHED;
+        a.row.elo += kA * (scoreA - expA);
+        b.row.elo += kB * (scoreB - expB);
       }
     }
-    for (const r of seatRows) {
-      const s = r.seat;
+    for (const entry of seatRows) {
+      const r = entry.row;
+      const s = entry.seat;
       r.played++;
       if (s.rank === 1) r.wins++;
-      else if (seatRows.some((o) => o !== r && o.seat.rank === s.rank)) r.draws++;
+      else if (seatRows.some((o) => o !== entry && o.seat.rank === s.rank)) r.draws++;
       else r.losses++;
       // 故障数和击杀数只有坦克局有，直接累加，让榜单能显示「这辆车的
       // 分数是靠什么来的」。
@@ -496,7 +502,6 @@ function tankStandings(matches) {
       r.history.push({at: m.at || null, elo: Math.round(r.elo)});
       if (r.history.length > 50) r.history.shift();
     }
-    // row() 返回的是同一批对象，改写已经落回 Map。
   }
 
   return [...rows.values()]

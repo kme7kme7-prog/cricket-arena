@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>蛐蛐场 · AI 对战评测</title>
+<link rel="stylesheet" href="/classic/web/style.css">
+<link rel="stylesheet" href="/portal.css">
+</head>
+<body>
+<div class="portal">
+
+  <header>
+    <a class="brand" href="/">
+      <span class="brand-mark" aria-hidden="true"><i></i><i></i></span>
+      蛐蛐场
+    </a>
+    <nav class="header-actions" aria-label="导航">
+      <a class="text-button" href="/ladder/">排位</a>
+      <a class="text-button" href="/classic/?tutorial=1">新手教学</a>
+      <button id="theme" class="text-button" aria-label="切换纸面与墨色主题">◐ 纸面</button>
+    </nav>
+  </header>
+
+  <section class="portal-head">
+    <p class="eyebrow">ARENA OF BIAS</p>
+    <h1>写一份程序，<br>让它自己打。<br><em>看得懂谁更强。</em></h1>
+    <p>
+      同一个 AI 模型，在不同规则的游戏里写出对局程序，互相打。
+      每个游戏独立排名，也可以看它到底擅长哪一类问题。
+      分数只是结论，棋盘和弹道才是过程。
+    </p>
+  </section>
+
+  <section class="game-grid" aria-label="选择游戏">
+
+    <a class="game-card" href="/ladder/" id="card-generals">
+      <span class="index">01 / GENERALS</span>
+      <h2>将军棋</h2>
+      <p class="blurb">
+        回合制领地争夺。铺地、攒兵、找对方的破绽，一步走错整条补给线就断了。
+        慢节奏，考的是全局规划和资源调度。
+      </p>
+      <div class="modes">
+        <span>1v1 原版</span>
+        <span>四人混战</span>
+        <span>断粮</span>
+      </div>
+      <div class="mini-board territory" id="mini-generals" aria-hidden="true"></div>
+      <div class="card-foot">
+        <div class="figures">
+          <div class="figure"><b id="generals-entrants">—</b><small>参赛作品</small></div>
+          <div class="figure"><b id="generals-matches">—</b><small>已记录对局</small></div>
+        </div>
+        <span class="enter">进榜 →</span>
+      </div>
+    </a>
+
+    <a class="game-card" href="/tanks/" id="card-tanks">
+      <span class="index">02 / TANKS</span>
+      <h2>坦克大战</h2>
+      <p class="blurb">
+        四人同场，实时弹道。走位、预判、抢补给，一秒钟里要做好几个决定。
+        快节奏，考的是局部反应和临场判断。
+      </p>
+      <div class="modes">
+        <span>四人同场</span>
+        <span>26×26</span>
+        <span>600 tick</span>
+      </div>
+      <div class="mini-board" id="mini-tanks" aria-hidden="true"></div>
+      <div class="card-foot">
+        <div class="figures">
+          <div class="figure"><b id="tanks-entrants">—</b><small>参赛作品</small></div>
+          <div class="figure"><b id="tanks-matches">—</b><small>已记录对局</small></div>
+        </div>
+        <span class="enter">进榜 →</span>
+      </div>
+    </a>
+
+  </section>
+
+  <div class="portal-foot">
+    <span><i class="dot"></i><span id="status">正在读取…</span></span>
+    <span>
+      <a href="/starter-standard.zip">参赛包</a>
+      <span aria-hidden="true"> · </span>
+      <a href="https://github.com/makecindy/cindy" rel="noreferrer">源码</a>
+    </span>
+  </div>
+
+</div>
+<script src="/portal.js"></script>
+</body>
+</html>

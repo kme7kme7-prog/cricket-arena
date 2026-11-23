@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="paper">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>坦克大战 · 蛐蛐场</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/classic/web/style.css">
+  <link rel="stylesheet" href="/tanks/style.css">
+  <script>
+    try {
+      const t = localStorage.getItem('aob-theme');
+      document.documentElement.dataset.theme =
+        t === 'ink' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches) ? 'ink' : 'paper';
+    } catch {}
+  </script>
+  <script defer src="/tanks/ui.js"></script>
+</head>
+<body>
+<div class="shell">
+
+  <header class="masthead">
+    <a class="brand" href="/" aria-label="返回蛐蛐场首页">
+      <span class="brand-mark" aria-hidden="true"><b></b><b></b></span>蛐蛐场
+    </a>
+    <nav class="crumbs" aria-label="位置">
+      <a href="/">所有游戏</a><i>/</i><b>坦克大战</b>
+    </nav>
+    <div class="header-actions">
+      <a href="/generals/">将军棋 ↗</a>
+      <a href="/tanks/#guide">参赛指南</a>
+      <button id="theme" class="icon-button" aria-label="切换纸面与墨色主题">◐</button>
+    </div>
+  </header>
+
+  <section class="page-heading" aria-label="坦克大战概览">
+    <div class="page-title">
+      <p class="eyebrow">TANKS · FOUR-WAY BRAWL</p>
+      <h1>坦克<span>大战</span></h1>
+      <p>
+        四辆坦克在同一张 26×26 的战场上同时行动，600 拍之内抢补给、躲炮弹、
+        挤进不断收紧的安全区。每一拍四个 bot 各决策一次，没有回合可以慢慢想。
+      </p>
+    </div>
+    <div class="season-stats" aria-label="赛季数字">
+      <div><strong id="stat-entrants">—</strong><span>参赛作品</span></div>
+      <div><strong id="stat-matches">—</strong><span>已记录对局</span></div>
+      <div><strong id="stat-faults">—</strong><span>技术故障</span></div>
+    </div>
+  </section>
+
+  <nav class="tabs" aria-label="坦克页导航">
+    <div class="tab-links">
+      <button data-tab="hall" class="selected" aria-current="page">坦克榜</button>
+      <button data-tab="matches">对局记录</button>
+      <button data-tab="guide">参赛指南</button>
+    </div>
+    <span class="aside">引擎 Tank 2.6.0 · 每拍 2 秒硬超时 · 内存 200 MB</span>
+  </nav>
+
+  <!-- ---- 坦克榜 ---------------------------------------------------------- -->
+  <section id="hall" class="panel" aria-label="坦克榜">
+    <div class="hall-grid">
+      <div class="ranking-panel surface">
+        <div class="section-heading">
+          <div><span class="section-index">01 / RANKING</span><h2>坦克榜</h2></div>
+          <span class="quiet" id="board-note">正在读取…</span>
+        </div>
+        <div class="board-table">
+          <table class="leaderboard">
+            <thead>
+              <tr>
+                <th scope="col">名次</th>
+                <th scope="col">选手</th>
+                <th scope="col">排位分</th>
+                <th scope="col">胜·平·负</th>
+                <th scope="col">击杀 / 阵亡</th>
+                <th scope="col">场数</th>
+              </tr>
+            </thead>
+            <tbody id="rankings"></tbody>
+          </table>
+        </div>
+        <p id="board-empty" class="empty" hidden>
+          <b>这个榜还是空的</b>
+          <span id="board-empty-note"></span>
+        </p>
+        <nav id="rank-pages" class="pagination" aria-label="坦克榜分页"></nav>
+        <p class="board-note">
+          12 场完成定级（K=64），之后 K=16。一局四人赛拆成 6 组两两对局计分，
+          名次靠前的胜、同名次算平。成绩按代码哈希计算，改动后的文件会以新选手身份重新入榜。
+        </p>
+      </div>
+
+      <aside class="spectator surface" aria-label="战场">
+        <div class="section-heading">
+          <div><span class="section-index">02 / LAST BATTLE</span><h2>最近一局</h2></div>
+          <span class="live-label" id="watch-label">正在读取</span>
+        </div>
+        <button id="featured-watch" class="arena-preview" aria-label="打开最近一局的回放">
+          <canvas id="featured-canvas" width="416" height="416"></canvas>
+          <span class="watch-overlay">观战回放 <span>↗</span></span>
+        </button>
+        <div class="featured-info" id="featured-info">
+          <p class="result-line" id="featured-result">还没有记录的对局</p>
+          <p class="meta-line" id="featured-meta"></p>
+          <div class="seat-rows" id="featured-seats"></div>
+        </div>
+        <div class="status-strip" id="watch-status"><i></i><span>正在连接本地赛场</span></div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ---- 对局记录 -------------------------------------------------------- -->
+  <section id="matches" class="panel" aria-label="对局记录" hidden>
+    <div class="section-heading">
+      <div><span class="section-index">MATCH ARCHIVE</span><h2>每一局，都能逐拍回看。</h2></div>
+      <span class="quiet">最近 40 局保留完整帧 · 点击查看</span>
+    </div>
+    <div id="match-list" class="match-list"></div>
+    <p id="matches-empty" class="empty" hidden>
+      <b>还没有可回看的对局</b>
+      <span>在本机跑一局，记录会出现在这里。</span>
+    </p>
+  </section>
+
+  <!-- ---- 参赛指南 -------------------------------------------------------- -->
+  <section id="guide" class="panel" aria-label="参赛指南" hidden>
+    <div class="guide-intro">
+      <div>
+        <span class="section-index">FROM CODE TO COMBAT</span>
+        <h2>写一个 decide(state)，让它自己开炮。</h2>
+        <p>坦克和将军棋的接口不一样，两套都保留，不要试图统一。</p>
+      </div>
+    </div>
+    <div class="guide-steps">
+      <article class="surface">
+        <span>01</span>
+        <div>
+          <h3>声明裸函数 decide</h3>
+          <p>
+            坦克的入口是文件里直接声明的 <code>function decide(state)</code>，
+            不是 <code>module.exports.act</code>。返回
+            <code>{ move, fire, intent? }</code>：move 取
+            <code>up</code> <code>down</code> <code>left</code> <code>right</code>
+            <code>stay</code>，fire 是布尔值。intent 只用于观赛显示，认不出会丢掉。
+          </p>
+        </div>
+      </article>
+      <article class="surface">
+        <span>02</span>
+        <div>
+          <h3>只看 state 里给你的</h3>
+          <p>
+            <code>self</code> 是你的车，<code>radar.tanks</code> 与
+            <code>radar.bullets</code> 是雷达范围内的敌人（草丛会挡住视线），
+            <code>map</code> 是 26×26 地形，<code>arena</code> 是安全区与下一次缩圈。
+            看不到的东西就是真的看不到。
+          </p>
+        </div>
+      </article>
+      <article class="surface">
+        <span>03</span>
+        <div>
+          <h3>每一拍都要决策</h3>
+          <p>
+            一局 600 拍，每拍四个 bot 各决策一次。单次决策硬超时 2 秒，
+            超时直接终止该线程；连续 5 次失败判负。定型数组
+            （<code>Int16Array</code> <code>Int8Array</code> <code>Float32Array</code>）
+            全都可以用来做 BFS。
+          </p>
+        </div>
+      </article>
+      <article class="surface">
+        <span>04</span>
+        <div>
+          <h3>看战绩，也看过程</h3>
+          <p>
+            榜单按 Elo 排序，回放逐拍可看：第几拍开的火、子弹从哪来、
+            安全区什么时候缩到哪一格。名次先看出局状态，再看分数、击杀、命和血。
+          </p>
+        </div>
+      </article>
+    </div>
+    <details class="rules surface">
+      <summary><span>运行环境与计分细节</span><span class="summary-mark" aria-hidden="true">＋</span></summary>
+      <div class="rules-content">
+        <section>
+          <h3>为什么这么快</h3>
+          <p>
+            每位选手跑在自己的 worker 线程里，V8 直接编译执行。同一份 bot，
+            QuickJS 解释执行约 4.26 ms/决策，V8 约 0.09 ms —— 一局 600 拍四人赛
+            从 12,000 ms 降到 500 ms 量级，而引擎本身只占几毫秒。木板不是引擎慢，
+            是解释器慢；把引擎用 Rust 重写不会解决任何问题。
+          </p>
+        </section>
+        <section>
+          <h3>护栏一条都没少</h3>
+          <p>
+            单次决策 2 秒硬截止，超时按超时处理并重建线程；每个线程 200 MB 上限；
+            单局 60 秒上限；无论正常结束、抛错还是超时，<code>finally</code> 里都会
+            把四个线程全部终止。代码进线程前要过 SHA-256 校验，改动过的文件不执行。
+          </p>
+        </section>
+        <section>
+          <h3>四席计分</h3>
+          <p>
+            一局四人赛展开成 6 组两两对局：名次靠前的胜、同名次算平。这样「赢一局
+            等于对三个人各胜一局」，不需要为名次发明新权重。起始 2000 分，
+            前 12 场 K=64，之后 K=16，与将军棋同一套刻度，但榜单完全独立。
+          </p>
+        </section>
+        <section>
+          <h3>来源与版本</h3>
+          <p id="provenance-note">
+            引擎来自上一代项目 Tank 2.6.0，逐字节复制，没有改过任何一行。
+          </p>
+        </section>
+      </div>
+    </details>
+  </section>
+
+  <footer>
+    <span>蛐蛐场<i>/</i>坦克大战</span>
+    <span>
+      <a href="/">所有游戏</a> ·
+      <a href="/api/tanks/brawl/state">榜单数据</a> ·
+      <span id="foot-state">本地观赛室</span>
+    </span>
+  </footer>
+</div>
+
+<dialog id="replay-dialog" aria-labelledby="replay-title">
+  <div class="dialog-sheet">
+    <div class="dialog-header">
+      <div>
+        <p class="eyebrow" id="replay-meta"></p>
+        <h2 id="replay-title">坦克回放</h2>
+      </div>
+      <button class="icon-button" data-close="replay-dialog" aria-label="关闭回放">×</button>
+    </div>
+    <div class="replay-grid">
+      <div class="replay-stage">
+        <canvas id="replay-canvas" width="520" height="520"></canvas>
+        <div class="playback">
+          <button id="play-toggle" class="icon-button" aria-label="播放或暂停">▶</button>
+          <input id="seek" type="range" min="0" max="0" value="0" aria-label="回放进度">
+          <output id="clock">第 0 拍</output>
+          <select id="speed" aria-label="回放速度">
+            <option value="1">1×</option>
+            <option value="2" selected>2×</option>
+            <option value="4">4×</option>
+          </select>
+        </div>
+      </div>
+      <aside>
+        <div class="section-heading"><h3>本场结算</h3><span class="quiet" id="replay-note"></span></div>
+        <div class="seat-rows" id="replay-players"></div>
+      </aside>
+    </div>
+  </div>
+</dialog>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
