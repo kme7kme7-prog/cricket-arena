@@ -115,6 +115,8 @@ D. 无 → 朝敌方主城严格递减推进
 | W12（再加主城出击门槛） | **6/6** |
 
 W12 的 SHA-256：2a654c77455dad8bcfc97dc43c1b0ff66bdc07bf27edddebf995cdb490c99585
+最终提交的 W15 在此基础上又加了「主城危险模式」的严格判定，
+SHA-256：8988309ad554ff5d2507a3406e3e04b24b4587fa33bd3b79a6a4b76e85b4b164。
 
 官方 node train.js run 实测：
 
@@ -171,7 +173,8 @@ W12 的 SHA-256：2a654c77455dad8bcfc97dc43c1b0ff66bdc07bf27edddebf995cdb490c995
 ## 最终状态
 
 - 总迭代次数：约 40 次结构性修改
-- 固定六局最终胜率：**6/6**
+- 固定六局最终胜率：**6/6**（expansion-blue / expansion-red / attack-blue / attack-red / defense-blue / defense-red 全胜）
+- 最终提交哈希：8988309ad554ff5d2507a3406e3e04b24b4587fa33bd3b79a6a4b76e85b4b164
 - 对真实教练：**7/24**
 - 未解决的核心问题：12010 小图主城被速攻；12012 抢城速度不及教练
 
