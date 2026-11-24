@@ -10,7 +10,7 @@ export async function execute(ctx,{entry,stage,sourceFile,config,budget}){
  const key=reportKey(stage,digest,config),directory=join(entry,'evaluations',stage),prior=existing(directory,key);
  if(prior){console.log('PASS reuse '+join(prior.directory,'report.json'));return prior.report;}
  const chart=mapData(ctx),seats=config.seats??[0,1];let plan=[];
- if(stage==='practice')for(const [index,seed] of [12010,12011,12012].entries())for(const seat of seats)plan.push({opponentId:['expansion','attack','defense'][index],seed,size:chart.public[index].grid.length,seat});
+ if(stage==='practice'){const pool=ctx.opponents.opponents.filter(o=>o.groups.includes('practice'));if(pool.length<3)throw new Error('practice pool needs at least 3 public opponents');for(const [index,seed] of [12010,12011,12012].entries())for(const seat of seats)plan.push({opponentId:pool[index%pool.length].id,seed,size:chart.public[index].grid.length,seat});}
  else{const selected=config.opponents?ctx.opponents.opponents.filter(o=>config.opponents.includes(o.id)):ctx.opponents.opponents.filter(o=>o.groups.includes(config.group));for(const op of selected)for(const seed of config.seeds)for(const size of config.sizes)for(const seat of seats)plan.push({opponentId:op.id,seed,size,seat});}
  if(!plan.length)throw new Error('no valid public maps for requested challenge');
  if(plan.length>budget.maxGames)throw new Error('single batch exceeds '+budget.maxGames+' games');

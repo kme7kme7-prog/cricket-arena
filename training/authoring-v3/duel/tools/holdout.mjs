@@ -21,7 +21,7 @@ try {
   claim={candidate:args.candidate,seeds,rule:ctx.profile.rules,core:ctx.profile.coreSha256,opponents:ctx.opponents.version,seats:[0,1],frozen};
   writeFileSync(commit,JSON.stringify(claim,null,2)+'\n',{flag:'wx'});
  }
- const config={opponents:['expansion','luna-sentinel'],group:'pilot',seeds:claim.seeds,sizes:[14],seats:[0,1]};
+ const holdoutOpponents=ctx.opponents.opponents.filter(o=>o.tier==='rookie').slice(0,1).map(o=>o.id).concat(ctx.opponents.opponents.filter(o=>o.tier==='elite').slice(0,1).map(o=>o.id));const config={opponents:holdoutOpponents,group:'pilot',seeds:claim.seeds,sizes:[14],seats:[0,1]};
  const report=await execute(ctx,{entry:target,stage:'holdout',sourceFile:file,config,budget:{maxTurns:ctx.profile.maxTurns,turnMs:ctx.profile.turnMs,maxGames:ctx.profile.maxGames}});
  if(report.games.some(g=>g.outcome==='invalid'))throw new Error('holdout contains technical faults');
  if(sha256(readFileSync(file))!==args.candidate)throw new Error('source changed during holdout');

@@ -19,15 +19,27 @@
     },
     {
       "path": "bot-authoring/authoring-policy.json",
-      "sha256": "3093e943f069ea9a1f490a5988d3fb25339def35cd4069d2fc05b8173589765e"
+      "sha256": "a13be72b6b04b05a48866a6c2622711a99d560410e430b7a4e4393487b843b6e"
+    },
+    {
+      "path": "bot-authoring/opponents/strong-v1.js",
+      "sha256": "41d9ae65132b6bb91a69aabb94ce2d05cfcc3fdc5994fc36a57a015589a92c91"
+    },
+    {
+      "path": "bot-authoring/opponents/strong-v2.js",
+      "sha256": "a8448764b3d8007a7360b38c39624f81069958cd1bb188e6794e071fcf30ce77"
+    },
+    {
+      "path": "bot-authoring/starter-bot.js",
+      "sha256": "f1d6a9c2c2cb076107c1ed8d9bed6ca426c565d6a3030a31be9a9c68c6aaa2eb"
     },
     {
       "path": "bot-authoring/完整提示词.md",
-      "sha256": "cb4d4343671b1ff612c7ef9c0be84be34f1f5ca7ad1f625053c2379e91384e85"
+      "sha256": "bb3a754a614f54cfc5018fe6e1a265a274eb7c2b10ad0edb22bf92d96ecff5ce"
     },
     {
       "path": "bot-authoring/训练对手清单.json",
-      "sha256": "4db2f2995ca283ab927d2ac2f52563dd95582daea1a04df328bccd0d4ff4879e"
+      "sha256": "a27fd5c0a0cef6c7104a08d721c3e22dcfca5d4b21a3351503e8bdda70c9ab08"
     },
     {
       "path": "bot.js",
@@ -143,7 +155,7 @@
     },
     {
       "path": "engine/profile.json",
-      "sha256": "f111ac27ffcfc57323fc33fc459612dabc640b945d348e2d75ade68ca4442c13"
+      "sha256": "f1ef9e3319e0bd0e020bf1676bfc142355465d766060ac368936c01a7c7d93fa"
     },
     {
       "path": "engine/project.mjs",
@@ -183,7 +195,7 @@
     },
     {
       "path": "lib/run.mjs",
-      "sha256": "fb97bb036168f68265e77d29e97d72d5ac11c04f279ee58697a999f2831a2b91"
+      "sha256": "4a8dc7565d2674ff235f14af3b5a88a7dcb788e71ac7a0e798f24b5da08b7e47"
     },
     {
       "path": "lib/source.mjs",
@@ -211,7 +223,7 @@
     },
     {
       "path": "tools/evaluate.mjs",
-      "sha256": "1c00a77f12c9f076e174d681a60b35d76d98ec1c65441b4b694856ea5c847a36"
+      "sha256": "68bed27508a096b88f1f40ff550123880cbb86261b76f4d093057a7c3fe02181"
     },
     {
       "path": "tools/feedback.mjs",
@@ -223,11 +235,11 @@
     },
     {
       "path": "tools/holdout.mjs",
-      "sha256": "2f40b8018357e22f6562c0228b41d5e8b5c33bb3fd06044d4bc25123dd328042"
+      "sha256": "59f29e2884925c464780252af93aa7f85879b1fd7702cd3dcd6cf3b5ee4ea687"
     },
     {
       "path": "tools/init.mjs",
-      "sha256": "0e32dfde040927e78631ad2e18b9a0e4fd960540410aab559fb7ee6af9dbf29d"
+      "sha256": "6a13f268a0ec07980b260bab7988bb2bc50ef8727a09cd4b05dbda57d91b687b"
     },
     {
       "path": "tools/submit.mjs",

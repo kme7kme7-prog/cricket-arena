@@ -3,5 +3,5 @@
   "coreSha256": "77f9982f921a27168517cbe36f45b6adcb33b9ffe3d938af7e26881418ea84e4",
   "maxTurns": 1800,
   "turnMs": 2000,
-  "maxGames": 160
+  "maxGames": 240
 }
