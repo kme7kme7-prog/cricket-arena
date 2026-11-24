@@ -1,11 +1,18 @@
 {
-  "policyVersion": "authoring-v3-pilot-1",
-  "status": "pilot-public",
-  "minimumDistinctVersions": 4,
-  "minimumChallengeGames": 8,
-  "minimumSeeds": 2,
-  "minimumOpponentGroups": 2,
-  "holdoutGames": 8,
-  "maximumSourceVersions": 32,
-  "modelOrSoftwareNeverAffectsEligibility": true
+  "policyVersion": "authoring-v4",
+  "status": "public",
+  "minimumDistinctVersions": 8,
+  "minimumChallengeGames": 108,
+  "minimumSeeds": 3,
+  "minimumOpponentGroups": 6,
+  "minimumStrongOpponents": 2,
+  "holdoutGames": 24,
+  "maximumSourceVersions": 48,
+  "minIterationGames": 12,
+  "plateau": {
+    "iterations": 9,
+    "confidence": 1.96
+  },
+  "modelOrSoftwareNeverAffectsEligibility": true,
+  "note": "108 局 = 6 个不同对手 x 3 个公开尺寸(14/18/22) x 3 个种子(12010/12011/12012) x 2 席位 = 108。8 个版本指 8 份行为不同的源码。留出 24 局。数字只写在这里，工具从这里读。"
 }

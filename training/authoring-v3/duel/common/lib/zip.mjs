@@ -2,7 +2,7 @@ import {readFileSync,writeFileSync} from 'node:fs';
 import {basename} from 'node:path';
 const table=(()=>{const out=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xedb88320^(c>>>1):c>>>1;out[n]=c>>>0;}return out;})();
 function crc32(data){let c=0xffffffff;for(const byte of data)c=table[(c^byte)&255]^(c>>>8);return(c^0xffffffff)>>>0;}
-function safeName(name){if(!name||name.includes('\\')||name.startsWith('/')||name.split('/').some(p=>!p||p==='.'||p==='..'))throw new Error('ZIP ????????'+name);return name;}
+function safeName(name){if(!name||name.includes('\\')||name.startsWith('/')||name.split('/').some(p=>!p||p==='.'||p==='..'))throw new Error('ZIP 内部路径合法'+name);return name;}
 export function writeStoredZip(file,files){
  const local=[] ,central=[];let offset=0;
  for(const [name,data] of Object.entries(files).sort()){
@@ -21,14 +21,14 @@ export function writeStoredZip(file,files){
  writeFileSync(file,Buffer.concat([...local,...central,end]),{flag:'wx'});
 }
 export function readStoredZip(file){
- const data=readFileSync(file);if(data.readUInt32LE(0)!==0x04034b50)throw new Error('?????? ZIP');let offset=0;const files={};
+ const data=readFileSync(file);if(data.readUInt32LE(0)!==0x04034b50)throw new Error('不是有效的 ZIP');let offset=0;const files={};
  while(offset<data.length&&data.readUInt32LE(offset)===0x04034b50){
-  if(offset+30>data.length)throw new Error('ZIP ?????');
-  const method=data.readUInt16LE(offset+8);if(method!==0)throw new Error('?? ZIP ??? store ??');
+  if(offset+30>data.length)throw new Error('ZIP 越界');
+  const method=data.readUInt16LE(offset+8);if(method!==0)throw new Error('只支持不压缩的 ZIP');
   const size=data.readUInt32LE(offset+18),nameLength=data.readUInt16LE(offset+26),extra=data.readUInt16LE(offset+28);
-  if(offset+30+nameLength+extra+size>data.length)throw new Error('ZIP ????');
+  if(offset+30+nameLength+extra+size>data.length)throw new Error('ZIP 越界');
   const name=data.subarray(offset+30,offset+30+nameLength).toString('utf8');safeName(name);
-  if(Object.hasOwn(files,name))throw new Error('ZIP ?????'+name);
+  if(Object.hasOwn(files,name))throw new Error('ZIP 越界'+name);
   files[name]=data.subarray(offset+30+nameLength+extra,offset+30+nameLength+extra+size);offset+=30+nameLength+extra+size;
  }
  return files;

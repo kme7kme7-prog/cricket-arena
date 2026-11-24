@@ -6,10 +6,10 @@ import {saveCandidate,freeze} from '../lib/ledger.mjs';
 const root=resolve(new URL('../',import.meta.url).pathname.replace(/^\/([A-Za-z]:)/,'$1'));
 try {
  const args=options(process.argv.slice(2),['--entry','--candidate']);
- if(!args.entry||!args.candidate)throw new Error('?? --entry ? --candidate');
+ if(!args.entry||!args.candidate)throw new Error('缺少 --entry 或 --candidate');
  const ctx=context(root),target=entry(ctx,args.entry),source=readFileSync(resolve(target,'bot.js'));
  const digest=saveCandidate(target,source).sha256;
- if(digest!==args.candidate)throw new Error('?? bot.js ? SHA ???????');
+ if(digest!==args.candidate)throw new Error('bot.js 与给定 SHA 不匹配');
  freeze(target,digest,{sha256:digest,rule:ctx.profile.rules,core:ctx.profile.coreSha256,opponents:ctx.opponents.version,node:process.version,frozenAt:new Date().toISOString()});
- console.log('PASS ??? '+digest);
+ console.log('PASS 定稿成功 '+digest);
 } catch(error) { console.error(error.message); process.exitCode=1; }

@@ -1,90 +1,83 @@
 {
-  "version": "duel-public-v3-1",
+  "version": "duel-public-v4-5",
   "defaultGroup": "challenge",
+  "api": {
+    "opponentSeat": "act(view) -> [row, col, direction, split01]",
+    "authorSeat": "act(observation) -> [pass, row, col, direction, split]"
+  },
+  "note": "Only opponents that demonstrably move on the board are listed. Every strong coach in this repo is a five-integer author bot and returns null forever on the projected opponent view, so none of them can serve as a sparring partner here. See rejected for the exact evidence.",
   "opponents": [
     {
       "id": "expansion",
-      "name": "??",
+      "name": "扩张型 Locust",
       "groups": [
         "practice",
         "challenge"
       ],
-      "tier": "unranked",
-      "api": "five-integer",
+      "tier": "rookie",
       "path": "engine/legacy/bots/locust.js",
-      "sha256": "68f7f2b58623df18e0ee2fee960d115ff80b5f17375d24fd4e74e1783a0775fb"
+      "sha256": "36088866d1e6979da63bbd75019c014da94eb03f421bcda34a9a64aa400bf870"
     },
     {
       "id": "attack",
-      "name": "??",
+      "name": "突击型 Blitz",
       "groups": [
         "practice",
         "challenge"
       ],
-      "tier": "unranked",
-      "api": "five-integer",
+      "tier": "rookie",
       "path": "engine/legacy/bots/blitz.js",
-      "sha256": "7bf6fa1f877a7064f35867f8aae02f1a5bb551abb38d352b1fa5756b33e895d7"
+      "sha256": "b1cfcafa1e876188e4fe8b2e08f602df860b0d1558083270eee83c21e011870e"
     },
     {
       "id": "defense",
-      "name": "??",
+      "name": "防守型 Fortress",
       "groups": [
         "practice",
         "challenge"
       ],
-      "tier": "unranked",
-      "api": "five-integer",
+      "tier": "rookie",
       "path": "engine/legacy/bots/fortress.js",
-      "sha256": "1fd1f311a1af0f5f889651bd1161948b5924b737f4debe381559a6fb725dd810"
+      "sha256": "044ff9d73caf87aca7436f6ece3ede2f815b69598e507c2e49915d80c24eba7f"
     },
     {
-      "id": "baseline-01",
-      "name": "Random ???",
+      "id": "random",
+      "name": "随机基线",
       "groups": [
-        "challenge",
-        "pilot"
+        "challenge"
       ],
-      "tier": "unranked",
-      "api": "five-integer",
+      "tier": "rookie",
       "path": "engine/legacy/bots/random.js",
-      "sha256": "39572b917788a739fbff6575a5074dc6b8ae3944ec9a7f95bf2be98f5a778e8c"
+      "sha256": "cdc8fc25f2ac1aeb967c013a3d651ea5d9501f81bbbde87c75c6714b8766fff8"
+    }
+  ],
+  "rejected": [
+    {
+      "ids": [
+        "strong-sol61",
+        "strong-sol56",
+        "strong-terra56",
+        "strong-astra",
+        "strong-luna6",
+        "sol-vanguard"
+      ],
+      "reason": "five-integer author bots; on the projected opponent view they return null every single turn (0 actions in 60 turns), i.e. they never move. Wrappers were tried and removed."
     },
     {
-      "id": "luna-sentinel",
-      "name": "???????",
-      "groups": [
-        "pilot"
+      "ids": [
+        "terra56",
+        "luna6",
+        "sol"
       ],
-      "tier": "unranked",
-      "api": "five-integer",
-      "path": "engine/legacy/bots/luna-sentinel.js",
-      "sha256": "3fcd2d167f6d24f16b49ecda9b31e9d97cb2f4b1445a10229d12a04bb3f0eb5b",
-      "provenance": "fixture-only"
+      "source": "ffa workspace",
+      "reason": "opponent seat rejects five-integer output: \"opponent action must be four integers\""
     },
     {
-      "id": "sol-vanguard",
-      "name": "??",
-      "groups": [
-        "pilot"
+      "ids": [
+        "sol6"
       ],
-      "tier": "unranked",
-      "api": "five-integer",
-      "path": "engine/legacy/bots/sol-vanguard.js",
-      "sha256": "4b922d8455b12c8bfcaec01150cef29ed9d3a1679cecfe5278fcc8fdc23c5186",
-      "provenance": "fixture-only"
-    },
-    {
-      "id": "terra-bastion",
-      "name": "????",
-      "groups": [
-        "pilot"
-      ],
-      "tier": "unranked",
-      "api": "five-integer",
-      "path": "engine/legacy/bots/terra-bastion.js",
-      "sha256": "c06cda36b7c75364600bcadbd240832b4ec362f85416a2055d7713dade3098e2",
-      "provenance": "fixture-only"
+      "source": "ffa workspace",
+      "reason": "author seat TypeError reading map; opponent seat four-integer mismatch"
     }
   ]
 }
