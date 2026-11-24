@@ -19,7 +19,7 @@
       "name": "蝗虫",
       "api": "show1",
       "group": "basic",
-      "tier": "basic-practice",
+      "tier": "rookie",
       "sha256": "68f7f2b58623df18e0ee2fee960d115ff80b5f17375d24fd4e74e1783a0775fb"
     },
     {
@@ -27,7 +27,7 @@
       "name": "闪电战",
       "api": "show1",
       "group": "basic",
-      "tier": "basic-practice",
+      "tier": "rookie",
       "sha256": "7bf6fa1f877a7064f35867f8aae02f1a5bb551abb38d352b1fa5756b33e895d7"
     },
     {
@@ -35,7 +35,7 @@
       "name": "铁壁",
       "api": "show1",
       "group": "basic",
-      "tier": "basic-practice",
+      "tier": "rookie",
       "sha256": "1fd1f311a1af0f5f889651bd1161948b5924b737f4debe381559a6fb725dd810"
     },
     {
@@ -43,7 +43,7 @@
       "name": "月澄",
       "api": "modern",
       "group": "modern-accepted",
-      "tier": "fixed-competitor",
+      "tier": "midline",
       "sha256": "384e0cc754e5f75c861e9c2b16dee34e60bb79f019afe418bad31cad166a091f"
     },
     {
@@ -51,7 +51,7 @@
       "name": "Terra",
       "api": "modern",
       "group": "modern-accepted",
-      "tier": "fixed-competitor",
+      "tier": "midline",
       "sha256": "e2528d194dd2ff7d5f634bee556941f867a9405db59a4821242556d7f6cf2b67"
     },
     {
@@ -59,18 +59,42 @@
       "name": "Sol",
       "api": "modern",
       "group": "modern-accepted",
-      "tier": "fixed-competitor",
+      "tier": "midline",
       "sha256": "759eea957a4bcf46d5bf413b95fc6ff903c34ee8f8c2e52feb46cffa6b47aa13"
+    },
+    {
+      "id": "astra",
+      "name": "星渡",
+      "api": "show1",
+      "group": "strong-tier",
+      "tier": "strong",
+      "sha256": "ce69ca70de4c1d3d3e79ab695cb45dad8175d0c5e239e144619eae7d3668fe67"
+    },
+    {
+      "id": "sol56",
+      "name": "潮汐锋",
+      "api": "show1",
+      "group": "strong-tier",
+      "tier": "strong",
+      "sha256": "396cc18ac8f5cccc49da6f985e7baac26e38b334abe48991d39db04a5877afcc"
+    },
+    {
+      "id": "sol61",
+      "name": "巡衡",
+      "api": "show1",
+      "group": "strong-tier",
+      "tier": "strong",
+      "sha256": "42b8ea9caa99bbde38c7f633511e15817c3a0470cb62e48b7a946b1b87dd57a0"
     }
   ],
   "files": [
     {
       "path": "AGENTS.md",
-      "sha256": "e40ffdb9a496db7eecacef91eb6680b9c00eb52c464a4df0ac9c61e51dc13d42"
+      "sha256": "0ccb17a561a7a8bd33ddda9d6729b3c2bfec027679fc4acb8e81afa57d46157c"
     },
     {
       "path": "README.md",
-      "sha256": "06881858240209afe60cac36e1b1c205dbbf75ea998f9919b35c363454480171"
+      "sha256": "a92d53fc83e82047f54422c0498f6d36597a4ee4e66397ab5c95ae327a24b566"
     },
     {
       "path": "RULES.md",
@@ -78,7 +102,11 @@
     },
     {
       "path": "bot-authoring/authoring-policy.json",
-      "sha256": "f39af1326b1e99020d457adc5dbd874183727c07657391653bf6881964d94d9b"
+      "sha256": "cfd91a77d5a7813068e8075cd4b89f28e7929924101e6d25c4ba5c86ce3dcd2c"
+    },
+    {
+      "path": "bot-authoring/opponents/astra.js",
+      "sha256": "ce69ca70de4c1d3d3e79ab695cb45dad8175d0c5e239e144619eae7d3668fe67"
     },
     {
       "path": "bot-authoring/opponents/luna6.js",
@@ -89,8 +117,16 @@
       "sha256": "321aeaaf3f85313d0b57824c3b44f9f94cbdf8136b8d1312ab1ad04bd3601576"
     },
     {
+      "path": "bot-authoring/opponents/sol56.js",
+      "sha256": "396cc18ac8f5cccc49da6f985e7baac26e38b334abe48991d39db04a5877afcc"
+    },
+    {
       "path": "bot-authoring/opponents/sol6.js",
       "sha256": "759eea957a4bcf46d5bf413b95fc6ff903c34ee8f8c2e52feb46cffa6b47aa13"
+    },
+    {
+      "path": "bot-authoring/opponents/sol61.js",
+      "sha256": "42b8ea9caa99bbde38c7f633511e15817c3a0470cb62e48b7a946b1b87dd57a0"
     },
     {
       "path": "bot-authoring/opponents/terra56.js",
@@ -98,11 +134,11 @@
     },
     {
       "path": "bot-authoring/完整提示词.md",
-      "sha256": "585c2fc32d636c4f051610d49d50bb36a62c22e8f7aa701cfb68dd1dbae94a27"
+      "sha256": "340a5dda30e86771ad2a91edd9561ebf7e2668c91cbc94698a9f82701b81ee80"
     },
     {
       "path": "bot-authoring/训练对手清单.json",
-      "sha256": "830a6ecf04b152544c4c40e698c695e91968abc045838a8910d9abf5a2ca9921"
+      "sha256": "34ec7c17857bce32efe7af54217473c1c3302ea03c038a630e6c78cbf4f5d029"
     },
     {
       "path": "engine/API.md",
@@ -115,6 +151,10 @@
     {
       "path": "engine/child.mjs",
       "sha256": "3b916f0f0ee3009e93beb8b23d359d39d98e74957e3080f3632c89dd2032f02f"
+    },
+    {
+      "path": "engine/engine/API.md",
+      "sha256": "33ea0b5e45505257be114e0510c6220d09b63f820f0b3ec8f7eb0df0dc427905"
     },
     {
       "path": "engine/engine/LICENSE-JAX.txt",
@@ -190,11 +230,11 @@
     },
     {
       "path": "tools/evaluate.mjs",
-      "sha256": "84410ad524063c571c9fef6a57e596f5eb0a321015bc393dce1a8b3047ff5316"
+      "sha256": "bd7fb948f643956636a0332774a277b765ef5df75b66ef76ab98db4e06313533"
     },
     {
       "path": "tools/feedback.mjs",
-      "sha256": "71f6420777ef907a746c1d87a62dc173f53135302f05bc2745e82c1d6e6288a1"
+      "sha256": "b6a649a27ac4685294d638e1c8085b52909296a8f2eadcb9210721d3633bcda6"
     },
     {
       "path": "tools/freeze.mjs",
@@ -202,19 +242,27 @@
     },
     {
       "path": "tools/holdout.mjs",
-      "sha256": "478192c306c3611d7f409692ae8da5e40dead98f4e9248a8e915128e6dcca781"
+      "sha256": "ee4d890c8addf40a8e9600bafd821d892d4ea9347461bc8863e9ca7e147a91d4"
     },
     {
       "path": "tools/init.mjs",
       "sha256": "a22fc470fcedc60e87fecfb2aee3bcf2b71cd6c062a6c33be1b0079443e2eba6"
     },
     {
+      "path": "tools/lib/analysis.mjs",
+      "sha256": "53d6ad1379a89fd9d07867861fa13d2b6a753fcafe563e43f131e191047953a9"
+    },
+    {
       "path": "tools/lib/batch.mjs",
-      "sha256": "321bf574810bb68ce73eadb5bae9aae536b9af1d3615689bec26d05cbada09e6"
+      "sha256": "6c8415cc9266ad72748fcbfaff850338db95c437b3ef12bd57357f7b4ad3a148"
     },
     {
       "path": "tools/lib/common.mjs",
-      "sha256": "cc7733265aaccd14f05f2177b24f9e9ac289d7e6ec6bc448310d7b87ba39b4a8"
+      "sha256": "4261689e267404ec85aa8687315622d46d5784e4e7996c833683f237eccf4719"
+    },
+    {
+      "path": "tools/lib/diagnose.mjs",
+      "sha256": "4c5e21d17c0ef168da5e75fdc0e9e0fb987ee009cfe7cf39b14195604027a6a4"
     },
     {
       "path": "tools/lib/export-verify.mjs",
@@ -246,27 +294,27 @@
     },
     {
       "path": "tools/status.mjs",
-      "sha256": "3947973df0beb0c2d6b886e035c1dcb6c4822f0966f573d6a1ec40d2bcc30162"
+      "sha256": "c69a681b9aed6d3c189b149704787f525a202d2b03832d0d9a2eced739313220"
     },
     {
       "path": "tools/submit.mjs",
-      "sha256": "2ced51b68da4dc7b6bcb796190210c1eb7c749dc7583aaef8d8cc9e442c64489"
+      "sha256": "2a429e03145e96a95f63b2a60d4da819d04b77ce150d3c581fe91b2c7d0cce2a"
     },
     {
       "path": "tools/verify-entry.mjs",
-      "sha256": "27b234db2b289df1a122de19d368d2502836e6b90a8457f7cb5181c42d5e29e0"
+      "sha256": "a47edc4d8441d8c2c54372750647715e731260b62f5d044f182f014579f377e8"
     },
     {
       "path": "tools/verify-export.mjs",
       "sha256": "6c359df921eebf9e06de1b88c72af967f22e0d9184ebf579dfa41fe8190b2b07"
     },
     {
-      "path": "workspace-manifest.json",
-      "sha256": "4e6196fd3cab1e98adba7cde4500fbc837aee8183652c718d196b04c755f58d7"
+      "path": "verify.mjs",
+      "sha256": "158587a334158f611270186ebe6b3c7ea8222654bf6b42aeac5f1de09a9c137d"
     },
     {
       "path": "开始任务.md",
-      "sha256": "dc0909e8225bb0083d4d332ad00cf5198c773b7cf2f8829af2691bf880168d82"
+      "sha256": "29e3d1bf786145deea544104de30fa2240f5ec39f45570e0e57edc74b1111afb"
     }
   ]
 }

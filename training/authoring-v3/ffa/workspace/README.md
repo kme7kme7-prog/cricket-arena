@@ -7,12 +7,13 @@
     node tools/check-workspace.mjs
     node tools/init.mjs my-bot
     node tools/evaluate.mjs --entry my-bot --stage practice
-    node tools/evaluate.mjs --entry my-bot --stage challenge --seed 101 --size 14 --opponents luna6,terra56,sol6
+    node tools/evaluate.mjs --entry my-bot --stage challenge --sweep version
+    node tools/evaluate.mjs --entry my-bot --stage challenge --sweep full
     node tools/feedback.mjs --entry my-bot
+    node tools/status.mjs --entry my-bot --parent <SHA>
     node tools/freeze.mjs --entry my-bot
     node tools/holdout.mjs --entry my-bot --candidate <SHA>
-    node tools/status.mjs --entry my-bot --parent <SHA>
-    node tools/submit.mjs --entry my-bot --candidate <SHA>
+    node tools/submit.mjs --entry my-bot --candidate <SHA> [--claim-exhausted]
 
 主持端收件：
 
@@ -21,20 +22,40 @@
 
 ## 阶段
 
-- practice：600 回合快测，三名基础陪练，四席轮转，用来快速发现明显错误。
-- challenge：1,800 回合、正式执行预算、三名固定公开陪练。默认四席轮转；加 --mode all 做同一张图的 24 种排列。同一源码、同一种子、同一尺寸、同一陪练组重复执行会直接返回原报告，不产生新实验。
+- practice：600 回合快测，三名入门陪练，四席轮转，用来快速发现明显错误。
+- challenge：1,800 回合、正式执行预算。`--sweep version` 用固定板子（种子 101、尺寸 18）跑三档各 4 局，共 12 局，专门让不同版本在同一批图上直接对比；`--sweep full` 跑 9 陪练 × 3 种子 × 3 尺寸 = 27 批 = 108 局，打完覆盖门槛。同一源码、同一种子、同一尺寸、同一陪练组重复执行会直接返回原报告，不产生新实验。
 - holdout：只接受已冻结源码，从 policy 指定的公开诊断池抽一个未用种子，按 24 种排列跑完，结果不因成绩好坏重抽。改稿后旧留出保留在历史里，但不再对当前稿有效。
+
+## 陪练：9 个，分三档
+
+| 档位 | 陪练 | 用途 |
+|---|---|---|
+| 入门 | 蝗虫、闪电战、铁壁 | 确认会走棋、会扩张、会守将 |
+| 中位线 | 月澄、Terra、Sol | 真实竞争水平，稳定赢下才算有竞争力 |
+| 强敌 | 星渡、潮汐锋、巡衡 | 能赢才算强 |
+
+档位由九人循环赛的实测得分率决定（见 `bot-authoring/训练对手清单.json` 的 `measured_rate`），与模型或软件来源无关。
+
+**数量本身不解决偷懒。** 真正让人忙起来的是「每个陪练打多个种子、换边打」：9 陪练 × 3 种子 × 3 尺寸 = 108 局，四席轮换让每个组合都从不同席位各打一次。这比「24 个陪练各打 1 局」有用得多。
 
 ## 门槛与交稿
 
-门槛全部写在 bot-authoring/authoring-policy.json，工具不把数字藏在代码里：
+门槛全部写在 bot-authoring/authoring-policy.json，工具不把数字藏在代码里。`tools/submit.mjs` 硬性检查，不达标就拒绝打包并逐条给出还差什么、该跑哪条命令：
 
-- 至少 4 个实际跑过挑战的不同源码 SHA；
-- 最终候选至少 96 场本人无技术故障的有效挑战局，覆盖至少 2 个公开对手组、6 个种子和全部四席；
+- 最终候选至少 108 场有效挑战（27 批 × 4 局），覆盖全部 9 个陪练、3 个档位、3 个种子、3 种地图尺寸和全部四席；
+- 至少 8 个**行为不同**的实测版本，每版至少 12 局挑战（动作流相同的版本不算）；
 - 最终候选完成一次 24 场有效留出；
-- 最多 32 个已冻结候选。
+- 满足两种放行条件之一：
+  - **有提升**：最终候选比首个实测版本高出 95% 二项噪声带（108 局约 ±8 分，181 局约 ±6 分）；
+  - **已无法提升**：连续 9 个行为不同的版本都没有超出噪声带，交卷时显式声明 `--claim-exhausted`。
 
 正常输局、平局或低胜率不阻止交稿。技术故障单列，不填动作、不判胜负，也不会被静默重跑成假成绩。
+
+## 进度与诊断
+
+`tools/status.mjs` 用进度条打印每道门槛、连续多少次没有实质提升、每个版本的历史得分率，以及下一步该跑什么。它是只读的，不改任何记录。
+
+`tools/feedback.mjs` 把输局翻译成可操作的话：按档位和按陪练拆分，指出哪一回合被谁夺走主城、哪几局领地领先却没拿下主城；完整数字写入 `feedback/latest.md`，控制台只打印结论和「下一步建议」。
 
 ## 带回方式
 

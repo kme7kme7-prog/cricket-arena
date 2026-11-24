@@ -9,6 +9,15 @@ export const readJson = file => JSON.parse(fs.readFileSync(file, 'utf8'));
 export const writeJson = (file, value) => fs.writeFileSync(file, JSON.stringify(value, null, 2) + '\n', {flag: 'wx'});
 export const appendJsonl = (file, value) => fs.appendFileSync(file, JSON.stringify(value) + '\n');
 export const roster = () => readJson(path.join(root, 'bot-authoring/训练对手清单.json'));
+export const TIERS = ['rookie', 'midline', 'strong'];
+// Three opponents per tier, grouped so a batch of four seats is always one
+// entrant plus three rivals from the same tier.
+export const tierRoster = () => {
+  const list = roster();
+  const byTier = new Map(TIERS.map(tier => [tier, list.opponents.filter(o => o.tier === tier)]));
+  for (const [tier, ids] of byTier) if (ids.length !== 3) throw new Error('档位 ' + tier + ' 必须恰好三名陪练，实际 ' + ids.length);
+  return byTier;
+};
 
 // The shipped policy is the only one authors use. A verifier may point
 // F4F_TEST_POLICY at a temporary file with lower thresholds; every affected

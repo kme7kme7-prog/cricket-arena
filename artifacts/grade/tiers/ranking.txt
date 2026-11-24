@@ -1,0 +1,11 @@
+sol56        games  64 rate 66.7% wins 36 faults 0
+astra        games  64 rate 62.0% wins 28 faults 0
+luna6        games  64 rate 58.1% wins 16 faults 0
+sol61        games  64 rate 55.2% wins 25 faults 0
+terra56      games  64 rate 53.4% wins 20 faults 0
+terra-bas    games  64 rate 50.5% wins 17 faults 0
+sol6         games  64 rate 44.3% wins 9 faults 0
+blitz        games  64 rate 44.0% wins 0 faults 0
+locust       games  64 rate 41.7% wins 0 faults 0
+sol-van      games  64 rate 41.1% wins 5 faults 0
+fortress     games  64 rate 33.1% wins 0 faults 0

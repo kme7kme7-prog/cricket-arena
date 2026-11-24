@@ -1,10 +1,11 @@
-﻿import fs from 'node:fs';
+import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import {execFileSync} from 'node:child_process';
 import {checkWorkspace,entryDir,readJson,hash,policy,roster} from './lib/common.mjs';
 import {batches} from './lib/store.mjs';
 import {parsePair} from './lib/batch.mjs';
+import {evaluateGate} from './lib/analysis.mjs';
 
 const STAGES = ['practice', 'challenge', 'holdout'];
 
@@ -42,9 +43,12 @@ function pickReplays(dir, candidate) {
   return chosen;
 }
 
+const pct = value => value === null || value === undefined ? '-' : (value * 100).toFixed(1) + '%';
+
 try {
   checkWorkspace();
   const args = parsePair(process.argv.slice(2));
+  const claimExhausted = !!args['claim-exhausted'];
   if (!args.candidate) throw new Error('需要 --candidate <完整源码 SHA>');
   const dir = entryDir(args.entry), sha = args.candidate;
   const frozen = path.join(dir, 'candidates', sha, 'bot.js');
@@ -53,22 +57,27 @@ try {
   if (hash(fs.readFileSync(path.join(dir, 'bot.js'))) !== sha) throw new Error('bot.js 与所选候选不同');
 
   const cfg = policy();
+
+  // ---- the gate -------------------------------------------------------
+  // Every number below comes from bot-authoring/authoring-policy.json and is
+  // reported by tools/status.mjs too. Failing means refusing to package.
+  const gate = evaluateGate(dir, cfg, {candidate: sha, claimExhausted, entryName: args.entry});
+  if (!gate.ready) {
+    const lines = ['不满足交卷门槛，拒绝打包。共 ' + gate.blockers.length + ' 项未达成：', ''];
+    for (const block of gate.blockers) {
+      lines.push('  · ' + block.message);
+      if (block.fix) lines.push('    → ' + block.fix);
+    }
+    lines.push('', '先用 node tools/status.mjs --entry ' + args.entry + ' --parent ' + sha + ' 查看完整进度。');
+    throw new Error(lines.join('\n'));
+  }
+
   const all = batches(dir, 'challenge');
   const challengeReports = all.filter(r => r.candidate === sha);
   const challenge = challengeReports.flatMap(r => r.report.games || []);
-  if (new Set(all.map(r => r.candidate)).size < cfg.challenge.minDistinctSources) {
-    throw new Error('挑战版本不足：需要 ' + cfg.challenge.minDistinctSources + ' 个不同源码');
-  }
-  if (challenge.length < cfg.challenge.minValidGames) {
-    throw new Error('有效挑战局不足：' + challenge.length + '/' + cfg.challenge.minValidGames);
-  }
   const seeds = new Set(challenge.map(g => g.requested_seed));
-  if (seeds.size < cfg.challenge.minSeeds) throw new Error('挑战种子不足：' + seeds.size + '/' + cfg.challenge.minSeeds);
-  for (const seat of cfg.challenge.requiredSeats) if (!challenge.some(g => g.seats.indexOf('current') === seat)) throw new Error('缺少席位 ' + seat);
-  const holdoutCommit = path.join(dir, 'evaluations', 'holdout', sha, 'commit.json');
-  if (!fs.existsSync(holdoutCommit)) throw new Error('所选候选没有留出');
   const holdout = batches(dir, 'holdout').filter(r => r.candidate === sha).flatMap(r => r.report.games || []);
-  if (holdout.length < cfg.holdout.games) throw new Error('留出有效局不足：' + holdout.length + '/' + cfg.holdout.games);
+  const holdoutCommit = path.join(dir, 'evaluations', 'holdout', sha, 'commit.json');
 
   const testing = all.some(r => r.report.test_policy) || batches(dir, 'holdout').some(r => r.report.test_policy);
   if (testing) {
@@ -103,9 +112,17 @@ try {
     '# 迭代摘要', '',
     '- 选中源码 SHA-256: ' + sha,
     '- 已记录候选 SHA: ' + distinct.size + ' 个',
+    '- 行为不同的实测版本: ' + gate.iteration.measured + ' / ' + gate.iteration.need +
+      '（每版至少 ' + gate.iteration.minGames + ' 局挑战）',
     '- 挑战有效局: ' + challenge.length + '，种子 ' + seeds.size + ' 个，席位 ' +
-      JSON.stringify([...new Set(challenge.map(g => g.seats.indexOf('current')))].sort()),
+      JSON.stringify([...new Set(challenge.map(g => g.seats.indexOf('current')))].sort()) +
+      '，地图 ' + JSON.stringify([...new Set(challenge.map(g => g.size))].sort()) +
+      '，陪练 ' + gate.coverage.checks.find(c => c.key === 'opponents')?.have + ' 个',
     '- 留出有效局: ' + holdout.length,
+    '- 历史最好得分率: ' + pct(gate.scan.best?.rate) + '（' + (gate.scan.best?.comparisons ?? 0) + ' 次比较）',
+    '- 连续无实质提升: ' + gate.scan.streak + ' / ' + gate.plateauNeed + ' 次，噪声带 ' + gate.scan.z + 'σ 二项区间',
+    '- 放行依据: ' + (gate.path === 'improved' ? '相对首个实测版本有超出噪声带的提升' :
+      '连续 ' + gate.scan.streak + ' 个版本无法超出噪声带，作者声明已无法提升'),
     '', '## 迭代记录', '',
   ];
   for (const item of iteration) {
@@ -147,15 +164,28 @@ try {
     JSON.stringify({schema: 'cricket-arena/authoring-replays/1', replays}, null, 2) + '\n');
 
   const snap = readJson(path.join(dir, 'candidates', sha, 'snapshot.json'));
-  const opponents = roster().opponents.map(({id, name, api, group, sha256}) => ({id, name, api, group, sha256}));
+  const opponents = roster().opponents.map(({id, name, api, group, tier, sha256}) => ({id, name, api, group, tier, sha256}));
   const receipt = {
     schema: 'cricket-arena/authoring-submit/2',
     entry: args.entry, source_sha256: sha,
     runtime: snap.runtime, policy_sha256: snap.policy_sha256,
     node: process.version, opponents,
     test_policy: testing,
-    challenge: {games: challenge.length, seeds: [...seeds].sort()},
+    challenge: {games: challenge.length, seeds: [...seeds].sort(), sizes: [...new Set(challenge.map(g => g.size))].sort()},
     holdout: {games: holdout.length},
+    gate: {
+      min_valid_games: cfg.challenge.minValidGames,
+      min_behavioral_sources: cfg.challenge.minBehavioralSources,
+      min_iteration_games: cfg.iteration?.minGames ?? cfg.minIterationGames,
+      plateau_iterations: cfg.plateau.iterations,
+      plateau_confidence: cfg.plateau.confidence,
+      measured_versions: gate.iteration.measured,
+      plateau_streak: gate.scan.streak,
+      best_rate: gate.scan.best?.rate ?? null,
+      final_rate: gate.chosen?.rate ?? null,
+      passed_by: gate.path,
+      claimed_exhausted: claimExhausted,
+    },
     reports,
     replays: replays.map(r => ({kind: r.kind, stage: r.stage, seed: r.seed, id: r.id, file: r.file,
       turns: r.turns, winner: r.winner})),
@@ -182,6 +212,7 @@ try {
   const zip = path.join(out, args.entry + '-' + sha.slice(0, 12) + '.zip');
   execFileSync(process.execPath, [path.join(process.cwd(), 'tools/lib/zip.mjs'), exportDir, zip], {stdio: 'inherit'});
   console.log(JSON.stringify({sha, challenge: challenge.length, holdout: holdout.length, replays: replays.length,
+    passed_by: gate.path, versions: gate.iteration.measured, plateau_streak: gate.scan.streak,
     zip, zip_sha256: hash(fs.readFileSync(zip))}));
 } catch (error) {
   console.error(error.message);

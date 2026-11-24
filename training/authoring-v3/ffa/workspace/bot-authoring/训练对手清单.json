@@ -1,61 +1,114 @@
 {
-  "schema": 1,
+  "schema": 2,
   "defaultDeny": true,
-  "note": "仅可使用清单内公开陪练。模型和软件来源不参与门槛或定档。api 为该稿真实导出接口。",
+  "note": "仅可使用清单内公开陪练。分三档：rookie 确认会走棋、midline 真实竞争水平、strong 能赢才算强。tier 只由实测得分率决定，与模型或软件来源无关。api 为该稿真实导出接口。measured_rate 是九人循环赛的得分率（对手加权后每局三分），不是作者自报。",
+  "tiers": [
+    {
+      "id": "rookie",
+      "label": "入门",
+      "rule": "确认自己的策略会走棋、会扩张、会守将。打不过这一档说明基础动作有错。"
+    },
+    {
+      "id": "midline",
+      "label": "中位线",
+      "rule": "真实竞争水平。稳定赢下这一档才算有竞争力。"
+    },
+    {
+      "id": "strong",
+      "label": "强敌",
+      "rule": "能赢才算强。输给这一档正常，但要看清楚输在哪个环节。"
+    }
+  ],
   "opponents": [
     {
       "id": "locust",
       "name": "蝗虫",
-      "tier": "basic-practice",
+      "tier": "rookie",
       "api": "show1",
       "path": "engine/opponents/locust.js",
       "group": "basic",
+      "measured_rate": 0.417,
       "sha256": "68f7f2b58623df18e0ee2fee960d115ff80b5f17375d24fd4e74e1783a0775fb"
     },
     {
       "id": "blitz",
       "name": "闪电战",
-      "tier": "basic-practice",
+      "tier": "rookie",
       "api": "show1",
       "path": "engine/opponents/blitz.js",
       "group": "basic",
+      "measured_rate": 0.44,
       "sha256": "7bf6fa1f877a7064f35867f8aae02f1a5bb551abb38d352b1fa5756b33e895d7"
     },
     {
       "id": "fortress",
       "name": "铁壁",
-      "tier": "basic-practice",
+      "tier": "rookie",
       "api": "show1",
       "path": "engine/opponents/fortress.js",
       "group": "basic",
+      "measured_rate": 0.331,
       "sha256": "1fd1f311a1af0f5f889651bd1161948b5924b737f4debe381559a6fb725dd810"
     },
     {
       "id": "luna6",
       "name": "月澄",
-      "tier": "fixed-competitor",
+      "tier": "midline",
       "api": "modern",
       "path": "bot-authoring/opponents/luna6.js",
       "group": "modern-accepted",
+      "measured_rate": 0.581,
       "sha256": "384e0cc754e5f75c861e9c2b16dee34e60bb79f019afe418bad31cad166a091f"
     },
     {
       "id": "terra56",
       "name": "Terra",
-      "tier": "fixed-competitor",
+      "tier": "midline",
       "api": "modern",
       "path": "bot-authoring/opponents/terra56.js",
       "group": "modern-accepted",
+      "measured_rate": 0.534,
       "sha256": "e2528d194dd2ff7d5f634bee556941f867a9405db59a4821242556d7f6cf2b67"
     },
     {
       "id": "sol6",
       "name": "Sol",
-      "tier": "fixed-competitor",
+      "tier": "midline",
       "api": "modern",
       "path": "bot-authoring/opponents/sol6.js",
       "group": "modern-accepted",
+      "measured_rate": 0.443,
       "sha256": "759eea957a4bcf46d5bf413b95fc6ff903c34ee8f8c2e52feb46cffa6b47aa13"
+    },
+    {
+      "id": "astra",
+      "name": "星渡",
+      "tier": "strong",
+      "api": "show1",
+      "path": "bot-authoring/opponents/astra.js",
+      "group": "strong-tier",
+      "measured_rate": 0.62,
+      "sha256": "ce69ca70de4c1d3d3e79ab695cb45dad8175d0c5e239e144619eae7d3668fe67"
+    },
+    {
+      "id": "sol56",
+      "name": "潮汐锋",
+      "tier": "strong",
+      "api": "show1",
+      "path": "bot-authoring/opponents/sol56.js",
+      "group": "strong-tier",
+      "measured_rate": 0.667,
+      "sha256": "396cc18ac8f5cccc49da6f985e7baac26e38b334abe48991d39db04a5877afcc"
+    },
+    {
+      "id": "sol61",
+      "name": "巡衡",
+      "tier": "strong",
+      "api": "show1",
+      "path": "bot-authoring/opponents/sol61.js",
+      "group": "strong-tier",
+      "measured_rate": 0.552,
+      "sha256": "42b8ea9caa99bbde38c7f633511e15817c3a0470cb62e48b7a946b1b87dd57a0"
     }
   ]
 }

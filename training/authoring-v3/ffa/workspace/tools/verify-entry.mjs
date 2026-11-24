@@ -1,6 +1,7 @@
 ﻿import fs from 'node:fs';
 import path from 'node:path';
 import {verifyExport} from './lib/export-verify.mjs';
+import {policy} from './lib/common.mjs';
 
 // Host intake for an author's whole entries/<作品>/ directory.
 // Read-only with respect to bot.js: it is hashed, never required or executed.
@@ -38,7 +39,11 @@ try {
       frozen.push({sha: name, folder, source});
     }
   }
-  record(frozen.length >= 4, '至少四个冻结候选', String(frozen.length));
+  // Read the bar from the shipped policy instead of repeating a constant here:
+  // the two used to drift, and a host checking 4 would accept a pilot that the
+  // author-side gate refuses.
+  const minSources = policy().challenge.minBehavioralSources;
+  record(frozen.length >= minSources, '至少 ' + minSources + ' 个冻结候选', String(frozen.length));
 
   const crypto = await import('node:crypto');
   for (const item of frozen) {

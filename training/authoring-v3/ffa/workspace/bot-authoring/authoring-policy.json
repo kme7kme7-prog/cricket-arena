@@ -1,7 +1,7 @@
 {
-  "schema": "cricket-arena/authoring-policy/3",
-  "version": "ffa-pilot-1",
-  "note": "首轮试验下限，不是已冻结产品常数。",
+  "schema": "cricket-arena/authoring-policy/4",
+  "version": "ffa-pilot-2",
+  "note": "门槛数字只写在这里，工具不把数字藏在代码里。四人局每批是本人 + 三名陪练、rotate 把本人四个席位各打一次，所以每批 4 局；9 陪练 × 3 种子 × 3 尺寸 = 27 批 = 108 局，minValidGames 与覆盖要求因此完全等价。tools/status.mjs 打印同一份数字，tools/submit.mjs 用同一份数字拒绝。",
   "practice": {
     "cap": 600,
     "mode": "rotate",
@@ -10,10 +10,9 @@
   },
   "challenge": {
     "cap": 1800,
-    "minDistinctSources": 4,
-    "minValidGames": 96,
-    "minOpponentGroups": 2,
-    "minSeeds": 6,
+    "minValidGames": 108,
+    "minBehavioralSources": 8,
+    "minSeeds": 3,
     "requiredSeats": [
       0,
       1,
@@ -24,7 +23,25 @@
       14,
       18,
       22
-    ]
+    ],
+    "seeds": {
+      "list": [
+        101,
+        202,
+        303
+      ]
+    }
+  },
+  "iteration": {
+    "seed": 101,
+    "size": 18,
+    "note": "--sweep version 固定用这一组板子跑三档 12 局，用来让不同版本在同一批图上直接对比。"
+  },
+  "minIterationGames": 12,
+  "plateau": {
+    "iterations": 9,
+    "confidence": 1.96,
+    "note": "连续 9 个行为不同的版本没有把得分率提高到 95% 二项噪声带之外，即承认「已无法提升」；54 局时噪声带约 ±11 分、181 局约 ±6 分（按 p=0.5；离 50% 越远越窄）。"
   },
   "holdout": {
     "cap": 1800,
@@ -35,7 +52,7 @@
     "seedsPerCandidate": 1
   },
   "limits": {
-    "maxCandidates": 32,
-    "maxReportsPerStage": 200
+    "maxCandidates": 48,
+    "maxReportsPerStage": 400
   }
 }

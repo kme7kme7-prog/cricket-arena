@@ -2,7 +2,7 @@
 import path from 'node:path';
 import zlib from 'node:zlib';
 import {randomBytes} from 'node:crypto';
-import {hash,policy,roster,readJson,appendJsonl,readCandidate,opponentBytes,entryDir,root} from './common.mjs';
+import {hash,policy,roster,tierRoster,readJson,appendJsonl,readCandidate,opponentBytes,entryDir,root} from './common.mjs';
 import {invoke,inspect,runtime} from './host.mjs';
 
 // Only delivery failures that carry no judgement about the entrant are retried.
@@ -82,6 +82,17 @@ function runPlan(runDir, digest, recoveries) {
   throw new Error('恢复流程异常结束');
 }
 
+// Which tier a three-opponent pool belongs to, or null when the caller mixed
+// tiers on purpose (the generic --opponents form).
+function tierOf(pool) {
+  const byTier = tierRoster();
+  for (const [tier, list] of byTier) {
+    const ids = list.map(o => o.id).sort().join(',');
+    if (ids === pool.slice().sort().join(',')) return tier;
+  }
+  return null;
+}
+
 export async function runStage({entry, stage, seed, size, opponents, sourceSha, attempt = 0, mode}) {
   const cfg = policy();
   let candidate, bytes;
@@ -101,16 +112,21 @@ export async function runStage({entry, stage, seed, size, opponents, sourceSha, 
   const arrangement = mode || (stage === 'holdout' ? cfg.holdout.mode : 'rotate');
   if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) throw new Error('种子必须为无符号整数');
   if (![14, 18, 22].includes(size)) throw new Error('地图尺寸为 14、18 或 22');
-  const basic = roster().opponents.filter(o => o.tier === 'basic-practice').map(o => o.id);
   const pool = opponents && opponents.length ? opponents
-    : stage === 'practice' ? basic : roster().opponents.filter(o => o.tier === 'fixed-competitor').slice(0, 3).map(o => o.id);
+    : stage === 'practice' ? tierRoster().get('rookie').map(o => o.id)
+    : tierRoster().get('midline').map(o => o.id);
   if (pool.length !== 3 || new Set(pool).size !== 3) throw new Error('四人批需要恰好三名不同公开陪练');
 
   const base = path.join(candidate.dir, 'evaluations', stage, candidate.sha256);
   const suffix = (attempt > 0 ? '-retry' + attempt : '') + (arrangement === 'all' && stage !== 'holdout' ? '-all24' : '');
-  const batch = path.join(base, 'seed-' + seed + '-size-' + size + suffix);
+  // The batch folder must stay a plain identifier: export-verify only accepts
+  // [A-Za-z0-9._-] in a batch id, and the opponent trio is already inside each
+  // report. A tier tag keeps the fixed iteration boards apart, because the same
+  // seed/size is played against all three tiers.
+  const tierTag = tierOf(pool);
+  const batch = path.join(base, 'seed-' + seed + '-size-' + size + (tierTag ? '-' + tierTag : '') + suffix);
   const reportFile = path.join(batch, 'report.json');
-  if (fs.existsSync(reportFile)) return readJson(reportFile);
+  if (fs.existsSync(reportFile)) return {...readJson(reportFile), batchDir: batch};
 
   fs.mkdirSync(base, {recursive: true});
   const work = fs.mkdtempSync(path.join(candidate.dir, 'evaluations', '.run-'));
@@ -180,7 +196,9 @@ export async function runStage({entry, stage, seed, size, opponents, sourceSha, 
     const feedback = {schema: 'cricket-arena/authoring-feedback/3', stage, seed, size,
       source_sha256: candidate.sha256, ...report.metrics,
       faults: faults.length, note: '并列不计为独胜；故障不进入名次。作者自诊断不等于正式成绩。'};
-    fs.writeFileSync(reportFile, JSON.stringify(report, null, 2) + '\n', {flag: 'wx'});
+    report.batchDir = batch;
+    const {batchDir, ...persisted} = report;
+    fs.writeFileSync(reportFile, JSON.stringify(persisted, null, 2) + '\n', {flag: 'wx'});
     fs.writeFileSync(path.join(batch, 'REPORT.md'), markdown(report) + '\n', {flag: 'wx'});
     fs.writeFileSync(path.join(batch, 'feedback.json'), JSON.stringify(feedback, null, 2) + '\n', {flag: 'wx'});
     appendJsonl(path.join(candidate.dir, 'iteration-log.jsonl'), {stage, seed, size, sha256: candidate.sha256,

@@ -1,17 +1,22 @@
-﻿import fs from 'node:fs';
+import fs from 'node:fs';
 import path from 'node:path';
 import {checkWorkspace,entryDir,policy,hash} from './lib/common.mjs';
 import {batches} from './lib/store.mjs';
+import {collect, narrate} from './lib/diagnose.mjs';
+import {sourceLedger,plateauScan} from './lib/analysis.mjs';
 
-// Author-facing Chinese summary. Pure aggregation of recorded reports; it never
-// runs games, never rewrites reports and never assigns a formal score.
+// Author-facing Chinese summary. Pure aggregation of recorded games plus plain
+// sentences about what actually went wrong. It runs no games, rewrites no
+// report and assigns no formal score.
 
 const args = process.argv.slice(2);
-const entry = args.find(a => a.startsWith('--entry='))?.slice(8)
-  ?? (args.includes('--entry') ? args[args.indexOf('--entry') + 1] : null);
-const parent = args.find(a => a.startsWith('--parent='))?.slice(9)
-  ?? (args.includes('--parent') ? args[args.indexOf('--parent') + 1] : null);
+const pick = name => args.find(a => a.startsWith('--' + name + '='))?.slice(name.length + 3)
+  ?? (args.includes('--' + name) ? args[args.indexOf('--' + name) + 1] : null);
+const entry = pick('entry');
+const parent = pick('parent');
 if (!entry) { console.error('用法: node tools/feedback.mjs --entry <作品> [--parent <源码SHA>]'); process.exit(1); }
+
+const pct = value => value === null || value === undefined ? '-' : (value * 100).toFixed(1) + '%';
 
 function aggregate(rows) {
   const out = {reports: rows.length, games: 0, faults: 0, points: 0, comparisons: 0, sole_wins: 0,
@@ -86,6 +91,12 @@ function compare(dir, parentSha, currentSha) {
 
 function markdown(out) {
   const lines = ['# 反馈', ''];
+  const target = out.comparison?.current ?? out.selected;
+  const games = collect(out.dir, 'challenge', target, batches);
+  lines.push('## 诊断', '');
+  for (const line of narrate(games, out.cfg)) lines.push(line);
+  lines.push('');
+
   for (const [stage, data] of Object.entries(out.stages)) {
     lines.push('## ' + stage, '');
     if (!data.reports) { lines.push('尚无记录。', ''); continue; }
@@ -94,13 +105,11 @@ function markdown(out) {
       '- 独胜 ' + data.sole_wins + '，并列/共享 ' + data.ties_or_shared + '，到顶仍存活 ' + data.alive_at_cap,
       '- 地图尺寸 ' + JSON.stringify(data.sizes) + '，席位 ' + Object.keys(data.by_seat).join('、'), '');
     for (const [key, value] of Object.entries(data.by_source)) {
-      const rate = value.rate === null ? '-' : (value.rate * 100).toFixed(1) + '%';
-      lines.push('- 源码 ' + key + '：' + value.games + ' 局，得分率 ' + rate + '，故障 ' + value.faults);
+      lines.push('- 源码 ' + key + '：' + value.games + ' 局，得分率 ' + pct(value.rate) + '，故障 ' + value.faults);
     }
     lines.push('');
     for (const [seed, value] of Object.entries(data.by_map).sort((a, b) => Number(a[0]) - Number(b[0]))) {
-      const rate = value.rate === null ? '-' : (value.rate * 100).toFixed(1) + '%';
-      lines.push('- 种子 ' + seed + '：' + value.comparisons + ' 次比较，得分率 ' + rate);
+      lines.push('- 种子 ' + seed + '：' + value.comparisons + ' 次比较，得分率 ' + pct(value.rate));
     }
     lines.push('');
   }
@@ -110,7 +119,13 @@ function markdown(out) {
       '- 共同条件 ' + c.shared_conditions + ' 组，净分变化 ' + c.delta_points + '，胜局变化 ' + c.delta_wins,
       '- 变差 ' + c.worsened + ' 组，变好 ' + c.improved + ' 组。' + c.note, '');
   }
-  lines.push('缺口（若最终候选仍不满足门槛）：' + (out.missing.length ? out.missing.join('；') : '无'), '',
+  const scan = out.scan;
+  lines.push('## 能否继续提升', '',
+    '- 连续无实质提升 ' + scan.streak + ' / ' + scan.need + ' 次（噪声带 ' + scan.z + 'σ 二项区间）',
+    '- 历史最好 ' + (scan.best ? scan.best.sha256.slice(0, 12) + ' 得分率 ' + pct(scan.best.rate) +
+      '（' + scan.best.comparisons + ' 次比较）' : '尚无'), '');
+  lines.push('规则：交卷必须打满门槛局数并证明迭代深度；提升要在噪声带之外，或连续 ' + scan.need +
+    ' 次都无法超出噪声带后声明「已无法提升」。', '',
     '并列或共享第一一律不计为独胜。技术故障不进入名次。作者自诊断不等于正式成绩，主持端会独立重跑。', '');
   return lines.join('\n');
 }
@@ -120,29 +135,37 @@ try {
   const dir = entryDir(entry), cfg = policy();
   const stages = {practice: aggregate(batches(dir, 'practice')),
     challenge: aggregate(batches(dir, 'challenge')), holdout: aggregate(batches(dir, 'holdout'))};
-  const out = {schema: 'cricket-arena/authoring-feedback/3', entry, selected: parent ?? null, stages};
+  const out = {schema: 'cricket-arena/authoring-feedback/4', entry, selected: parent ?? null, dir, cfg, stages};
   if (parent) {
     const current = hash(fs.readFileSync(path.join(dir, 'bot.js')));
     if (current === parent) throw new Error('父版本与当前 bot.js 相同，无法比较；请指定更早的候选 SHA');
     out.comparison = compare(dir, parent, current);
   }
-  const target = out.comparison?.current ?? parent;
+  const sources = sourceLedger(dir);
+  out.scan = plateauScan(sources, cfg);
+  const target = out.comparison?.current ?? parent ?? hash(fs.readFileSync(path.join(dir, 'bot.js')));
   const missing = [];
-  if (target) {
-    const src = stages.challenge.by_source[target];
-    if (!src) missing.push('最终候选没有挑战报告');
-    else {
-      if (src.games < cfg.challenge.minValidGames) missing.push('最终候选有效挑战局 ' + src.games + '/' + cfg.challenge.minValidGames);
-      if ((stages.holdout.by_source[target]?.games ?? 0) < cfg.holdout.games) missing.push('最终候选留出有效局不足');
-    }
+  const targetSource = sources.find(row => row.sha256 === target);
+  if (parent && !targetSource) missing.push('最终候选没有挑战报告');
+  else if (targetSource && targetSource.games < cfg.challenge.minValidGames) {
+    missing.push('最终候选有效挑战局 ' + targetSource.games + '/' + cfg.challenge.minValidGames);
   }
   out.missing = missing;
+
   fs.mkdirSync(path.join(dir, 'feedback'), {recursive: true});
-  fs.writeFileSync(path.join(dir, 'feedback/latest.json'), JSON.stringify(out, null, 2) + '\n');
-  fs.writeFileSync(path.join(dir, 'feedback/latest.md'), markdown(out));
-  if (parent) fs.writeFileSync(path.join(dir, 'feedback/compare-' + parent.slice(0, 12) + '.md'), markdown(out));
-  console.log(JSON.stringify({challenge: stages.challenge.games, holdout: stages.holdout.games,
-    faults: stages.challenge.faults, missing}, null, 2));
+  const report = markdown(out);
+  fs.writeFileSync(path.join(dir, 'feedback/latest.json'),
+    JSON.stringify({...out, dir: undefined, cfg: undefined}, null, 2) + '\n');
+  fs.writeFileSync(path.join(dir, 'feedback/latest.md'), report);
+  if (parent) fs.writeFileSync(path.join(dir, 'feedback/compare-' + parent.slice(0, 12) + '.md'), report);
+
+  // The console shows the diagnosis, not a JSON blob: the author reads this,
+  // and the full numbers stay in feedback/latest.md for the record.
+  const games = collect(dir, 'challenge', target, batches);
+  console.log(narrate(games, cfg).join('\n'));
+  console.log('');
+  console.log('完整汇总写入 feedback/latest.md；需要逐条数字时读那个文件。');
+  console.log('交卷进度与下一步：node tools/status.mjs --entry ' + entry + ' --parent ' + target);
 } catch (error) {
   console.error(error.message);
   process.exitCode = 1;

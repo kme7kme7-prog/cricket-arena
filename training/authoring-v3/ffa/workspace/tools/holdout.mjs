@@ -41,7 +41,11 @@ try {
   const report = await runStage({entry: args.entry, stage: 'holdout', seed, size: 18, opponents: null, sourceSha: args.candidate});
   if (report.mode !== cfg.mode || report.cap !== cfg.cap) throw new Error('留出计划与 policy 不符');
   if (report.games.length !== cfg.games) throw new Error('留出有效局 ' + report.games.length + '/' + cfg.games + '；故障单独记录，未删除');
-  const replayRoot = path.join(folder, 'seed-' + seed + '-size-18');
+  // Take the directory the run actually used instead of rebuilding its name:
+  // the name includes the opponent trio, so rebuilding it silently pointed at a
+  // folder that did not exist.
+  const replayRoot = report.batchDir;
+  if (!replayRoot || !fs.existsSync(replayRoot)) throw new Error('留出批次目录缺失：' + replayRoot);
   for (const item of report.replays) {
     const raw = zlib.gunzipSync(fs.readFileSync(path.join(replayRoot, ...item.file.split('/'))));
     if (hash(raw) !== item.sha256) throw new Error('回放摘要不符：' + item.file);
