@@ -18,7 +18,7 @@ artifacts/                运行产物，不进版本库
 | 文件 | 为什么 |
 |---|---|
 | `training/authoring-v3/ffa/workspace/engine/engine/core-runtime.js` | 冻结核心，SHA `1b5d7deb…` |
-| `training/authoring-v3/*/training/core/internal.js` | 冻结核心，SHA `0378eca6…` |
+| `**/training/core/internal.js` 及 `node-kit/engines/duel/internal.js` | 冻结核心，SHA `0378eca6…` （全仓 15 份实测一致） |
 | `_kits/starter*.zip` | 已发布产物，哈希是对外承诺 |
 | `_rebuild/` | 恢复素材，是证据链 |
 
