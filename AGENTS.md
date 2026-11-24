@@ -30,12 +30,15 @@ artifacts/                运行产物，不进版本库
 cd training/authoring-v3/ffa/workspace && node tools/check-workspace.mjs
 ```
 
-必须输出 `PASS workspace integrity`，`core 1b5d7deb…`，`files 51 · opponents 6`。
+必须输出 `PASS workspace integrity`，`core 1b5d7deb…`，`files 57 · opponents 9`。
 不 PASS 就先排查，不要在坏基线上继续。
 
 ## 改完自己要验
 
 ```bash
+# 编码守卫（2026-11-24 起）：全库 UTF-8 + 替换符残留
+node tools/check-encoding.cjs
+
 # JS 语法
 for f in web/*.js web/*/*.js; do node --check "$f"; done
 
@@ -66,6 +69,12 @@ node tools/arena.cjs        # http://127.0.0.1:8100/
 - Node 22+
 - 默认终端 **Git Bash**，PowerShell 只用于 Windows 系统操作
 - 长命令带超时，不要留可能卡住的操作
+- **全链路 UTF-8**（2026-11-24 起，用户级变量已写入注册表）：Python 读
+  `PYTHONUTF8=1/PYTHONIOENCODING=utf-8`，git 读 `core.quotepath=false` +
+  `i18n.logOutputEncoding=utf-8`，cmd 靠 HKCU Autorun 自动 65001，Git Bash
+  由 `~/.bashrc` 继承。本 harness 宿主重启前，工具会话里 Bash 用
+  `bash -lc` 过渡；**长中文不写内联命令**——写进 UTF-8 文件再执行，
+  每次给出收工前跑 `node tools/check-encoding.cjs`。
 
 ## 提交
 
