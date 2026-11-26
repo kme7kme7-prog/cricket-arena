@@ -52,7 +52,7 @@ export function sourceLedger(dir, stage = 'challenge') {
     if (!item) {
       item = {sha256: sha, reports: 0, games: 0, faults: 0, points: 0, comparisons: 0,
         seeds: new Set(), sizes: new Set(), seats: new Set(), opponents: new Set(), tiers: new Set(),
-        ends: new Map(), behavior: new Map()};
+        ends: new Map(), behavior: new Map(), outcomes: new Map()};
       table.set(sha, item);
       order.push(sha);
     }
@@ -71,15 +71,26 @@ export function sourceLedger(dir, stage = 'challenge') {
         item.opponents.add(id);
         if (tierOf.has(id)) item.tiers.add(tierOf.get(id));
       }
+      let gamePoints = 0;
       for (let i = 0; i < game.ranks.length; i++) {
         if (i === seat) continue;
         item.comparisons++;
-        item.points += game.ranks[seat] < game.ranks[i] ? 1 : game.ranks[seat] === game.ranks[i] ? 0.5 : 0;
+        const value = game.ranks[seat] < game.ranks[i] ? 1 : game.ranks[seat] === game.ranks[i] ? 0.5 : 0;
+        item.points += value;
+        gamePoints += value;
       }
       const key = conditionKey(game.requested_seed, game.size, rivals);
       const seats = item.behavior.get(key) || new Map();
       seats.set(seat, game.actions_sha256);
       item.behavior.set(key, seats);
+      // Per-game outcomes keyed by exact condition+seat make paired version
+      // comparison possible: two versions measured on the same board can be
+      // compared game by game instead of subtracting two noisy totals that may
+      // not even cover the same measurement scope.
+      const outKey = key + '|' + seat;
+      if (!item.outcomes.has(outKey)) {
+        item.outcomes.set(outKey, {rate: gamePoints / Math.max(1, game.ranks.length - 1), points: gamePoints});
+      }
     }
   }
   return order.map(sha => table.get(sha))
@@ -124,6 +135,28 @@ export function behavioralSources(sources) {
   return groups.map(members => members[0]);
 }
 
+// Paired comparison over exactly shared measurement conditions. Two versions
+// often cover different scopes (12 fixed iteration boards vs the full 108-game
+// sweep); subtracting their totals compares different boards and calls noise
+// progress. Here every difference is computed game by game on boards both
+// versions actually played, and the band comes from the spread of those
+// per-game differences. Returns null when overlap is too thin to say anything.
+export function pairedGain(older, newer, z = 1.96) {
+  if (!older?.outcomes || !newer?.outcomes) return null;
+  const diffs = [];
+  for (const [key, mine] of newer.outcomes) {
+    const other = older.outcomes.get(key);
+    if (other) diffs.push(mine.rate - other.rate);
+  }
+  if (diffs.length < 8) return null;
+  const mean = diffs.reduce((a, b) => a + b, 0) / diffs.length;
+  const variance = diffs.length > 1
+    ? diffs.reduce((sum, d) => sum + (d - mean) * (d - mean), 0) / (diffs.length - 1)
+    : 0;
+  const band = z * Math.sqrt(variance / diffs.length);
+  return {games: diffs.length, mean, band, method: 'paired'};
+}
+
 // How many versions in a row failed to beat the best score so far by more than
 // the binomial noise band. In guided v1 this is trajectory evidence, not a
 // ceremonial proof obligation.
@@ -142,16 +175,27 @@ export function plateauScan(sources, cfg) {
     games: best.games, verdict: 'initial', band: null}];
   for (let i = 1; i < measured.length; i++) {
     const item = measured[i];
-    const band = noiseBand(best.rate, best.comparisons, item.rate, item.comparisons, z);
-    if (item.rate - best.rate > band) {
-      iterations.push({sha256: item.sha256.slice(0, 12), rate: item.rate, comparisons: item.comparisons,
-        games: item.games, verdict: 'improved', band});
+    // Paired on shared boards when possible; the unpaired band is only a
+    // fallback for thin overlap and is labeled so reviewers do not read it as
+    // a like-for-like measurement.
+    const paired = pairedGain(best, item, z);
+    let gain, band, method, overlap = null;
+    if (paired) {
+      gain = paired.mean; band = paired.band; method = 'paired'; overlap = paired.games;
+    } else {
+      gain = item.rate - best.rate;
+      band = noiseBand(best.rate, best.comparisons, item.rate, item.comparisons, z);
+      method = 'unpaired-fallback';
+    }
+    const row = {sha256: item.sha256.slice(0, 12), rate: item.rate, comparisons: item.comparisons,
+      games: item.games, band, method, paired_games: overlap};
+    if (gain > band) {
+      iterations.push({...row, verdict: 'improved'});
       best = item;
       streak = 0;
     } else {
       streak++;
-      iterations.push({sha256: item.sha256.slice(0, 12), rate: item.rate, comparisons: item.comparisons,
-        games: item.games, verdict: 'within-noise', band});
+      iterations.push({...row, verdict: 'within-noise'});
     }
   }
   return {streak, need, z, minGames, measured: measured.length,
@@ -205,15 +249,22 @@ export function improvementEvidence(distinct, cfg, candidate) {
   const measured = distinct.filter(item => item.comparisons > 0 && item.games >= minGames);
   const firstSource = measured[0] || null;
   const finalSource = candidate ? measured.find(item => item.sha256 === candidate) || null : null;
-  let gain = null, band = null, state = 'inconclusive';
+  let gain = null, band = null, state = 'inconclusive', method = null, pairedGames = null;
   if (firstSource && finalSource) {
-    gain = finalSource.rate - firstSource.rate;
-    band = noiseBand(firstSource.rate, firstSource.comparisons, finalSource.rate, finalSource.comparisons, z);
+    const paired = pairedGain(firstSource, finalSource, z);
+    if (paired) {
+      gain = paired.mean; band = paired.band; method = 'paired'; pairedGames = paired.games;
+    } else {
+      gain = finalSource.rate - firstSource.rate;
+      band = noiseBand(firstSource.rate, firstSource.comparisons, finalSource.rate, finalSource.comparisons, z);
+      method = 'unpaired-fallback';
+    }
     if (gain > band) state = 'improved';
   }
   const plateauEstablished = scan.streak >= scan.need && scan.measured >= scan.need + 1;
   if (state !== 'improved' && plateauEstablished) state = 'plateau';
-  return {state, gain, band, first: firstSource ? {sha256: firstSource.sha256, rate: firstSource.rate,
+  return {state, gain, band, method, paired_games: pairedGames,
+    first: firstSource ? {sha256: firstSource.sha256, rate: firstSource.rate,
     comparisons: firstSource.comparisons, games: firstSource.games} : null,
     final: finalSource ? {sha256: finalSource.sha256, rate: finalSource.rate,
       comparisons: finalSource.comparisons, games: finalSource.games} : null,

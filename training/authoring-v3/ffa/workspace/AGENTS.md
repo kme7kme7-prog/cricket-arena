@@ -14,10 +14,12 @@
 
 ```
 改 bot.js
-node tools/evaluate.mjs --entry <作品> --stage challenge --sweep version   # 固定 12 局，版本间可比
-node tools/feedback.mjs --entry <作品>                                     # 输给谁、哪回合丢城、下一步建议
+node tools/evaluate.mjs --entry <作品> --stage challenge --sweep version   # 固定 12 局，版本间可比；自动并行，勿手写多进程
+node tools/feedback.mjs --entry <作品>                                     # 输给谁、哪回合丢城、行为指纹、下一步建议
 node tools/status.mjs --entry <作品>                                       # 竞争力、迭代证据、交付准备、下一步
 ```
+
+12 局固定板只是迭代信号，108 局全量才是交付测量；版本间比较看轨迹里的 paired 标注。软时间预算只是防死循环提醒，不是限制。侧挂 harness 可探索但不计官方证据。
 
 完整主流程：
 

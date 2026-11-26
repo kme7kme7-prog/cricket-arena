@@ -95,6 +95,44 @@ function describeGame(game, replay) {
     facts.myKills = myKills;
     facts.unconverted = !facts.won && myKills === 0 && hover.land > 0 &&
       hover.land >= Math.max(0, ...enemies.map(e => e.land)) && enemies.length > 0;
+
+    // Behavior fingerprint: what the bot actually did, move by move, rather
+    // than what strategy.md says it does. A plan to "send controlled attack
+    // parties" means nothing when every move is all-but-one-out; this is the
+    // measurement that would have caught that contradiction in minutes.
+    if (Array.isArray(replay.moves) && replay.moves.length) {
+      const fp = {moves: 0, split: 0, attack: 0, reinforce: 0, attackSize: 0,
+        fromGeneral: 0, generalLeftBehind: 0, fracSum: 0};
+      const width = size;
+      const limit = Math.min(replay.moves.length, replay.frames.length - 1);
+      for (let t = 0; t < limit; t++) {
+        const action = replay.moves[t]?.[seat];
+        if (!action) continue;
+        const frame = replay.frames[t];
+        if (!frame) continue;
+        const armies = decode(frame.a, Uint32Array);
+        const owners = decode(frame.o, Int8Array);
+        const generalsNow = decode(frame.g, Uint8Array);
+        const [r, c, d, split] = action;
+        const src = r * width + c;
+        const army = armies[src];
+        if (!army || army <= 1) continue;
+        const toMove = split ? Math.floor(army / 2) : army - 1;
+        if (toMove <= 0) continue;
+        const dr = r + [-1, 1, 0, 0][d], dc = c + [0, 0, -1, 1][d];
+        const dst = dr * width + dc;
+        fp.moves++;
+        if (split) fp.split++;
+        fp.fracSum += toMove / army;
+        if (dst >= 0 && dst < owners.length && owners[dst] === seat) fp.reinforce++;
+        else { fp.attack++; fp.attackSize += toMove; }
+        if (generalsNow[src]) {
+          fp.fromGeneral++;
+          fp.generalLeftBehind += army - toMove;
+        }
+      }
+      facts.fingerprint = fp;
+    }
   }
   return facts;
 }
@@ -135,7 +173,10 @@ export function narrate(games, cfg) {
     bucket.wins += game.won ? 1 : 0;
     if (game.unconverted) bucket.unconverted++;
     if (game.diedAt !== null && game.diedAt !== undefined && game.diedAt < 600) bucket.diedEarly++;
-    if (game.reason === 'turn-limit') bucket.survived++;
+    // "到顶存活" must mean still alive at the cap, not merely that the game
+    // later reached the cap; v1 mislabeled games where the author had already
+    // been eliminated.
+    if (game.reason === 'turn-limit' && game.aliveAtEnd) bucket.survived++;
     byTier.set(tier, bucket);
   }
 
@@ -184,8 +225,48 @@ export function narrate(games, cfg) {
     }
   }
 
+  // Behavior fingerprint aggregation: implementation-level truth that does
+  // not depend on what the author claims the bot does.
+  const fpGames = games.filter(game => game.fingerprint && game.fingerprint.moves > 0);
+  if (fpGames.length) {
+    const total = {moves: 0, split: 0, attack: 0, reinforce: 0, attackSize: 0,
+      fromGeneral: 0, generalLeftBehind: 0, fracSum: 0};
+    for (const game of fpGames) {
+      for (const key of Object.keys(total)) total[key] += game.fingerprint[key];
+    }
+    const attackMean = total.attack ? total.attackSize / total.attack : 0;
+    const lines2 = ['', '行为指纹（' + fpGames.length + ' 局实测动作，不按 strategy.md 的说法）：'];
+    lines2.push('  每局平均有效动作 ' + (total.moves / fpGames.length).toFixed(0) +
+      '，半军使用率 ' + pct(total.split / Math.max(1, total.moves)) +
+      '，进攻/增援比 ' + (total.reinforce ? (total.attack / total.reinforce).toFixed(2) : '∞'));
+    if (total.attack) {
+      lines2.push('  进攻平均每次派出 ' + attackMean.toFixed(1) + ' 兵' +
+        '，移动平均派出源头兵力的 ' + pct(total.fracSum / Math.max(1, total.moves)));
+    }
+    if (total.fromGeneral) {
+      lines2.push('  从主城出动 ' + total.fromGeneral + ' 次，平均只留下 ' +
+        (total.generalLeftBehind / total.fromGeneral).toFixed(1) + ' 兵守将');
+    }
+    lines.push(...lines2);
+  }
+
   // The concrete diagnosis lines: exactly what went wrong, in plain words.
   const findings = [];
+  if (fpGames.length) {
+    const totalMoves = fpGames.reduce((sum, game) => sum + game.fingerprint.moves, 0);
+    const totalSplit = fpGames.reduce((sum, game) => sum + game.fingerprint.split, 0);
+    const totalFromGeneral = fpGames.reduce((sum, game) => sum + game.fingerprint.fromGeneral, 0);
+    const totalLeftBehind = fpGames.reduce((sum, game) => sum + game.fingerprint.generalLeftBehind, 0);
+    if (totalMoves > 200 && totalSplit / totalMoves < 0.01) {
+      findings.push('半军使用率只有 ' + pct(totalSplit / totalMoves) +
+        ' —— 几乎所有移动都是除留 1 兵外倾巢而出。如果策略里写了“控制派兵量”“留守”“分批推进”，那是实现没有兑现假设；想用半军必须用 split 字段。');
+    }
+    if (totalFromGeneral > 50 && totalLeftBehind / totalFromGeneral < 2) {
+      findings.push('从主城出动 ' + totalFromGeneral + ' 次，平均只留 ' +
+        (totalLeftBehind / totalFromGeneral).toFixed(1) +
+        ' 兵 —— 主城实际上不设防，与任何 reserve/留守设计直接矛盾。');
+    }
+  }
   const strongGames = games.filter(game => game.rivals.some(id => tierOf(id) === 'strong'));
   const swallowed = strongGames.filter(game => game.unconverted);
   if (swallowed.length) {
@@ -212,6 +293,15 @@ export function narrate(games, cfg) {
   const capped = games.filter(game => game.reason === 'turn-limit');
   if (capped.length) {
     findings.push(capped.length + '/' + games.length + ' 局打到 1,800 回合上限仍未分胜负 —— 中后期缺少决定性的集中兵力。');
+    // Timeout attribution: a cap game where the author was alive and ahead on
+    // land is a conversion failure worth its own line, not generic noise. This
+    // is also the evidence base for any future host-side rules discussion,
+    // measured here rather than asserted.
+    const aheadAtCap = capped.filter(game => game.aliveAtEnd && game.land > 0 &&
+      (game.enemies || []).length > 0 && game.land >= Math.max(...game.enemies.map(e => e.land)));
+    if (aheadAtCap.length) {
+      findings.push('其中 ' + aheadAtCap.length + ' 局到顶时你仍存活且领地不落后于任何存活对手 —— 领先没有转化为斩杀（敌将堡垒化或集兵不足），这种残局只按平局计分。');
+    }
   }
   if (!findings.length) findings.push('这一批没有明显的崩盘特征；问题更可能在策略细节，继续对比版本间得分率。');
 

@@ -4,6 +4,7 @@ import {batches} from './lib/store.mjs';
 import {evaluateReadiness} from './lib/analysis.mjs';
 import {summarizeRows} from './lib/scores.mjs';
 import {collect,narrate} from './lib/diagnose.mjs';
+import {timeLine,timeStatus} from './lib/timing.mjs';
 
 // Read-only guided status. It reports competitiveness, iteration evidence and
 // delivery readiness as evidence for host review; it does not revive the retired
@@ -147,6 +148,7 @@ try {
     },
     diagnosis,
     next_steps: nextSteps,
+    time: timeStatus(dir, cfg),
   };
 
   if (args.json) {
@@ -156,6 +158,8 @@ try {
 
   console.log('作品 ' + entry + '  候选 ' + selected.slice(0, 12) +
     (requested ? '（指定候选）' : '（当前 bot.js）'));
+  const clock = timeLine(dir, cfg);
+  if (clock) console.log(clock);
   console.log('');
   console.log('== 竞争力 ==');
   console.log(scoreLine('challenge 总体', challenge) + (challenge.games ? '，技术故障 ' + challenge.faults : ''));

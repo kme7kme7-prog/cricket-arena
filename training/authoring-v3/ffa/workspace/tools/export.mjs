@@ -7,6 +7,8 @@ import {evaluateReadiness} from './lib/analysis.mjs';
 import {freezeCurrent,frozenCandidate} from './lib/freeze.mjs';
 import {ensureHoldout} from './lib/holdout.mjs';
 import {verifyExport} from './lib/export-verify.mjs';
+import {spawnSync} from 'node:child_process';
+import {summarizeRows} from './lib/scores.mjs';
 import {createZip} from './lib/zip.mjs';
 
 const STAGES = ['practice', 'challenge', 'holdout'];
@@ -121,6 +123,10 @@ function writePackage({entryName, dir, sha, cfg, readiness, missing, forced, tes
   fs.copyFileSync(frozen.snapshot, path.join(temp, 'freeze-record.json'));
   fs.copyFileSync(strategyFile, path.join(temp, 'strategy.md'));
   fs.copyFileSync(iterationFile, path.join(temp, 'iteration-log.jsonl'));
+  const feedbackMd = path.join(dir, 'feedback', 'latest.md');
+  const feedbackJson = path.join(dir, 'feedback', 'latest.json');
+  if (fs.existsSync(feedbackMd)) fs.copyFileSync(feedbackMd, path.join(temp, 'feedback-snapshot.md'));
+  if (fs.existsSync(feedbackJson)) fs.copyFileSync(feedbackJson, path.join(temp, 'feedback-snapshot.json'));
 
   const all = batches(dir, 'challenge');
   const challengeReports = all.filter(r => r.candidate === sha);
@@ -135,6 +141,14 @@ function writePackage({entryName, dir, sha, cfg, readiness, missing, forced, tes
     try { holdoutCommit = readJson(holdoutCommitFile); }
     catch (error) { holdoutCommit = {error: error.message}; }
   }
+
+  // Competitiveness breakdown the host otherwise had to recompute by hand:
+  // overall, per tier, per size, per seed, per opponent, and the holdout.
+  const competitiveness = {
+    challenge: summarizeRows(challengeReports),
+    holdout: summarizeRows(holdoutRows),
+    note: '得分率是作者本机公开练习的两两比较得分，主持端会独立重跑；holdout 只打中位线陪练且每种候选种子不同，不能跨作品直接比较。',
+  };
 
   const iteration = [];
   for (const line of fs.readFileSync(iterationFile, 'utf8').split(/\r?\n/)) {
@@ -157,6 +171,16 @@ function writePackage({entryName, dir, sha, cfg, readiness, missing, forced, tes
     '- 历史最好得分率: ' + pct(readiness.scan.best?.rate) + '（' + (readiness.scan.best?.comparisons ?? 0) + ' 次比较）',
     '- 连续无实质提升: ' + readiness.scan.streak + ' / ' + readiness.plateauNeed + ' 次，噪声带 ' + readiness.scan.z + 'σ 二项区间',
     '- 改进证据: ' + evidenceText(readiness),
+    '',
+    '## 竞争力摘要（本机公开练习）', '',
+    '- 挑战总体: ' + pct(competitiveness.challenge.rate) + '（' + competitiveness.challenge.games + ' 局）',
+    '- 入门/中位线/强敌: ' + pct(competitiveness.challenge.byTier.rookie?.rate) + ' / ' +
+      pct(competitiveness.challenge.byTier.midline?.rate) + ' / ' + pct(competitiveness.challenge.byTier.strong?.rate),
+    '- size14/18/22: ' + pct(competitiveness.challenge.bySize['14']?.rate) + ' / ' +
+      pct(competitiveness.challenge.bySize['18']?.rate) + ' / ' + pct(competitiveness.challenge.bySize['22']?.rate),
+    '- 留出（中位线）: ' + pct(competitiveness.holdout.rate) + '（' + competitiveness.holdout.games + ' 局）',
+    '- 逐陪练: ' + Object.entries(competitiveness.challenge.byOpponent).sort((a, b) => a[0] < b[0] ? -1 : 1)
+      .map(([id, b]) => id + ' ' + pct(b.rate)).join('，'),
     '',
     'ready 只表示本机证据链完整到足以交给主持端复核，不表示强度达标，也不要求证明提升或 plateau。forced:true 表示证据不完整但为主持复核实验而打包。',
     '',
@@ -198,6 +222,7 @@ function writePackage({entryName, dir, sha, cfg, readiness, missing, forced, tes
         rate: item.rate, seeds: item.seeds, sizes: item.sizes, seats: item.seats,
         opponents: item.opponents, tiers: item.tiers, first_seen_ms: item.firstAt})),
     coverage: readiness.coverage.checks.map(({key, label, have, need}) => ({key, label, have, need})),
+    competitiveness,
     holdout: readiness.holdout,
     missing,
     note: 'Readiness is evidence completeness for host review, not a claim about competitive strength.',
@@ -300,7 +325,34 @@ function writePackage({entryName, dir, sha, cfg, readiness, missing, forced, tes
 
   const zip = zipTarget(out, entryName, sha);
   createZip(finalExport, zip);
-  return {out, exportDir: finalExport, archived, zip, zip_sha256: hash(fs.readFileSync(zip)),
+  const zipSha = hash(fs.readFileSync(zip));
+
+  // Multi-export semantics: submissions/latest.json is the single machine
+  // readable answer to "which export is current". Older exports stay on disk
+  // as history but are superseded, never co-final.
+  const subsDir = path.join(dir, 'submissions');
+  const latestFile = path.join(subsDir, 'latest.json');
+  let previous = null;
+  if (fs.existsSync(latestFile)) {
+    try { previous = readJson(latestFile); } catch { previous = null; }
+  }
+  const tmpLatest = latestFile + '.' + process.pid + '.tmp';
+  fs.writeFileSync(tmpLatest, JSON.stringify({
+    schema: 'cricket-arena/authoring-latest/1',
+    entry: entryName,
+    source_sha256: sha,
+    ready: readiness.ready,
+    forced,
+    exported_at: new Date().toISOString(),
+    export_dir: path.relative(dir, finalExport).split(path.sep).join('/'),
+    zip: path.relative(dir, zip).split(path.sep).join('/'),
+    zip_sha256: zipSha,
+    supersedes: previous && previous.source_sha256 !== sha ? previous.source_sha256 : null,
+    note: '此文件指向当前有效导出；被 supersede 的旧导出只是历史记录，不应再作为交付候选。',
+  }, null, 2) + '\n');
+  fs.renameSync(tmpLatest, latestFile);
+
+  return {out, exportDir: finalExport, archived, zip, zip_sha256: zipSha,
     verification, preVerification};
 }
 
@@ -339,14 +391,28 @@ async function main() {
   }
   if (!frozen) throw new Error('冻结失败：' + sha);
 
+  const cfg = policy();
+
+  // Cheap precheck before paying for a 24-game holdout: when the candidate is
+  // obviously not final (challenge coverage or iteration depth incomplete),
+  // running the holdout just measures bytes that will be replaced. --force
+  // still gets the full treatment because host-review experiments want it.
+  const pre = evaluateReadiness(dir, cfg, {candidate: sha, entryName});
+  const nonHoldoutGaps = pre.missing.filter(item => !item.code.startsWith('holdout'));
+  const skipHoldout = nonHoldoutGaps.length > 0 && !args.force;
+
   let holdoutAction = null;
-  try {
-    holdoutAction = await ensureHoldout({entry: entryName, candidate: sha, requireCurrent: false});
-  } catch (error) {
-    holdoutAction = {candidate: sha, error: error.message, reused: false};
+  if (skipHoldout) {
+    holdoutAction = {candidate: sha, skipped: true, reused: false,
+      note: '其它证据未齐，留出不跑：对还会更换的字节测量 24 局留出没有证明力。'};
+  } else {
+    try {
+      holdoutAction = await ensureHoldout({entry: entryName, candidate: sha, requireCurrent: false});
+    } catch (error) {
+      holdoutAction = {candidate: sha, error: error.message, reused: false};
+    }
   }
 
-  const cfg = policy();
   const readiness = evaluateReadiness(dir, cfg, {candidate: sha, entryName});
   const missing = readiness.missing.map(item => ({...item}));
   if (holdoutAction.error) {
@@ -399,6 +465,17 @@ async function main() {
     process.exitCode = 1;
     return;
   }
+
+  // Refresh the feedback snapshot before packing: v1 exports shipped with
+  // feedback/latest frozen at whatever time the author last ran the tool by
+  // hand, which contradicted the final measurement inside the package.
+  let feedbackRefreshed = false;
+  try {
+    const rerun = spawnSync(process.execPath, [path.join(root, 'tools/feedback.mjs'), '--entry', entryName],
+      {cwd: root, encoding: 'utf8', windowsHide: true});
+    feedbackRefreshed = rerun.status === 0;
+    if (!feedbackRefreshed) console.log('（反馈快照刷新失败，包内仍使用已有 feedback；不影响证据链。）');
+  } catch { /* feedback is a courtesy snapshot, never a packaging blocker */ }
 
   const pkg = writePackage({entryName, dir, sha, cfg, readiness, missing, forced, testing, frozen});
   const result = {...baseResult, packaged: true,

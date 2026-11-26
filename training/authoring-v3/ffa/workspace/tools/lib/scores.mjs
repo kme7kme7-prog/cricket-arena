@@ -5,7 +5,7 @@ import {roster, TIERS} from './common.mjs';
 export function summarizeRows(rows) {
   const tierOf = new Map(roster().opponents.map(item => [item.id, item.tier]));
   const out = {reports: rows.length, games: 0, faults: 0, points: 0, comparisons: 0,
-    rate: null, byTier: {}};
+    rate: null, byTier: {}, bySize: {}, bySeed: {}, byOpponent: {}};
   for (const tier of TIERS) out.byTier[tier] = {games: 0, points: 0, comparisons: 0, rate: null};
   out.byTier.mixed = {games: 0, points: 0, comparisons: 0, rate: null};
 
@@ -30,11 +30,30 @@ export function summarizeRows(rows) {
       bucket.games++;
       bucket.points += points;
       bucket.comparisons += comparisons;
+      // Host-facing breakdowns: competitiveness is not one number. Size and
+      // seed expose variance the aggregate hides, and per-opponent rows show
+      // whether strength is broad or a matchup artifact.
+      for (const [table, k] of [[out.bySize, String(game.size)], [out.bySeed, String(game.requested_seed)]]) {
+        const b = table[k] ??= {games: 0, points: 0, comparisons: 0, rate: null};
+        b.games++; b.points += points; b.comparisons += comparisons;
+      }
+      for (const id of game.seats) {
+        if (id === 'current') continue;
+        const seat2 = game.seats.indexOf(id);
+        const one = game.ranks[seat] < game.ranks[seat2] ? 1 : game.ranks[seat] === game.ranks[seat2] ? 0.5 : 0;
+        const b = out.byOpponent[id] ??= {games: 0, points: 0, comparisons: 0, rate: null};
+        b.games++; b.points += one; b.comparisons += 1;
+      }
     }
   }
   out.rate = out.comparisons ? out.points / out.comparisons : null;
   for (const bucket of Object.values(out.byTier)) {
     bucket.rate = bucket.comparisons ? bucket.points / bucket.comparisons : null;
+  }
+  for (const table of [out.bySize, out.bySeed, out.byOpponent]) {
+    for (const bucket of Object.values(table)) {
+      bucket.rate = bucket.comparisons ? bucket.points / bucket.comparisons : null;
+    }
   }
   return out;
 }

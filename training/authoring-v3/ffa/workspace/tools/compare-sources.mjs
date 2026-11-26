@@ -18,6 +18,7 @@ try {
     for (const batch of batches(dir, stage)) {
       const sha = batch.report.source_sha256;
       const item = rows.get(sha) ?? {sha, reports: 0, games: 0, fingerprints: []};
+      rows.set(sha, item);
       item.reports++;
       item.games += batch.report.games.length;
       const fingerprint = hash(batch.report.games.map(g => g.id + ':' + g.actions_sha256).sort().join('|'));

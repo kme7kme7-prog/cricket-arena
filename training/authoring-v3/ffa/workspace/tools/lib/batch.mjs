@@ -1,9 +1,9 @@
-﻿import fs from 'node:fs';
+import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import {randomBytes} from 'node:crypto';
 import {hash,policy,roster,tierRoster,readJson,appendJsonl,readCandidate,opponentBytes,entryDir,root} from './common.mjs';
-import {invoke,inspect,runtime} from './host.mjs';
+import {invoke,invokeAsync,inspect,inspectAsync,runtime} from './host.mjs';
 
 // Only delivery failures that carry no judgement about the entrant are retried.
 // A decision timeout, OOM or initialization fault is a real technical fault.
@@ -61,10 +61,10 @@ function markdown(report) {
   return lines.join('\n');
 }
 
-function runPlan(runDir, digest, recoveries) {
+async function runPlan(runDir, digest, recoveries) {
   for (let round = 0; round <= 2; round++) {
-    invoke(['host-run', '--run=' + runDir, '--plan-sha256=' + digest]);
-    const data = inspect(runDir, digest);
+    await invokeAsync(['host-run', '--run=' + runDir, '--plan-sha256=' + digest]);
+    const data = await inspectAsync(runDir, digest);
     const broken = data.rows.filter(row => !row.result && RECOVERABLE.has(row.fault));
     if (!broken.length || round === 2) return data;
     for (const row of broken) {
@@ -153,7 +153,7 @@ export async function runStage({entry, stage, seed, size, opponents, sourceSha, 
     const plan = readJson(path.join(runDir, 'plan.json'));
     if (plan.cap !== cap || plan.mode !== arrangement) throw new Error('冻结计划不符合阶段预算 cap=' + plan.cap + ' mode=' + plan.mode);
     const recoveries = [];
-    const data = runPlan(runDir, digest, recoveries);
+    const data = await runPlan(runDir, digest, recoveries);
 
     fs.mkdirSync(batch, {recursive: true});
     const runCopy = path.join(batch, 'run');
@@ -201,8 +201,12 @@ export async function runStage({entry, stage, seed, size, opponents, sourceSha, 
     fs.writeFileSync(reportFile, JSON.stringify(persisted, null, 2) + '\n', {flag: 'wx'});
     fs.writeFileSync(path.join(batch, 'REPORT.md'), markdown(report) + '\n', {flag: 'wx'});
     fs.writeFileSync(path.join(batch, 'feedback.json'), JSON.stringify(feedback, null, 2) + '\n', {flag: 'wx'});
-    appendJsonl(path.join(candidate.dir, 'iteration-log.jsonl'), {stage, seed, size, sha256: candidate.sha256,
-      plan_sha256: digest, valid: games.length, faults: faults.length, at: new Date().toISOString()});
+    // Holdout is logged once by ensureHoldout with the commit semantics;
+    // appending here as well produced the duplicate holdout lines seen in v1.
+    if (stage !== 'holdout') {
+      appendJsonl(path.join(candidate.dir, 'iteration-log.jsonl'), {stage, seed, size, sha256: candidate.sha256,
+        plan_sha256: digest, valid: games.length, faults: faults.length, at: new Date().toISOString()});
+    }
     return report;
   } finally {
     fs.rmSync(work, {recursive: true, force: true});

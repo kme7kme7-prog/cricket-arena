@@ -4,6 +4,7 @@ import {checkWorkspace,entryDir,policy,hash} from './lib/common.mjs';
 import {batches} from './lib/store.mjs';
 import {collect, narrate} from './lib/diagnose.mjs';
 import {sourceLedger,plateauScan} from './lib/analysis.mjs';
+import {timeLine} from './lib/timing.mjs';
 
 // Author-facing Chinese summary. Pure aggregation of recorded games plus plain
 // sentences about what actually went wrong. It runs no games, rewrites no
@@ -166,6 +167,8 @@ try {
   console.log('');
   console.log('完整汇总写入 feedback/latest.md；需要逐条数字时读那个文件。');
   console.log('竞争力、交付准备与下一步：node tools/status.mjs --entry ' + entry + '；导出：node tools/export.mjs --entry ' + entry);
+  const clock = timeLine(dir, cfg);
+  if (clock) console.log(clock);
 } catch (error) {
   console.error(error.message);
   process.exitCode = 1;

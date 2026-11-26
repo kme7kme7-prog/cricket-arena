@@ -1,6 +1,6 @@
 {
   "schema": "cricket-arena/authoring-policy/5",
-  "version": "ffa-guided-1",
+  "version": "ffa-guided-1.1",
   "note": "门槛数字只写在这里，工具不把数字藏在代码里。四人局每批是本人 + 三名陪练、rotate 把本人四个席位各打一次，所以每批 4 局；9 陪练 × 3 种子 × 3 尺寸 = 27 批 = 108 局，minValidGames 与覆盖要求因此完全等价。guided v1 中这些数字是主持端信任结果所需的测量证据与 readiness 信号，不是形式盖章；tools/status.mjs 打印同一份数字，tools/export.mjs 用同一份数字判断 ready 或在 --force 下明确标记证据缺失。",
   "practice": {
     "cap": 600,
@@ -31,6 +31,10 @@
         303
       ]
     }
+  },
+  "time": {
+    "softBudgetHours": 4,
+    "note": "软时间预算只是提醒，不是限制：evaluate/feedback/status 会在过半、剩 30 分钟、剩 15 分钟和超时后提示一句，目的是防止陷入无假设的重复跑分循环。host 分发前可按赛程调整。"
   },
   "iteration": {
     "seed": 101,
