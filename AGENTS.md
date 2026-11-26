@@ -30,7 +30,7 @@ artifacts/                运行产物，不进版本库
 cd training/authoring-v3/ffa/workspace && node tools/check-workspace.mjs
 ```
 
-必须输出 `PASS workspace integrity`，`core 1b5d7deb…`，`files 57 · opponents 9`。
+必须输出 `PASS workspace integrity`，`core 1b5d7deb…`，`files 61 · opponents 9`。
 不 PASS 就先排查，不要在坏基线上继续。
 
 ## 改完自己要验

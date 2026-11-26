@@ -1,5 +1,5 @@
 // Acceptance-only bot generator. Each revision is a genuinely different policy
-// so the action streams really differ and the iteration-depth gate counts them.
+// so the action streams really differ and the iteration evidence counts them.
 // They all stay within noise of each other because none of them fixes the core
 // flaw: the bot never concentrates force on an enemy general, so land is never
 // converted into an elimination.

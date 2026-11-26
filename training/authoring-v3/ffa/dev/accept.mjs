@@ -1,6 +1,6 @@
-// Acceptance harness for the anti-slacking gate. It builds two synthetic authors
-// inside a scratch entry and drives the real tools, so the check exercises the
-// shipped code path rather than a mock.
+// Acceptance harness for guided v1 readiness. It builds synthetic authors inside
+// a scratch entry and drives the real tools, so the check exercises the shipped
+// code path rather than a mock.
 //
 //   node training/authoring-v3/ffa/dev/accept.mjs --case lazy
 //   node training/authoring-v3/ffa/dev/accept.mjs --case diligent
@@ -57,7 +57,7 @@ module.exports = {act, reset};
 // Each version is a genuinely different policy, the way a real author changes
 // strategy. They all stay within noise of each other because none of them fixes
 // the underlying flaw (never garrisoning the general), which is exactly the
-// situation the "cannot improve further" exit is meant to recognise.
+// situation the plateau evidence label is meant to describe.
 
 
 // Never delete a directory tree here: this project was once wiped by an
@@ -125,16 +125,17 @@ async function main() {
   writeEntry();
 
   if (testCase === 'lazy') {
-    // Three games, one seed, one tier: the classic "looks fine, ship it".
+    // One seed, one tier: the classic "looks fine, ship it". export may still
+    // spend time on the automatic holdout before refusing; that is intentional,
+    // because the command owns the complete evidence check.
     const report = await play({tier: 'rookie', seed: 101, size: 18});
     console.log('跑了 ' + report.games.length + ' 局（1 个种子，1 档陪练）。');
-    const sha = freezeAndHash();
-    console.log('\n--- submit ---');
-    const out = run('tools/submit.mjs', ['--entry', entry, '--candidate', sha]);
+    console.log('\n--- export ---');
+    const out = run('tools/export.mjs', ['--entry', entry]);
     console.log((out.stdout + out.stderr).trim());
-    console.log('\n退出码 ' + out.status + '（非 0 = 被拒）');
-    if (out.status === 0) throw new Error('FAIL: 偷懒提交没有被拒');
-    console.log('PASS: 偷懒提交被拒');
+    console.log('\n退出码 ' + out.status + '（非 0 = 未打包）');
+    if (out.status === 0) throw new Error('FAIL: 偷懒导出没有被拒');
+    console.log('PASS: 偷懒导出被拒且未包装成 ready');
     return;
   }
 
@@ -152,11 +153,11 @@ async function main() {
     const weak = freezeAndHash();
     console.log('弱基线 ' + weak.slice(0, 12) + '：108 局打满');
 
-    // Seven intermediate versions, each measured on the fixed iteration boards,
-    // so the run has 9 behaviourally distinct sources in total (baseline, seven
-    // variants, and the final strong bot) and clears the depth gate.
+    // Four intermediate versions, each measured on the fixed iteration boards,
+    // so the run has 6 behaviourally distinct sources in total (baseline, four
+    // variants, and the final strong bot) and passes the guided evidence floor.
     // They are real policy variants, so they count as distinct behaviour.
-    for (let i = 1; i <= 7; i++) {
+    for (let i = 1; i <= 4; i++) {
       fs.writeFileSync(path.join(dir, 'bot.js'), variant(i));
       for (const tier of ['rookie', 'midline', 'strong']) await play({tier, seed: 101, size: 18});
       freezeAndHash();
@@ -174,18 +175,15 @@ async function main() {
     console.log('强化版 ' + strong.slice(0, 12) + '：108 局打满');
 
     promote(strong);
-    console.log(run('tools/status.mjs', ['--entry', entry, '--parent', strong]).stdout.trim());
-    const hold = run('tools/holdout.mjs', ['--entry', entry, '--candidate', strong]);
-    console.log((hold.stdout + hold.stderr).trim());
-    if (hold.status !== 0) throw new Error('FAIL: 留出失败');
-    const sub = run('tools/submit.mjs', ['--entry', entry, '--candidate', strong]);
+    console.log(run('tools/status.mjs', ['--entry', entry]).stdout.trim());
+    const sub = run('tools/export.mjs', ['--entry', entry]);
     console.log((sub.stdout + sub.stderr).trim());
-    if (sub.status !== 0) throw new Error('FAIL: 有提升的提交被拒');
-    console.log('PASS: 有提升的提交被允许（无需 --claim-exhausted）');
+    if (sub.status !== 0) throw new Error('FAIL: 证据完整的提升版导出被拒');
+    console.log('PASS: 证据完整的提升版导出成功（export 自动冻结并处理留出）');
     return;
   }
 
-  // Diligent but stuck: run the full quota, then keep trying cosmetic variants.
+  // Diligent but stuck: run the full quota, then keep trying genuinely different variants.
   const boards = [];
   for (const tier of ['rookie', 'midline', 'strong']) {
     for (const seed of [101, 202, 303]) for (const size of [14, 18, 22]) boards.push({tier, seed, size});
@@ -198,10 +196,10 @@ async function main() {
   const first = freezeAndHash();
   console.log('第一版完成全部 ' + boards.length + ' 批，冻结 ' + first.slice(0, 12));
 
-  // Now the plateau: 9 cosmetic revisions, each fully measured on the fixed
-  // iteration boards. Same decisions every time, so no version can beat the
-  // first one by more than noise.
-  for (let i = 1; i <= 9; i++) {
+  // Now the plateau evidence: 5 genuinely different revisions, each measured on
+  // the fixed iteration boards. None fixes the core flaw, so the scan normally
+  // reports plateau; readiness does not depend on that label either way.
+  for (let i = 1; i <= 5; i++) {
     fs.writeFileSync(path.join(dir, 'bot.js'), variant(i));
     for (const tier of ['rookie', 'midline', 'strong']) await play({tier, seed: 101, size: 18});
     const sha = freezeAndHash();
@@ -209,32 +207,21 @@ async function main() {
   }
   console.log('');
 
-  const last = freezeAndHash();
-  // Holdout and submit both insist the live bot.js is the frozen candidate, so
-  // promoting the chosen version back is part of finishing honestly.
+  // Promote the baseline back as the selected final candidate. export accepts
+  // the frozen candidate explicitly even though later experimental versions were
+  // measured afterwards; improvement/plateau is reported as evidence, not as a
+  // proof obligation.
   promote(first);
   console.log('已把候选 ' + first.slice(0, 12) + ' 推回 bot.js');
   console.log('\n--- status ---');
-  console.log(run('tools/status.mjs', ['--entry', entry, '--parent', first]).stdout.trim());
+  console.log(run('tools/status.mjs', ['--entry', entry]).stdout.trim());
 
-  console.log('\n--- submit without --claim-exhausted ---');
-  const plain = run('tools/submit.mjs', ['--entry', entry, '--candidate', first]);
-  console.log((plain.stdout + plain.stderr).trim());
-  console.log('退出码 ' + plain.status);
-  if (plain.status === 0) throw new Error('FAIL: 未声明无法提升却通过了');
-
-  console.log('\n--- holdout ---');
-  const holdout = run('tools/holdout.mjs', ['--entry', entry, '--candidate', first]);
-  console.log((holdout.stdout + holdout.stderr).trim());
-  console.log('退出码 ' + holdout.status);
-  if (holdout.status !== 0) throw new Error('FAIL: 留出失败');
-
-  console.log('\n--- submit --claim-exhausted ---');
-  const claim = run('tools/submit.mjs', ['--entry', entry, '--candidate', first, '--claim-exhausted']);
-  console.log((claim.stdout + claim.stderr).trim());
-  console.log('退出码 ' + claim.status);
-  if (claim.status !== 0) throw new Error('FAIL: 无提升但努力的提交被拒');
-  console.log('PASS: 无提升但努力的提交被允许');
+  console.log('\n--- export ---');
+  const out = run('tools/export.mjs', ['--entry', entry, '--candidate', first]);
+  console.log((out.stdout + out.stderr).trim());
+  console.log('退出码 ' + out.status);
+  if (out.status !== 0) throw new Error('FAIL: 证据完整的 stuck 作者导出被拒');
+  console.log('PASS: 证据完整即可 ready；不需要声明「已无法提升」');
 }
 
 function promote(sha) {

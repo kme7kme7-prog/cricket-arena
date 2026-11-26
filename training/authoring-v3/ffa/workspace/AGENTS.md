@@ -2,34 +2,46 @@
 
 ## 这是一场比赛，不是一次性任务
 
-你可以也应该迭代几十上百次。跑四五次就交卷一定不达标，`tools/submit.mjs` 会拒绝。
+你的对手不是 starter，也不是陪练。正式比赛里，你的作品会和其他独立 AI 作者交付的作品同场排名；评审只看最终 bot 的实际强度。
 
-## 交卷硬门槛（工具会真的检查，绕不过去）
+这里没有预算压力，也没有人会因为快速完成而加分。迭代几十轮、跑几百局是正常的。第一版能跑只说明训练可以开始，不说明任务完成。
 
-- 最终候选 **108 局有效挑战**：27 批 = 9 个陪练 × 3 个种子 × 3 种地图尺寸，每批四席轮换换边，覆盖 3 个档位、4 个席位。
-- **8 个行为不同的实测版本**，每版至少 12 局挑战。只改注释、空格或变量名而动作流相同，不算新版本（动作流指纹会认出来）。
-- 24 局留出。
-- 能证明「有提升」，或者证明「已无法提升」。
+不要防御性缩小目标：为了避免出错而写一个保守、简单、只满足接口的能动能输的版本，然后把它包装成完成品。这不是交付，而是放弃竞争。
 
-具体数字以 `bot-authoring/authoring-policy.json` 为准；`tools/status.mjs` 打印同一份数字。
+快速交出“符合题目要求但不是你能写出的最强版本”是明确失败模式。
 
-## 两种正当的收手方式
-
-1. **有可证明的提升**：最终候选比你的第一个实测版本高出 95% 二项噪声带。108 局约 ±8 分，181 局约 ±6 分。
-2. **已无法提升**：连续 9 个行为不同的版本都没能超出噪声带。这时 `submit --claim-exhausted` 才放行。
-
-不要用固定阈值判断进步，也不要用随机扰动、改名或复制文件凑数。
-
-## 每次改稿的工作循环
+## 工作循环
 
 ```
 改 bot.js
 node tools/evaluate.mjs --entry <作品> --stage challenge --sweep version   # 固定 12 局，版本间可比
 node tools/feedback.mjs --entry <作品>                                     # 输给谁、哪回合丢城、下一步建议
-node tools/status.mjs --entry <作品> --parent <SHA>                        # 还差什么、还能不能继续提升
+node tools/status.mjs --entry <作品>                                       # 竞争力、迭代证据、交付准备、下一步
 ```
 
-攒够覆盖再跑 `--sweep full`（108 局）。
+完整主流程：
+
+```
+node tools/check-workspace.mjs
+node tools/init.mjs my-bot
+node tools/evaluate.mjs --entry my-bot --stage challenge --sweep version
+node tools/feedback.mjs --entry my-bot
+node tools/status.mjs --entry my-bot
+node tools/export.mjs --entry my-bot
+```
+
+`export` 自动冻结候选并复用/补跑留出；正常流程不要求手工运行 `freeze` 或 `holdout`。旧 `submit` 只是兼容入口。
+
+## 证据，而不是形式主义圈数
+
+- 最终候选 **108 局有效挑战**（9 陪练 × 3 种子 × 3 尺寸，四席轮换）让测量不被单图、单席位或单对手带偏。
+- **5 个行为不同的实测版本**，每版至少 12 局挑战，是主持端判断你认真迭代过的证据下限。只改注释、空格或变量名而动作流相同，不算新版本。
+- **24 局留出**验证最终字节在未参与日常固定板调参的排列上仍稳定。
+- 改进或 plateau 用噪声带统计并报告为 `improved` / `plateau` / `inconclusive`；这是证据，不是必须证明的交付条件。
+
+每个有意义的版本都在 `strategy.md` 和/或 `iteration-log.jsonl` 记录：假设 → 改动 → 结果 → 下一个假设。主持端复核会读这些记录。
+
+通常只要还有未试过的具体假设，或版本仍在噪声带之外改善，就继续。合理收手：强敌档表现稳定且有竞争力、完整 sweep 与留出干净；或至少 5 个行为不同的认真尝试均无噪声外改善且日志解释清楚。这是指导，不是仪式证明。
 
 ## 可以写的地方
 
@@ -42,7 +54,7 @@ node tools/status.mjs --entry <作品> --parent <SHA>                        # �
 - `tools/check-workspace.mjs` 用来发现固定材料误改，不是恶意代码防护。
 - 不修改陪练名单或固定哈希。正常输局不阻止交稿，技术故障必须单列。
 - 不要为了通过检查而放宽 `authoring-policy.json`——那是作弊，主持端会用正式配置重跑。
-- 提交由 `tools/submit.mjs` 生成，主持端会独立重跑。
+- 交付由 `tools/export.mjs` 生成，主持端会独立重跑。`--force` 只用于主持复核实验，包会明确 `ready:false`、`forced:true`。
 
 ## 陪练分三档
 

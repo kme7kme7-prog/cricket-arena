@@ -1,7 +1,6 @@
 ﻿import fs from 'node:fs';
 import path from 'node:path';
 import {verifyExport} from './lib/export-verify.mjs';
-import {policy} from './lib/common.mjs';
 
 // Host intake for an author's whole entries/<作品>/ directory.
 // Read-only with respect to bot.js: it is hashed, never required or executed.
@@ -39,11 +38,10 @@ try {
       frozen.push({sha: name, folder, source});
     }
   }
-  // Read the bar from the shipped policy instead of repeating a constant here:
-  // the two used to drift, and a host checking 4 would accept a pilot that the
-  // author-side gate refuses.
-  const minSources = policy().challenge.minBehavioralSources;
-  record(frozen.length >= minSources, '至少 ' + minSources + ' 个冻结候选', String(frozen.length));
+  // Guided export freezes the selected final bytes automatically. Earlier
+  // iterations are evidenced by reports and the iteration ledger; they do not
+  // all need ceremonial frozen directories.
+  record(frozen.length >= 1, '至少一个冻结候选', String(frozen.length));
 
   const crypto = await import('node:crypto');
   for (const item of frozen) {
@@ -71,6 +69,7 @@ try {
     try {
       const summary = verifyExport(pkg);
       record(true, '提交导出自查', summary.source_sha256.slice(0, 12) + ' · ' + summary.reports + ' 份报告 · ' + summary.replays + ' 份回放');
+      record(frozen.some(item => item.sha === summary.source_sha256), '提交候选已冻结', summary.source_sha256.slice(0, 12));
     } catch (error) {
       record(false, '提交导出自查', error.message);
     }
@@ -93,7 +92,7 @@ try {
     const ledger = fs.readFileSync(ledgerFile, 'utf8').split(/\r?\n/).filter(Boolean)
       .map(line => { try { return JSON.parse(line); } catch { return null; } }).filter(Boolean);
     const last = [...ledger].reverse().find(entry => entry.sha256);
-    record(!!last && frozen.some(item => item.sha === last.sha256), '账本最后一条对应冻结候选', last?.sha256?.slice(0, 12) ?? 'empty');
+    record(!!last, '账本含 SHA 记录', last?.sha256?.slice(0, 12) ?? 'empty');
     record(!ledger.some(entry => JSON.stringify(entry).includes('C:\\') || JSON.stringify(entry).includes('/Users/')),
       '账本不含本机绝对路径');
   }

@@ -1,17 +1,35 @@
-import {checkWorkspace,entryDir,policy} from './lib/common.mjs';
-import {evaluateGate} from './lib/analysis.mjs';
+import fs from 'node:fs';
+import {checkWorkspace,entryDir,policy,readCandidate} from './lib/common.mjs';
+import {batches} from './lib/store.mjs';
+import {evaluateReadiness} from './lib/analysis.mjs';
+import {summarizeRows} from './lib/scores.mjs';
+import {collect,narrate} from './lib/diagnose.mjs';
 
-// Read-only progress report. It runs no games, writes no files, and never
-// patches a threshold. It prints the same numbers tools/submit.mjs enforces so
-// the author can see exactly what stands between them and a submission.
+// Read-only guided status. It reports competitiveness, iteration evidence and
+// delivery readiness as evidence for host review; it does not revive the retired
+// improved/exhausted hard proof gate.
 
-const args = process.argv.slice(2);
-const pick = name => args.find(a => a.startsWith('--' + name + '='))?.slice(name.length + 3)
-  ?? (args.includes('--' + name) ? args[args.indexOf('--' + name) + 1] : null);
-const entry = pick('entry');
-const parent = pick('parent');
+function parseArgs(argv) {
+  const args = {};
+  for (let i = 0; i < argv.length; i++) {
+    if (!argv[i].startsWith('--')) continue;
+    const raw = argv[i].slice(2);
+    if (raw.includes('=')) {
+      const at = raw.indexOf('=');
+      args[raw.slice(0, at)] = raw.slice(at + 1);
+      continue;
+    }
+    if (argv[i + 1] && !argv[i + 1].startsWith('--')) args[raw] = argv[++i];
+    else args[raw] = true;
+  }
+  return args;
+}
+
+const args = parseArgs(process.argv.slice(2));
+const entry = args.entry;
+const requested = args.candidate ?? args.parent ?? null;
 if (!entry) {
-  console.error('用法: node tools/status.mjs --entry <作品代号> [--parent <最终候选源码 SHA>]');
+  console.error('用法: node tools/status.mjs --entry <作品代号> [--candidate <源码SHA>] [--json]（--parent 仍作兼容别名）');
   process.exit(1);
 }
 
@@ -21,36 +39,150 @@ const bar = (have, need) => {
   const filled = Math.max(0, Math.min(width, Math.round((have / Math.max(need, 1)) * width)));
   return '[' + '█'.repeat(filled) + '·'.repeat(width - filled) + ']';
 };
+const tierName = {rookie: '入门', midline: '中位线', strong: '强敌', mixed: '混合'};
+
+function rowsFor(dir, stage, sha) {
+  return batches(dir, stage).filter(row => row.candidate === sha && row.report.source_sha256 === sha);
+}
+
+function scoreLine(label, data) {
+  if (!data.games) return label + ' -';
+  return label + ' ' + pct(data.rate) + '（' + data.games + ' 局，' + data.comparisons + ' 次比较）';
+}
+
+function improvementText(readiness) {
+  const ev = readiness.improvement;
+  if (ev.state === 'improved') {
+    return 'improved：最终候选比首个实测版本高 ' + (ev.gain * 100).toFixed(1) +
+      ' 分，超出噪声带 ' + (ev.band * 100).toFixed(1) + ' 分';
+  }
+  if (ev.state === 'plateau') return 'plateau：连续 ' + readiness.scan.streak + ' 个版本没有超出噪声带';
+  return 'inconclusive：提升与 plateau 都还没有足够证据；这只是信息，不是交付阻断项';
+}
+
+function compactDiagnosis(lines) {
+  if (!lines.length) return [];
+  const start = lines.findIndex(line => line === '诊断：');
+  if (start < 0) return lines.slice(0, 3);
+  const out = [];
+  for (const line of lines.slice(start + 1)) {
+    if (line === '下一步建议：') break;
+    if (line.trim().startsWith('·')) out.push(line.trim().slice(1).trim());
+    if (out.length >= 3) break;
+  }
+  return out.length ? out : lines.slice(0, 3);
+}
+
+function buildNextSteps({entryName, selected, currentSha, practice, readiness}) {
+  const steps = [];
+  const exportCommand = 'node tools/export.mjs --entry ' + entryName +
+    (selected === currentSha ? '' : ' --candidate ' + selected);
+  const versionCommand = 'node tools/evaluate.mjs --entry ' + entryName + ' --stage challenge --sweep version';
+  const fullCommand = 'node tools/evaluate.mjs --entry ' + entryName + ' --stage challenge --sweep full';
+
+  if (!practice.games) steps.push('node tools/evaluate.mjs --entry ' + entryName + ' --stage practice');
+  if (!readiness.chosen || readiness.chosen.games < readiness.iteration.minGames) steps.push(versionCommand);
+
+  const coverageCodes = new Set(readiness.missing.map(item => item.code));
+  if (['games', 'seeds', 'sizes'].some(code => coverageCodes.has(code))) steps.push(fullCommand);
+  else if (['opponents', 'tiers', 'seats', 'no-challenge'].some(code => coverageCodes.has(code))) steps.push(versionCommand);
+
+  steps.push('node tools/feedback.mjs --entry ' + entryName);
+
+  if (readiness.iteration.measured < readiness.iteration.need) {
+    steps.push('提出一个尚未试过的具体假设并改 bot.js；在 strategy.md / iteration-log.jsonl 记录 假设 → 改动 → 结果 → 下一个假设，然后运行 ' + versionCommand);
+  }
+  if (readiness.ready) steps.push(exportCommand);
+  else if (!coverageCodes.has('games') && !coverageCodes.has('seeds') && !coverageCodes.has('sizes') &&
+    !coverageCodes.has('opponents') && !coverageCodes.has('tiers') && !coverageCodes.has('seats') &&
+    !coverageCodes.has('iteration-depth') && (coverageCodes.has('holdout') || coverageCodes.has('holdout-games'))) {
+    steps.push(exportCommand + '（export 会自动冻结并补跑留出）');
+  }
+  if (!readiness.ready) {
+    steps.push('只有主持端复核实验需要时才使用 ' + exportCommand + ' --force；包会明确 ready:false forced:true');
+  }
+  return [...new Set(steps)].slice(0, 7);
+}
 
 try {
   checkWorkspace();
   const cfg = policy();
   const dir = entryDir(entry);
-  const gate = evaluateGate(dir, cfg, {candidate: parent, entryName: entry});
+  if (!fs.existsSync(dir)) throw new Error('作品目录不存在：entries/' + entry);
+  const current = readCandidate(entry);
+  const selected = requested ?? current.sha256;
+  if (typeof selected !== 'string' || !/^[a-f0-9]{64}$/.test(selected)) throw new Error('--candidate/--parent 必须是 64 位小写 SHA-256');
 
-  console.log('作品 ' + entry + (parent ? '  候选 ' + parent.slice(0, 12) : '  （未指定 --parent 候选）'));
-  console.log('');
-  console.log('== 交卷门槛 ==');
-  for (const check of gate.coverage.checks) {
-    console.log((check.have >= check.need ? ' OK ' : ' 缺 ') + check.label.padEnd(6) +
-      bar(check.have, check.need) + ' ' + check.have + '/' + check.need);
-  }
-  console.log((gate.iteration.measured >= gate.iteration.need ? ' OK ' : ' 缺 ') + '实测版本' +
-    bar(gate.iteration.measured, gate.iteration.need) + ' ' + gate.iteration.measured + '/' +
-    gate.iteration.need + '  （每版至少 ' + gate.iteration.minGames + ' 局挑战，动作流相同的版本不算）');
+  const readiness = evaluateReadiness(dir, cfg, {candidate: selected, entryName: entry});
+  const practice = summarizeRows(rowsFor(dir, 'practice', selected));
+  const challenge = summarizeRows(rowsFor(dir, 'challenge', selected));
+  const games = collect(dir, 'challenge', selected, batches);
+  const diagnosisLines = narrate(games, cfg);
+  const diagnosis = compactDiagnosis(diagnosisLines);
+  const nextSteps = buildNextSteps({entryName: entry, selected, currentSha: current.sha256, practice, readiness});
 
-  const scan = gate.scan;
-  console.log('');
-  console.log('== 是否还能提升 ==');
-  console.log('连续无实质提升 ' + bar(scan.streak, gate.plateauNeed) + ' ' + scan.streak + '/' + gate.plateauNeed +
-    ' 次  （噪声带 ' + (scan.z ?? 1.96) + 'σ，95% 二项区间）');
-  if (scan.best) {
-    console.log('历史最好 ' + scan.best.sha256.slice(0, 12) + ' 得分率 ' + pct(scan.best.rate) +
-      '（' + scan.best.comparisons + ' 次比较）');
+  const json = {
+    schema: 'cricket-arena/authoring-status/2',
+    entry,
+    selected,
+    selection: requested ? (args.candidate ? 'candidate' : 'parent-alias') : 'current-bot',
+    competition: {practice, challenge},
+    iteration_evidence: {
+      measured_behavioral_versions: readiness.iteration.measured,
+      guided_minimum: readiness.iteration.need,
+      min_games_each: readiness.iteration.minGames,
+      no_improvement_streak: readiness.scan.streak,
+      plateau_guidance: readiness.scan.need,
+      noise_sigma: readiness.scan.z,
+      best: readiness.scan.best,
+      improvement: readiness.improvement,
+      trajectory: readiness.scan.iterations,
+    },
+    delivery_readiness: {
+      ready: readiness.ready,
+      coverage: readiness.coverage.checks.map(({key, label, have, need}) => ({key, label, have, need})),
+      holdout: readiness.holdout,
+      challenge_faults: readiness.chosen?.faults ?? 0,
+      missing: readiness.missing,
+    },
+    diagnosis,
+    next_steps: nextSteps,
+  };
+
+  if (args.json) {
+    console.log(JSON.stringify(json, null, 2));
+    process.exit(0);
   }
-  if (scan.iterations?.length) {
+
+  console.log('作品 ' + entry + '  候选 ' + selected.slice(0, 12) +
+    (requested ? '（指定候选）' : '（当前 bot.js）'));
+  console.log('');
+  console.log('== 竞争力 ==');
+  console.log(scoreLine('challenge 总体', challenge) + (challenge.games ? '，技术故障 ' + challenge.faults : ''));
+  for (const tier of ['rookie', 'midline', 'strong']) {
+    console.log('  ' + scoreLine((tierName[tier] || tier).padEnd(4), challenge.byTier[tier]));
+  }
+  if (challenge.byTier.mixed.games) console.log('  ' + scoreLine('混合  ', challenge.byTier.mixed));
+  console.log(scoreLine('practice 总体 ', practice) + (practice.games ? '，技术故障 ' + practice.faults : ''));
+  if (!challenge.games) console.log('  所选候选还没有有效挑战局；“-”表示未知，不是 0 分。');
+
+  console.log('');
+  console.log('== 迭代证据 ==');
+  console.log('行为不同的实测版本 ' + bar(readiness.iteration.measured, readiness.iteration.need) + ' ' +
+    readiness.iteration.measured + '/' + readiness.iteration.need +
+    '（每版至少 ' + readiness.iteration.minGames + ' 局；这是主持端信任结果的证据下限，不是形式盖章）');
+  console.log('连续无实质提升 ' + readiness.scan.streak + '/' + readiness.scan.need +
+    ' 次（噪声带 ' + readiness.scan.z + 'σ，95% 二项区间；只作证据，不作硬性交卷证明）');
+  if (readiness.scan.best) {
+    console.log('历史最好 ' + readiness.scan.best.sha256.slice(0, 12) + ' 得分率 ' + pct(readiness.scan.best.rate) +
+      '（' + readiness.scan.best.comparisons + ' 次比较）');
+  } else {
+    console.log('历史最好 -');
+  }
+  console.log('改进证据：' + improvementText(readiness));
+  if (readiness.scan.iterations?.length) {
     console.log('版本轨迹：');
-    for (const item of scan.iterations.slice(-12)) {
+    for (const item of readiness.scan.iterations.slice(-8)) {
       const tag = item.verdict === 'improved' ? '提升' : item.verdict === 'initial' ? '起点' : '噪声内';
       console.log('  ' + item.sha256 + '  ' + pct(item.rate).padStart(6) + '  ' + String(item.comparisons).padStart(4) +
         ' 次比较  ' + tag + (item.band !== null && item.band !== undefined ? '  ±' + (item.band * 100).toFixed(1) + ' 分' : ''));
@@ -58,41 +190,30 @@ try {
   }
 
   console.log('');
-  console.log('== 结论 ==');
-  if (!parent) {
-    console.log('还没指定最终候选。改完稿、freeze 之后用 --parent <SHA> 再看一次。');
-  } else if (gate.ready) {
-    console.log('可以交卷（' + (gate.path === 'improved' ? '有可证明的提升' : '已确认无法继续提升') + '）。');
-    console.log('  node tools/submit.mjs --entry ' + entry + ' --candidate ' + parent +
-      (gate.path === 'improved' ? '' : ' --claim-exhausted'));
-  } else {
-    console.log('还不能交卷，差 ' + gate.blockers.length + ' 项：');
-    for (const block of gate.blockers) {
-      console.log('  · ' + block.message);
-      if (block.fix) console.log('    → ' + block.fix);
-    }
+  console.log('== 交付准备 ==');
+  for (const check of readiness.coverage.checks) {
+    console.log((check.have >= check.need ? ' OK ' : ' 缺 ') + check.label.padEnd(6) +
+      bar(check.have, check.need) + ' ' + check.have + '/' + check.need);
+  }
+  console.log((readiness.holdout.committed && readiness.holdout.games >= readiness.holdout.needed && !readiness.holdout.faults ? ' OK ' : ' 缺 ') +
+    '留出  ' + bar(readiness.holdout.games, readiness.holdout.needed) + ' ' + readiness.holdout.games + '/' + readiness.holdout.needed +
+    '，故障 ' + readiness.holdout.faults);
+  console.log('最终候选挑战故障 ' + (readiness.chosen?.faults ?? 0) + '；留出故障 ' + readiness.holdout.faults);
+  console.log(readiness.ready ? '证据状态：ready（可以导出给主持端复核；这不代表强度已经够高）' :
+    '证据状态：incomplete（还差 ' + readiness.missing.length + ' 项证据；这不是实力结论）');
+  if (!readiness.ready) {
+    for (const item of readiness.missing.slice(0, 6)) console.log('  · ' + item.message);
+    if (readiness.missing.length > 6) console.log('  · …另有 ' + (readiness.missing.length - 6) + ' 项');
   }
 
-  if (gate.sources.length) {
-    console.log('');
-    console.log('== 已实测版本 ==');
-    for (const row of gate.sources.slice(-14)) {
-      console.log('  ' + row.sha256.slice(0, 12) + '  ' + String(row.games).padStart(3) + ' 局  ' +
-        pct(row.rate).padStart(6) + '  ' + row.tiers.join('+').padEnd(22) + ' 故障 ' + row.faults);
-    }
-  }
+  console.log('');
+  console.log('== 诊断摘要 ==');
+  for (const line of diagnosis) console.log('  · ' + line);
+  console.log('详细诊断：node tools/feedback.mjs --entry ' + entry);
 
-  const json = {
-    entry, selected: parent ?? null, ready: gate.ready, path: gate.path,
-    coverage: gate.coverage.checks.map(({key, label, have, need}) => ({key, label, have, need})),
-    iteration: gate.iteration, plateau: {streak: scan.streak, need: gate.plateauNeed,
-      z: scan.z, measured: scan.measured, best: scan.best},
-    blockers: gate.blockers.map(({code, message, fix}) => ({code, message, fix})),
-    sources: gate.sources.map(row => ({source_sha256: row.sha256, games: row.games, rate: row.rate,
-      seeds: row.seeds, sizes: row.sizes, seats: row.seats, tiers: row.tiers,
-      opponents: row.opponents, faults: row.faults})),
-  };
-  if (args.includes('--json')) console.log('\n' + JSON.stringify(json, null, 2));
+  console.log('');
+  console.log('== 下一步 ==');
+  nextSteps.forEach((line, index) => console.log('  ' + (index + 1) + '. ' + line));
 } catch (error) {
   console.error(error.message);
   process.exitCode = 1;

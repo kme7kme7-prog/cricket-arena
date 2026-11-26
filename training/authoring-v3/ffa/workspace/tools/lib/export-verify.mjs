@@ -31,6 +31,30 @@ export function verifyExport(dir = HERE) {
   check(manifest.schema === 'cricket-arena/authoring-export/2', 'manifest schema');
   check(receipt.schema === 'cricket-arena/authoring-submit/2', 'receipt schema');
   check(manifest.source_sha256 === receipt.source_sha256, 'manifest/receipt source mismatch');
+  const guided = manifest.ready !== undefined || receipt.ready !== undefined || manifest.forced !== undefined || receipt.forced !== undefined;
+  if (guided) {
+    check(typeof manifest.ready === 'boolean' && typeof receipt.ready === 'boolean', 'ready flag missing or not boolean');
+    check(typeof manifest.forced === 'boolean' && typeof receipt.forced === 'boolean', 'forced flag missing or not boolean');
+    check(manifest.ready === receipt.ready && manifest.forced === receipt.forced, 'manifest/receipt readiness mismatch');
+    check(Array.isArray(manifest.missing) && Array.isArray(receipt.missing), 'missing evidence list missing');
+    check(JSON.stringify(manifest.missing) === JSON.stringify(receipt.missing), 'manifest/receipt missing evidence mismatch');
+    check(!(manifest.ready && manifest.missing.length), 'ready package cannot carry missing evidence');
+    for (const name of ['freeze-record.json', 'readiness.json', 'HOST-REVIEW.md']) {
+      check(fs.existsSync(path.join(dir, name)), 'missing required ' + name);
+    }
+    try {
+      const freeze = readJson(path.join(dir, 'freeze-record.json'));
+      check(freeze.sha256 === manifest.source_sha256, 'freeze record source mismatch');
+      check(freeze.runtime?.core_sha256 === receipt.runtime?.core_sha256, 'freeze/receipt core mismatch');
+    } catch (error) { errors.push('freeze record unreadable: ' + error.message); }
+    try {
+      const readiness = readJson(path.join(dir, 'readiness.json'));
+      check(readiness.ready === manifest.ready && readiness.forced === manifest.forced,
+        'readiness.json readiness mismatch');
+      check(JSON.stringify(readiness.missing) === JSON.stringify(manifest.missing),
+        'readiness.json missing evidence mismatch');
+    } catch (error) { errors.push('readiness.json unreadable: ' + error.message); }
+  }
 
   const bot = fs.readFileSync(path.join(dir, 'bot.js'));
   check(sha(bot) === manifest.source_sha256, 'bot.js digest differs from manifest');
@@ -64,7 +88,8 @@ export function verifyExport(dir = HERE) {
       check(data.plan_sha256 === item.plan_sha256, 'report plan differs: ' + rel);
     } catch (error) { errors.push(error.message); }
   }
-  check(receipt.reports.length > 0, 'receipt has no reports');
+  check(receipt.reports.length > 0 || (receipt.ready === false && receipt.forced === true),
+    'receipt has no reports');
 
   for (const name of ['strategy.md', 'iteration-summary.md', 'replay/index.json']) {
     check(fs.existsSync(path.join(dir, ...name.split('/'))), 'missing required ' + name);
@@ -105,6 +130,9 @@ export function verifyExport(dir = HERE) {
     files: manifest.files.length,
     reports: receipt.reports.length,
     replays: index?.replays?.length ?? 0,
+    ready: manifest.ready ?? null,
+    forced: manifest.forced ?? null,
+    missing: Array.isArray(manifest.missing) ? manifest.missing.map(item => item.code ?? String(item)) : [],
     note: 'Local public evidence only. The host reruns the bot under its own frozen configuration.',
   };
 }

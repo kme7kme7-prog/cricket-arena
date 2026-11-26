@@ -124,8 +124,8 @@ function markdown(out) {
     '- 连续无实质提升 ' + scan.streak + ' / ' + scan.need + ' 次（噪声带 ' + scan.z + 'σ 二项区间）',
     '- 历史最好 ' + (scan.best ? scan.best.sha256.slice(0, 12) + ' 得分率 ' + pct(scan.best.rate) +
       '（' + scan.best.comparisons + ' 次比较）' : '尚无'), '');
-  lines.push('规则：交卷必须打满门槛局数并证明迭代深度；提升要在噪声带之外，或连续 ' + scan.need +
-    ' 次都无法超出噪声带后声明「已无法提升」。', '',
+  lines.push('规则：108 局完整覆盖、5 个行为不同的实测版本和 24 局留出，是主持端信任结果所需的证据；' +
+    '提升或 plateau 会以 improved / plateau / inconclusive 报告，不再是必须证明的交付条件。', '',
     '并列或共享第一一律不计为独胜。技术故障不进入名次。作者自诊断不等于正式成绩，主持端会独立重跑。', '');
   return lines.join('\n');
 }
@@ -165,7 +165,7 @@ try {
   console.log(narrate(games, cfg).join('\n'));
   console.log('');
   console.log('完整汇总写入 feedback/latest.md；需要逐条数字时读那个文件。');
-  console.log('交卷进度与下一步：node tools/status.mjs --entry ' + entry + ' --parent ' + target);
+  console.log('竞争力、交付准备与下一步：node tools/status.mjs --entry ' + entry + '；导出：node tools/export.mjs --entry ' + entry);
 } catch (error) {
   console.error(error.message);
   process.exitCode = 1;

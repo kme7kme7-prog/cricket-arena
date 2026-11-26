@@ -47,7 +47,7 @@ node tools/arena.cjs
 cd training/authoring-v3/ffa/workspace && node tools/check-workspace.mjs
 # PASS workspace integrity
 # rules cricket-arena/ffa-standard-1.0.0 · core 1b5d7deb…
-# files 51 · opponents 6
+# files 61 · opponents 9
 ```
 
 ---

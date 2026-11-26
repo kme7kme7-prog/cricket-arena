@@ -1,7 +1,7 @@
 {
-  "schema": "cricket-arena/authoring-policy/4",
-  "version": "ffa-pilot-2",
-  "note": "门槛数字只写在这里，工具不把数字藏在代码里。四人局每批是本人 + 三名陪练、rotate 把本人四个席位各打一次，所以每批 4 局；9 陪练 × 3 种子 × 3 尺寸 = 27 批 = 108 局，minValidGames 与覆盖要求因此完全等价。tools/status.mjs 打印同一份数字，tools/submit.mjs 用同一份数字拒绝。",
+  "schema": "cricket-arena/authoring-policy/5",
+  "version": "ffa-guided-1",
+  "note": "门槛数字只写在这里，工具不把数字藏在代码里。四人局每批是本人 + 三名陪练、rotate 把本人四个席位各打一次，所以每批 4 局；9 陪练 × 3 种子 × 3 尺寸 = 27 批 = 108 局，minValidGames 与覆盖要求因此完全等价。guided v1 中这些数字是主持端信任结果所需的测量证据与 readiness 信号，不是形式盖章；tools/status.mjs 打印同一份数字，tools/export.mjs 用同一份数字判断 ready 或在 --force 下明确标记证据缺失。",
   "practice": {
     "cap": 600,
     "mode": "rotate",
@@ -11,7 +11,7 @@
   "challenge": {
     "cap": 1800,
     "minValidGames": 108,
-    "minBehavioralSources": 8,
+    "minBehavioralSources": 5,
     "minSeeds": 3,
     "requiredSeats": [
       0,
@@ -39,9 +39,9 @@
   },
   "minIterationGames": 12,
   "plateau": {
-    "iterations": 9,
+    "iterations": 5,
     "confidence": 1.96,
-    "note": "连续 9 个行为不同的版本没有把得分率提高到 95% 二项噪声带之外，即承认「已无法提升」；54 局时噪声带约 ±11 分、181 局约 ±6 分（按 p=0.5；离 50% 越远越窄）。"
+    "note": "连续 5 个行为不同的版本没有把得分率提高到 95% 二项噪声带之外，是 plateau 证据；54 局时噪声带约 ±11 分、181 局约 ±6 分（按 p=0.5；离 50% 越远越窄）。改进或 plateau 只作为 readiness/复核证据报告，不是必须提交的证明。"
   },
   "holdout": {
     "cap": 1800,
