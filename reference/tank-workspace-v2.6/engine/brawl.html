@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>坦克斗蛐蛐 · 四人乱斗</title>
+<link rel="stylesheet" href="./src/ui/brawl.css"></head>
+<body>
+<header class="top"><a class="logo" href="./">坦</a><div><h1>坦克斗蛐蛐 <span>四人乱斗</span></h1><p>有人开火，有人绕后，还有人等着补刀。</p></div><div class="top-right"><span class="version">LOCAL / 2.6.0</span><select id="mode" aria-label="玩法"><option value="brawl">四人乱斗 · 60 秒</option></select></div></header>
+<p id="boot" class="error">请用本地服务器打开本页：双击「启动坦克对战.cmd」，再选四人乱斗。</p>
+<div class="layout">
+<aside class="panel setup"><details id="setupDetails" open><summary>本场阵容 <span>四个独立程序</span></summary><div id="entrants"></div>
+<label class="field">战场<select id="map"></select></label><p class="muted" id="mapDesc"></p>
+<div class="seedrow"><label class="field">种子<input id="seed" type="number" min="0" max="4294967295" value="2"></label><button id="randomSeed" class="quiet" title="更换种子" aria-label="更换种子">换一局</button></div>
+<p class="muted">种子打乱四角席位；相同阵容和种子可复现。</p>
+<button id="start" class="primary">开始四人乱斗</button><button id="cancel" hidden>取消计算</button><p id="error" class="error" role="alert"></p>
+<div class="file-row"><button id="save" disabled>保存回放</button><button id="open">打开回放</button><input id="replayFile" type="file" accept=".json" hidden></div>
+<a class="doc-link" href="./brawl-api.md" target="_blank">四人 bot 接口与规则 ↗</a><p class="muted">内置为基础陪练。可在参赛者 1 导入作品，与新兵、巡逻兵、守卫测试。</p>
+</details></aside>
+<main class="stage" id="stage">
+  <div class="director"><div><small id="phaseTrail">争夺 → 缩圈 → 决胜</small><h2 id="phase">四角入场，猎场见</h2><p id="phaseDetail">三条命 · 两格装甲 · 最多 60 秒</p></div><div class="clock"><b id="clock">60.0</b><span id="clockLabel">秒倒计时</span></div></div>
+  <div class="cards" id="cards"></div>
+  <div class="boardwrap"><canvas id="board" aria-label="四人坦克战场"></canvas><div id="killBanner" class="kill-banner" hidden></div><div id="idle" class="board-hint">选择阵容，开始一场四人混战</div>
+    <div id="loading" class="veil" hidden><div><div class="spinner"></div><b>正在计算四个 bot 的决策</b><p id="progress">0 / 600 拍</p><small>计算完成后按真实顺序播放</small></div></div>
+    <div id="end" class="veil" hidden><div class="end-box"><small>本场落幕</small><h2 id="winner"></h2><p id="endReason"></p><div id="finalStandings"></div><div class="file-row"><button id="again" class="primary">从头重播</button><button id="closeEnd">查看战场</button></div></div></div>
+  </div>
+  <div class="transport"><input id="scrub" aria-label="回放进度" type="range" min="0" max="0" value="0" disabled><div class="control-row"><button id="first" title="回到开头">⏮</button><button id="prev" title="上一拍">−1</button><button id="play" class="primary" title="播放或暂停（空格）">▶</button><button id="next" title="下一拍">+1</button><button id="sound" aria-pressed="false" title="切换游戏音效">音效关</button><span id="timeRead">等待开场</span><select id="speed" aria-label="播放速度"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option></select></div></div>
+</main>
+<aside class="panel story"><div class="section-head"><h2>现场</h2><span class="live-dot"></span></div><div id="callout">中场补给会把四辆车拉到一起。留意谁先动手，谁从侧面进场。</div><p class="muted">播报来自已发生事件；意图由 bot 自报。</p>
+<div class="rules"><div><b>20s</b><span>开始缩圈</span></div><div><b id="radarAt">50s</b><span id="radarLabel">雷达常亮</span></div><div><b>60s</b><span>强制结算</span></div></div>
+<p class="rule-note" id="rulesNote">草丛近两格可被发现，开火暴露 0.8 秒。最后存活者获胜；到时先比存活，再比战绩。危险区每秒扣一格装甲。</p>
+<div class="section-head"><h2>交锋记录</h2><label><input id="details" type="checkbox">细节</label></div><ol id="events"></ol>
+<div class="legend"><span><i class="rapid"></i>速射 8 秒</span><span><i class="repair"></i>维修一格</span><span><i class="zone"></i>危险区</span></div><p class="muted">观众可以看见全场；bot 只收到合法雷达和公开战绩。</p>
+</aside>
+</div>
+<script type="module" src="./src/ui/brawl-app.js"></script>
+</body></html>

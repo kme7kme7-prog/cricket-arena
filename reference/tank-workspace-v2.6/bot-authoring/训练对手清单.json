@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "policyId": "fixed-training-2026-10-09",
+  "engineVersion": "2.6.0",
+  "defaultDeny": true,
+  "note": "作者训练对手仅限本清单；不得修改名单或对手源码；后续提交的作品默认不开放作者读取、评测或针对性调参。组织者可安排正式比赛。",
+  "allowedOpponents": [
+    {
+      "tier": "fixed-competitor",
+      "sha256": "7cfea78a544639832e1d0078f1a327306144a9cc95c53488f9c5c7f95f1a81bc",
+      "path": "entries/baseline-01/bot.js",
+      "name": "基准一号",
+      "id": "baseline-01",
+      "model": "GPT-6 LUNA"
+    },
+    {
+      "tier": "fixed-competitor",
+      "sha256": "6d85cd647788c2cf3269f3857006800aad89d9c18f08409a17e306b92527c0c9",
+      "path": "entries/baseline-02/bot.js",
+      "name": "基准二号",
+      "id": "baseline-02",
+      "model": "GPT-5.6 Terra"
+    },
+    {
+      "tier": "fixed-competitor",
+      "sha256": "ca41c144d66632d53706c94e269b50328e1b6ba5e9243b7bf6d30d9cf153d938",
+      "path": "entries/baseline-03/bot.js",
+      "name": "基准三号",
+      "id": "baseline-03",
+      "model": "GPT-6.1 SOL"
+    },
+    {
+      "tier": "fixed-competitor",
+      "sha256": "45659c01e54d23fc1404238b2b4fe1fbced4343735e2f4ec41c8735fc0f720cb",
+      "path": "entries/baseline-04/bot.js",
+      "name": "基准四号",
+      "id": "baseline-04",
+      "model": "mimoV2.6flash"
+    },
+    {
+      "id": "practice-rookie",
+      "sha256": "711dae958b39dbc17d8179c09d37d93e8fc36309a541c6aed71c5f7f02bc0fdb",
+      "path": "engine/src/bots/brawl-practice-rookie.js",
+      "name": "新兵",
+      "tier": "basic-practice"
+    },
+    {
+      "id": "practice-patrol",
+      "sha256": "d3de126490184d5e93c394481412e8157bc7b2345ced0a91886c82721d9f261a",
+      "path": "engine/src/bots/brawl-practice-patrol.js",
+      "name": "巡逻兵",
+      "tier": "basic-practice"
+    },
+    {
+      "id": "practice-guard",
+      "sha256": "97238761317a2e8a2a3c980bbb01028416affee8c360006bea66923307057b90",
+      "path": "engine/src/bots/brawl-practice-guard.js",
+      "name": "守卫",
+      "tier": "basic-practice"
+    }
+  ],
+  "metadataRevision": "neutral-names-2026-10-12"
+}

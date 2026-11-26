@@ -1,0 +1,69 @@
+{
+  "date": "2026-10-12",
+  "rulesVersion": "2.6.0",
+  "runtimeRevision": "sync-contract-2026-10-12",
+  "nodeVersion": "24.11.1",
+  "originalTests": {
+    "passed": 69,
+    "failed": 0
+  },
+  "workspaceTests": {
+    "passed": 8,
+    "failed": 0
+  },
+  "relocatedWorkspaceTests": {
+    "passed": 8,
+    "failed": 0
+  },
+  "matches": {
+    "seeds": [
+      811
+    ],
+    "maps": [
+      "crossroads",
+      "islands",
+      "ruins"
+    ],
+    "total": 60,
+    "invalid": 0,
+    "subject": "基础守卫原样副本，仅验证运行管线",
+    "basic": 12,
+    "baseline": 48,
+    "slots": [
+      0,
+      1,
+      2,
+      3
+    ]
+  },
+  "materialPolicy": {
+    "originalProjectAccessRequired": false,
+    "oldArchivesIncluded": false,
+    "allowedOpponentCount": 7,
+    "newSubmissionsIncluded": false
+  },
+  "browserVerification": "HTTP 入口与模块加载已检查；未验证画面和交互",
+  "securityBoundary": "资料独立分发；文件夹本身不限制全磁盘权限",
+  "sourceReports": [
+    {
+      "summary": {
+        "matches": 48,
+        "wins": 0,
+        "draws": 0,
+        "losses": 48,
+        "invalid": 0
+      },
+      "tier": "baseline"
+    },
+    {
+      "summary": {
+        "matches": 12,
+        "wins": 3,
+        "draws": 0,
+        "losses": 9,
+        "invalid": 0
+      },
+      "tier": "basic"
+    }
+  ]
+}

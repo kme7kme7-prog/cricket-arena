@@ -1,0 +1,239 @@
+{
+  "schemaVersion": 1,
+  "rulesVersion": "2.6.0",
+  "runtimeRevision": "sync-contract-2026-10-12",
+  "policyId": "fixed-training-2026-10-09",
+  "note": "固定材料完整性清单；不含作者自己的新增文件；不是恶意代码权限隔离。",
+  "files": [
+    {
+      "path": "AGENTS.md",
+      "bytes": 1596,
+      "sha256": "42c8f6adcfcbe6f9a462b23c32a3ab448573fa80266f06d02c3726d06610d04e"
+    },
+    {
+      "path": "bot-authoring/四人乱斗AI完整提示词.md",
+      "bytes": 20628,
+      "sha256": "e73042ead88bb378b024b5bdfa078421a74432e7afcb8af685be9613a81fb2c2"
+    },
+    {
+      "path": "bot-authoring/训练对手清单.json",
+      "bytes": 2165,
+      "sha256": "93619bffd0a1ea4f1498ddbe5e307ed17acb19b79490afdff07badd8f1843b23"
+    },
+    {
+      "path": "engine/brawl-api.md",
+      "bytes": 12930,
+      "sha256": "8fab0b730aa370540792cc5c4aaf036973607beaf257230c3e20e3eb94ab93c9"
+    },
+    {
+      "path": "engine/brawl.html",
+      "bytes": 4845,
+      "sha256": "389fb97c91552e7e2aa8b47b7d89e55593ca7dfaa274c6f78c26fe75de6e8359"
+    },
+    {
+      "path": "engine/package.json",
+      "bytes": 199,
+      "sha256": "4dd12a9972112d7fd72dabdf32b6715deedfe202c2dffe2cf0ffd0d7fc356787"
+    },
+    {
+      "path": "engine/scripts/practice-benchmark.mjs",
+      "bytes": 3624,
+      "sha256": "57700ae481dec7e9dcc2170bfac129629d7639de762e48074f0145d715c74f1d"
+    },
+    {
+      "path": "engine/server.mjs",
+      "bytes": 2431,
+      "sha256": "4125b41d46548374b76192aab5e3e7f8983fe5c3584b86cd14c452312bbe43a0"
+    },
+    {
+      "path": "engine/src/bots/brawl-practice-guard.js",
+      "bytes": 4130,
+      "sha256": "97238761317a2e8a2a3c980bbb01028416affee8c360006bea66923307057b90"
+    },
+    {
+      "path": "engine/src/bots/brawl-practice-patrol.js",
+      "bytes": 4132,
+      "sha256": "d3de126490184d5e93c394481412e8157bc7b2345ced0a91886c82721d9f261a"
+    },
+    {
+      "path": "engine/src/bots/brawl-practice-rookie.js",
+      "bytes": 4132,
+      "sha256": "711dae958b39dbc17d8179c09d37d93e8fc36309a541c6aed71c5f7f02bc0fdb"
+    },
+    {
+      "path": "engine/src/bots/brawl-roster.js",
+      "bytes": 540,
+      "sha256": "53da657594faa653db3a63eedc5ee2c50e9f6fbec71f09c68b601ff96d4af541"
+    },
+    {
+      "path": "engine/src/core/brawl-maps.js",
+      "bytes": 1404,
+      "sha256": "d91a486fc381088b2d07ed8a768f33fdd5576240d9f9a054f87c880148f38a2d"
+    },
+    {
+      "path": "engine/src/core/brawl.js",
+      "bytes": 12500,
+      "sha256": "430939e50d8e6fefb06542c677ea4b773380ee24904d2f316e21500e4826a70f"
+    },
+    {
+      "path": "engine/src/core/constants.js",
+      "bytes": 1541,
+      "sha256": "29e7ce350372fe927511540a53ccd78482a542059d5759fea8989824dc1805be"
+    },
+    {
+      "path": "engine/src/core/judge.js",
+      "bytes": 1430,
+      "sha256": "c37cba6a35ab971fa6fb211c2daa337873f4838a995c7b212343846856621459"
+    },
+    {
+      "path": "engine/src/core/maps.js",
+      "bytes": 3110,
+      "sha256": "34276058a3c8ef9ebd447d2fa628a4f247bca01ed4820db6b642e2ce212793a2"
+    },
+    {
+      "path": "engine/src/core/prng.js",
+      "bytes": 383,
+      "sha256": "ebf1a772c7bc251dda515bec2ab270365ae537c7623f00a42352b2946e2f7fd4"
+    },
+    {
+      "path": "engine/src/core/radar.js",
+      "bytes": 1923,
+      "sha256": "2d463a13459c97c8357e4950deefa6cfa03bb41fce827a1b0bd0d357b1754e99"
+    },
+    {
+      "path": "engine/src/core/showcase.js",
+      "bytes": 4510,
+      "sha256": "d611c04b8b3e128c5ef73b5b3fada5739e5757251460377b6d8c8a3a7b212080"
+    },
+    {
+      "path": "engine/src/core/sim.js",
+      "bytes": 23727,
+      "sha256": "7312e408591fed8e54164b16ca1d16adfa8571e527f75426754cbb4938509f23"
+    },
+    {
+      "path": "engine/src/runner/brawl-replay.js",
+      "bytes": 3953,
+      "sha256": "9c912db4e8819311a248a1180285f85580d5948a4935bb420bb62c4ecb6631e4"
+    },
+    {
+      "path": "engine/src/runner/match-runner.js",
+      "bytes": 2045,
+      "sha256": "1ca13441be2be4b0e5a76c801739a8ba3d4721b0eb9f88cba768abde4befc3bd"
+    },
+    {
+      "path": "engine/src/runner/strict-adapter.js",
+      "bytes": 975,
+      "sha256": "45fe33a28dbee80bb448889896a36f5ef1ff420163078fdc9643ca2789737006"
+    },
+    {
+      "path": "engine/src/sandbox/bot-worker.js",
+      "bytes": 4148,
+      "sha256": "a7dc9ada0b03e01da502ccc8ff6d2903b7d5b3709f4afba391dcf74666f4fb66"
+    },
+    {
+      "path": "engine/src/sandbox/sandbox-check.js",
+      "bytes": 3234,
+      "sha256": "367e813408c8d535b600ffc96d76e83ef3bf3c7e9b800662d28ec3f2ce51c3db"
+    },
+    {
+      "path": "engine/src/ui/brawl-app.js",
+      "bytes": 16330,
+      "sha256": "97e230532a0e7caf627b2f75733a7486cfef3050624de6e1e45657907ed84f0f"
+    },
+    {
+      "path": "engine/src/ui/brawl-audio.js",
+      "bytes": 1565,
+      "sha256": "a815b63f9db0f49d9ab01eeb7ecaacd664a269512a57bd2afae9c25d2b413c90"
+    },
+    {
+      "path": "engine/src/ui/brawl-render.js",
+      "bytes": 6584,
+      "sha256": "6174d2cb14e0eb9b0220c8cd118ad305cf58e637e4821d718a7365b9a828853f"
+    },
+    {
+      "path": "engine/src/ui/brawl.css",
+      "bytes": 10528,
+      "sha256": "4ea82e6d615c7bf2873e708181a2cbedf52ba70f611e24144c87800e33f751f2"
+    },
+    {
+      "path": "entries/baseline-01/bot.js",
+      "bytes": 9042,
+      "sha256": "7cfea78a544639832e1d0078f1a327306144a9cc95c53488f9c5c7f95f1a81bc"
+    },
+    {
+      "path": "entries/baseline-02/bot.js",
+      "bytes": 5747,
+      "sha256": "6d85cd647788c2cf3269f3857006800aad89d9c18f08409a17e306b92527c0c9"
+    },
+    {
+      "path": "entries/baseline-03/bot.js",
+      "bytes": 6219,
+      "sha256": "ca41c144d66632d53706c94e269b50328e1b6ba5e9243b7bf6d30d9cf153d938"
+    },
+    {
+      "path": "entries/baseline-04/bot.js",
+      "bytes": 39728,
+      "sha256": "45659c01e54d23fc1404238b2b4fe1fbced4343735e2f4ec41c8735fc0f720cb"
+    },
+    {
+      "path": "entries/README.md",
+      "bytes": 230,
+      "sha256": "0c4ff71aada1aa34f249f631716f69447be4b128376bc9474d1655013372ec37"
+    },
+    {
+      "path": "package.json",
+      "bytes": 313,
+      "sha256": "583cb84ea80ae3f96460c35a117afe6dd1effcbe11f370ee5867cc3dfaa2198d"
+    },
+    {
+      "path": "README.md",
+      "bytes": 4744,
+      "sha256": "59b9d8fb847092be1703de6194cb91276f615c149224337bef5160a02b4bffb3"
+    },
+    {
+      "path": "tests/workspace.test.mjs",
+      "bytes": 7132,
+      "sha256": "cec72931e357209f82a77da46aeea8fdd6581d9683757ca4346a32bf66d7024a"
+    },
+    {
+      "path": "tools/check-workspace.mjs",
+      "bytes": 327,
+      "sha256": "359995557eba468d9c32d51f295efcbce0ee765cb36fad0726b1542cf729aaa3"
+    },
+    {
+      "path": "tools/evaluate.mjs",
+      "bytes": 6495,
+      "sha256": "9c034bbef261ddcea5f1e0bcfef2b72545caf31c1e95021d09ea5c0b548f93a4"
+    },
+    {
+      "path": "tools/init.mjs",
+      "bytes": 1272,
+      "sha256": "81cef546833b9a943c711732f120533ae2e43ab5c3d301ffebb7f63e8c3634f0"
+    },
+    {
+      "path": "tools/paths.mjs",
+      "bytes": 2046,
+      "sha256": "a8d1327a16f89e5da50c9e612c854c82a7bc5c579c2431fd86f2a9f5fdcab03c"
+    },
+    {
+      "path": "交付验证.json",
+      "bytes": 1420,
+      "sha256": "6abf8ce3b77da2c108112e22dbb9a60d498b37fca4fb5fad2d6ebb87a4c2f7d1"
+    },
+    {
+      "path": "启动观战.cmd",
+      "bytes": 188,
+      "sha256": "3a0649e683ecdb512806b48ce99d330981fbb9c372a5200ae17b94d5df1c79fb"
+    },
+    {
+      "path": "审核记录.md",
+      "bytes": 5080,
+      "sha256": "408c7e1ce5d40ddbdf14a7922299ae4d4b5e5d2973e066999be6f0987691424e"
+    },
+    {
+      "path": "开始任务.md",
+      "bytes": 1961,
+      "sha256": "13be57c464fd1e2ebef24fbac5cf08657048b3f562348de60ff998177cf3b645"
+    }
+  ]
+}

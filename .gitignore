@@ -60,3 +60,6 @@ artifacts/grade/*/*/run/
 # 交接用的原始聊天记录导出（含用户完整对话与截图，不进版本库）
 # 需要时从 _handoff_src/ 本地读取，或另行拷贝给接手团队。
 _handoff_src/
+
+# 本机私有测试材料（例如 LAN 节点注册口令）
+.local/
