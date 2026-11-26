@@ -1120,10 +1120,10 @@ if (require.main === module) {
 
     // 自连：本机既是协调器又是计算节点。
     //
-    // 用户要的是「解压、打开就能连、自动接任务」。单机场景下多一个手动步骤
-    // 就多一个放弃的理由，所以默认把本机节点拉起来；想只看不算（比如云服务器
-    // 只当展示站）时用 CRICKET_AUTONODE=0 关掉。
-    if (process.env.CRICKET_AUTONODE !== '0') {
+    // 默认关闭：自动节点会持续把 coach 对 coach 的对局写进 store，
+    // 曾把真实数据污染成大量自对局。单机确实需要本机同时计算时，
+    // 显式设 CRICKET_AUTONODE=1 再启动。
+    if (process.env.CRICKET_AUTONODE === '1') {
       const kit = path.join(ROOT, 'node-kit', 'agent.mjs');
       const cfg = path.join(ROOT, 'node-kit', 'config.json');
       if (fs.existsSync(kit) && fs.existsSync(cfg)) {
@@ -1136,11 +1136,13 @@ if (require.main === module) {
           child.on('exit', (code) => {
             if (code) console.error('[node] 本机节点退出，码 ' + code + '（服务继续运行，只是不自动算了）');
           });
-          console.log('  本机节点    : 已拉起（CRICKET_AUTONODE=0 可关）');
+          console.log('  本机节点    : 已拉起（CRICKET_AUTONODE=1）');
         } catch (error) {
           console.error('[node] 拉起本机节点失败：' + String((error && error.message) || error));
         }
       }
+    } else {
+      console.log('  本机节点    : 未启用（CRICKET_AUTONODE=1 可开）');
     }
   });
 }
