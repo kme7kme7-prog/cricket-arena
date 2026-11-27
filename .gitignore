@@ -63,3 +63,6 @@ _handoff_src/
 
 # 本机私有测试材料（例如 LAN 节点注册口令）
 .local/
+
+# 可重复生成的工作区发布包目录
+training/authoring-v3/*/dist/

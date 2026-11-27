@@ -1,0 +1,361 @@
+{
+  "schema": "cricket-arena/authoring-workspace/3",
+  "rules": "cricket-arena/duel-supply-3.0.0",
+  "node": ">=22",
+  "core_sha256": "af89c358ffcbefaee35774bc91a22c854937e7d0a8c00768f2b3487c7b22b565",
+  "runtime_sha256": "e65e225ee795b3bd086c5c67955e2567f7d3d6851066a39c773217c87e3b933f",
+  "runtime_hashes": {
+    "API.md": "93653a1b0e3c3d3d99a70befb5e1a778a4439b985887af20d51f52671021195c",
+    "LICENSE-JAX.txt": "c616dbd4408af7175ffd6d0a395ec8336bb4472b3c53624fe8f39d3abd9f69e3",
+    "bot-worker.cjs": "5b061b4706f8932e10340c654e294da3bf912fae3f15cfa90c11cc62718dd598",
+    "budget.mjs": "0570875dd5ef75b267c5de7b907d27eac7bb4f67629ea5eccec415f210bf8ded",
+    "child.mjs": "3b916f0f0ee3009e93beb8b23d359d39d98e74957e3080f3632c89dd2032f02f",
+    "core/internal.cjs": "8a7cdab5abae174bfa76bb94228c529fdca1a5acbbeb96de255acbc6a060cf09",
+    "core/mapgen.cjs": "24e649126d7e1e4b3290f6d387d901331380714f30b8a0add991aa8c57bd323d",
+    "core/standard.cjs": "b8506169e63bf1c94a6d153763db5f344646f8df15fd2f48d9f268c66ea28f61",
+    "core/supply.cjs": "517503efda3b05ce341c6a8d5a1d867f0b26b8df57fbbad2bd0e6240639c5130",
+    "duel.mjs": "0ecdd15d40a645c1afd45a105486abcf0cdbfdb7527e5901739b8c5465062dc7",
+    "engine/bot-worker.js": "642c7fa7aee71ac2b112db33d5168b6f1b721e3c1b02c05af796d9e226f65fa5",
+    "engine/browser-worker.js": "3c559afc56b0fa92f81cbb6ad62f16485728efd1a485ac7b340892dda616ad99",
+    "engine/core-runtime.js": "af89c358ffcbefaee35774bc91a22c854937e7d0a8c00768f2b3487c7b22b565",
+    "engine/core.js": "31024a14cb1d9df1f2e4efd3f744995bdf158706defdb3845d3043f5398d26e2",
+    "engine/replay.js": "ff1d7d89cb5300729c760348dd2b2620219fa0fdcc2890b2f52d8c9dafc90acc",
+    "engine/runtime.js": "699853c800419e829a91acdb71f12a7b50db202c8dfb73044512a1c5ea0124f3",
+    "match.mjs": "71f371ae7512de718f556710db1ea9a5623138569ba24e353605b3e29305a140",
+    "project.mjs": "0aba44504eb9894bf489f5e3d8e6bc1c45a41b2c2dfc585fa45253f474df280c",
+    "replay.mjs": "4f9fda96c2fe2dafaa8cbe982ad9a04cf255426e65cc74995834dbb981eb274b",
+    "shared.mjs": "30d526de7706c44f567f7f0941e403f284b87413ba8a7fa9419678c4c8858cd8"
+  },
+  "opponents": [
+    {
+      "id": "random",
+      "name": "随机",
+      "api": "legacy",
+      "group": "guided",
+      "tier": "rookie",
+      "sha256": "cdc8fc25f2ac1aeb967c013a3d651ea5d9501f81bbbde87c75c6714b8766fff8"
+    },
+    {
+      "id": "fortress",
+      "name": "守城派",
+      "api": "legacy",
+      "group": "guided",
+      "tier": "rookie",
+      "sha256": "044ff9d73caf87aca7436f6ece3ede2f815b69598e507c2e49915d80c24eba7f"
+    },
+    {
+      "id": "locust",
+      "name": "蝗虫",
+      "api": "legacy",
+      "group": "guided",
+      "tier": "rookie",
+      "sha256": "36088866d1e6979da63bbd75019c014da94eb03f421bcda34a9a64aa400bf870"
+    },
+    {
+      "id": "vanguard",
+      "name": "先锋",
+      "api": "legacy",
+      "group": "guided",
+      "tier": "midline",
+      "sha256": "6c1e093853f365be4ac946fc5688f3c68d08b19ea94bf9068df0be4560876673"
+    },
+    {
+      "id": "terra56",
+      "name": "旧榜 Terra 5.6",
+      "api": "legacy",
+      "group": "guided",
+      "tier": "midline",
+      "sha256": "c48d00e3fac4f2b28f98acc8146a0921768cb13cdf0a178de11f821f15e0310b"
+    },
+    {
+      "id": "sol61",
+      "name": "旧榜 SOL 6.1",
+      "api": "legacy",
+      "group": "guided",
+      "tier": "midline",
+      "sha256": "05a9086beafef15f741d323cad018e0628a7c2f25a7769cf16fc83c13fb22a73"
+    },
+    {
+      "id": "sol56",
+      "name": "旧榜 SOL 5.6",
+      "api": "legacy",
+      "group": "guided",
+      "tier": "strong",
+      "sha256": "b1f9acc4e3d27a27ba3265abf74f1cbdf570409e0615c9ab79e58876dcf1385e"
+    },
+    {
+      "id": "bastion",
+      "name": "旧榜 Bastion",
+      "api": "legacy",
+      "group": "guided",
+      "tier": "strong",
+      "sha256": "d90ef92c00d6768e1998fb783976708d78e0f1e368762bc169bd03a433e4e09a"
+    },
+    {
+      "id": "astra",
+      "name": "旧榜 Astra",
+      "api": "legacy",
+      "group": "guided",
+      "tier": "strong",
+      "sha256": "78e422425ebbec2881d5cfc5194df09daa277db75b8c03174b04af6f6426c5e6"
+    }
+  ],
+  "files": [
+    {
+      "path": "开始任务.md",
+      "sha256": "38b02f6eab56ed3922ad841df8856df9ee5a8672e3d93c3ca54142cb1d4ec912"
+    },
+    {
+      "path": "AGENTS.md",
+      "sha256": "5c27363209cd9634bdbe2722368d1fc7c26ed0b46611010236310b2237807a98"
+    },
+    {
+      "path": "bot-authoring/完整提示词.md",
+      "sha256": "d927a43e36f43a8760b72e27432fa2be971a84263cc76e45160527bb25715254"
+    },
+    {
+      "path": "bot-authoring/训练对手清单.json",
+      "sha256": "cf2816c6ab16d0634e13773d19d46f4f41c481ff30637279b82e6f7d0d3967b3"
+    },
+    {
+      "path": "bot-authoring/authoring-policy.json",
+      "sha256": "9f972ebbf400f9dbbf38d42b9fb3d0b8d79e0d7fdcd2bb6814416ba6ad3c81f8"
+    },
+    {
+      "path": "bot-authoring/opponents/astra.js",
+      "sha256": "78e422425ebbec2881d5cfc5194df09daa277db75b8c03174b04af6f6426c5e6"
+    },
+    {
+      "path": "bot-authoring/opponents/bastion.js",
+      "sha256": "d90ef92c00d6768e1998fb783976708d78e0f1e368762bc169bd03a433e4e09a"
+    },
+    {
+      "path": "bot-authoring/opponents/fortress.js",
+      "sha256": "044ff9d73caf87aca7436f6ece3ede2f815b69598e507c2e49915d80c24eba7f"
+    },
+    {
+      "path": "bot-authoring/opponents/locust.js",
+      "sha256": "36088866d1e6979da63bbd75019c014da94eb03f421bcda34a9a64aa400bf870"
+    },
+    {
+      "path": "bot-authoring/opponents/random.js",
+      "sha256": "cdc8fc25f2ac1aeb967c013a3d651ea5d9501f81bbbde87c75c6714b8766fff8"
+    },
+    {
+      "path": "bot-authoring/opponents/sol56.js",
+      "sha256": "b1f9acc4e3d27a27ba3265abf74f1cbdf570409e0615c9ab79e58876dcf1385e"
+    },
+    {
+      "path": "bot-authoring/opponents/sol61.js",
+      "sha256": "05a9086beafef15f741d323cad018e0628a7c2f25a7769cf16fc83c13fb22a73"
+    },
+    {
+      "path": "bot-authoring/opponents/terra56.js",
+      "sha256": "c48d00e3fac4f2b28f98acc8146a0921768cb13cdf0a178de11f821f15e0310b"
+    },
+    {
+      "path": "bot-authoring/opponents/vanguard.js",
+      "sha256": "6c1e093853f365be4ac946fc5688f3c68d08b19ea94bf9068df0be4560876673"
+    },
+    {
+      "path": "engine/API.md",
+      "sha256": "93653a1b0e3c3d3d99a70befb5e1a778a4439b985887af20d51f52671021195c"
+    },
+    {
+      "path": "engine/bot-worker.cjs",
+      "sha256": "5b061b4706f8932e10340c654e294da3bf912fae3f15cfa90c11cc62718dd598"
+    },
+    {
+      "path": "engine/budget.mjs",
+      "sha256": "0570875dd5ef75b267c5de7b907d27eac7bb4f67629ea5eccec415f210bf8ded"
+    },
+    {
+      "path": "engine/child.mjs",
+      "sha256": "3b916f0f0ee3009e93beb8b23d359d39d98e74957e3080f3632c89dd2032f02f"
+    },
+    {
+      "path": "engine/core/internal.cjs",
+      "sha256": "8a7cdab5abae174bfa76bb94228c529fdca1a5acbbeb96de255acbc6a060cf09"
+    },
+    {
+      "path": "engine/core/mapgen.cjs",
+      "sha256": "24e649126d7e1e4b3290f6d387d901331380714f30b8a0add991aa8c57bd323d"
+    },
+    {
+      "path": "engine/core/standard.cjs",
+      "sha256": "b8506169e63bf1c94a6d153763db5f344646f8df15fd2f48d9f268c66ea28f61"
+    },
+    {
+      "path": "engine/core/supply.cjs",
+      "sha256": "517503efda3b05ce341c6a8d5a1d867f0b26b8df57fbbad2bd0e6240639c5130"
+    },
+    {
+      "path": "engine/duel.mjs",
+      "sha256": "0ecdd15d40a645c1afd45a105486abcf0cdbfdb7527e5901739b8c5465062dc7"
+    },
+    {
+      "path": "engine/engine/bot-worker.js",
+      "sha256": "642c7fa7aee71ac2b112db33d5168b6f1b721e3c1b02c05af796d9e226f65fa5"
+    },
+    {
+      "path": "engine/engine/browser-worker.js",
+      "sha256": "3c559afc56b0fa92f81cbb6ad62f16485728efd1a485ac7b340892dda616ad99"
+    },
+    {
+      "path": "engine/engine/core-runtime.js",
+      "sha256": "af89c358ffcbefaee35774bc91a22c854937e7d0a8c00768f2b3487c7b22b565"
+    },
+    {
+      "path": "engine/engine/core.js",
+      "sha256": "31024a14cb1d9df1f2e4efd3f744995bdf158706defdb3845d3043f5398d26e2"
+    },
+    {
+      "path": "engine/engine/replay.js",
+      "sha256": "ff1d7d89cb5300729c760348dd2b2620219fa0fdcc2890b2f52d8c9dafc90acc"
+    },
+    {
+      "path": "engine/engine/runtime.js",
+      "sha256": "699853c800419e829a91acdb71f12a7b50db202c8dfb73044512a1c5ea0124f3"
+    },
+    {
+      "path": "engine/LICENSE-JAX.txt",
+      "sha256": "c616dbd4408af7175ffd6d0a395ec8336bb4472b3c53624fe8f39d3abd9f69e3"
+    },
+    {
+      "path": "engine/manifest.json",
+      "sha256": "d3d1ef95d3185376e32176d26a2b4c51242f812f547745ece8bc51518927198c"
+    },
+    {
+      "path": "engine/match.mjs",
+      "sha256": "71f371ae7512de718f556710db1ea9a5623138569ba24e353605b3e29305a140"
+    },
+    {
+      "path": "engine/project.mjs",
+      "sha256": "0aba44504eb9894bf489f5e3d8e6bc1c45a41b2c2dfc585fa45253f474df280c"
+    },
+    {
+      "path": "engine/replay.mjs",
+      "sha256": "4f9fda96c2fe2dafaa8cbe982ad9a04cf255426e65cc74995834dbb981eb274b"
+    },
+    {
+      "path": "engine/shared.mjs",
+      "sha256": "30d526de7706c44f567f7f0941e403f284b87413ba8a7fa9419678c4c8858cd8"
+    },
+    {
+      "path": "entries/README.md",
+      "sha256": "fea7819e272932d571e007467c91313f4d4bf2326841139a5f3d6dcfa0baea6a"
+    },
+    {
+      "path": "MECHANICS.md",
+      "sha256": "e08424ba1fc2b82db5dd01b6910ffb395d7040a2b046077c84b9d2187339a4b6"
+    },
+    {
+      "path": "README.md",
+      "sha256": "cff46220407f03cda66b27add6d442268ffb25757ef819f44124f812960aaa3a"
+    },
+    {
+      "path": "RULES.md",
+      "sha256": "a869c1b72e01a855cc46c04b8b430acdeea4e5fb625b38bf97cc4377b743cffc"
+    },
+    {
+      "path": "tools/check-bot.mjs",
+      "sha256": "b2a6e2534e8ca753f335baa72fb1099db806eda509de08340d3f3b3b538bc342"
+    },
+    {
+      "path": "tools/check-workspace.mjs",
+      "sha256": "4ddb48a94844faa6448d95344fcaead7a288456849a3f7cb25cf825045516d69"
+    },
+    {
+      "path": "tools/compare.mjs",
+      "sha256": "1409d11e7cd3cff7940393f7d6c84f2b69155cc6963d8d4c5ce047cfe2474250"
+    },
+    {
+      "path": "tools/evaluate.mjs",
+      "sha256": "dae121a4a921eebcff7a232a84818ac3c8ee9f99078fb2f420637fbeeabc59f9"
+    },
+    {
+      "path": "tools/export.mjs",
+      "sha256": "d32e62111a7d3c9f204a87b4c913f5a5fc12de9d7d382ce474478aa5d1fd4190"
+    },
+    {
+      "path": "tools/feedback.mjs",
+      "sha256": "910e44fdb4357990f8c15acaac15d883adabe5ca68f25fb4b16e304530c7047b"
+    },
+    {
+      "path": "tools/init.mjs",
+      "sha256": "0411184e2d3cc7002956390aae4e63c039eb741d16cdcba79ca288c7b553774b"
+    },
+    {
+      "path": "tools/inspect-replay.mjs",
+      "sha256": "391730103706e749e63451c64f92b88213a97800861f6cb2edc139d61af1a1c6"
+    },
+    {
+      "path": "tools/lib/analysis.mjs",
+      "sha256": "881632e2907f9e1ae0c7baf810652c17d7c7bbd3fe504edabcbecee8776b1eea"
+    },
+    {
+      "path": "tools/lib/batch.mjs",
+      "sha256": "80d18d59ed716fd56abdbed0a2b9959acd34155f4f4d0a1bf50f7b8208a4ff04"
+    },
+    {
+      "path": "tools/lib/common.mjs",
+      "sha256": "4261689e267404ec85aa8687315622d46d5784e4e7996c833683f237eccf4719"
+    },
+    {
+      "path": "tools/lib/diagnose.mjs",
+      "sha256": "bc1d4795fcb3c7e2242b25023bbec76faf382054020c1ae26c3c33e941dffac0"
+    },
+    {
+      "path": "tools/lib/export-verify.mjs",
+      "sha256": "6fa561335b57ae4cb5c4fd708fd2d5c9029c32cdbcb5d87229657ee30ccb3296"
+    },
+    {
+      "path": "tools/lib/freeze.mjs",
+      "sha256": "c8c033f82f8fdc17619c1f1fcd9732cf7bb20bc16fe4d9bd7cedfeaa4555a2ba"
+    },
+    {
+      "path": "tools/lib/holdout.mjs",
+      "sha256": "a7371a84b887ad1b16631d0854afdbe077eb7b70d0261bb7be52a81760f4937b"
+    },
+    {
+      "path": "tools/lib/host.mjs",
+      "sha256": "e975bb38fbb19113fab9ea4725ce3c1fb7ba04bff9c9db541a802232fc7085a3"
+    },
+    {
+      "path": "tools/lib/inspect.mjs",
+      "sha256": "58b1cb428aac73a353dde80143116a21c8d754a4bc5226b1c147ffcd35cadbcc"
+    },
+    {
+      "path": "tools/lib/scores.mjs",
+      "sha256": "6e20f6b6feec109cc17ee73f67397cee6928860a8bd29d03ae393d38b4df95e1"
+    },
+    {
+      "path": "tools/lib/store.mjs",
+      "sha256": "6671d63a2e325503898302f994767f2269d81c7f227de5368c9a592ae3ce1211"
+    },
+    {
+      "path": "tools/lib/timing.mjs",
+      "sha256": "55d86b90c3cf46c5327f773d6780b7870edea75a2362ea618471c5b52b1fb140"
+    },
+    {
+      "path": "tools/lib/view.mjs",
+      "sha256": "b5b6790e31b1a9b0f9b106a3a30292013e6a69f895a99fe391731117924bb3bb"
+    },
+    {
+      "path": "tools/lib/zip.mjs",
+      "sha256": "fb854575d46412062148b1397f0c195e8b61e572a688ef8781e7f810595afaa2"
+    },
+    {
+      "path": "tools/status.mjs",
+      "sha256": "e61c931e2606178182d9df2fd13d9fdfec3470b2b97b4ce14713342fa8f9a4f7"
+    },
+    {
+      "path": "tools/verify-export.mjs",
+      "sha256": "9d5ffb96e8278182e70f049f8b8114ade5f960639fc2929aac28406f38b5b9ec"
+    },
+    {
+      "path": "verify.mjs",
+      "sha256": "e3762e6cb012a63c17fbbd610bd8eb0a0fd56ee646ca4330b429dc13451a6729"
+    }
+  ]
+}

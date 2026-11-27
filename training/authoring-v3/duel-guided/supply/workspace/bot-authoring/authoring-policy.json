@@ -1,0 +1,121 @@
+{
+  "schema": "cricket-arena/authoring-policy/5",
+  "version": "duel-guided-1.0",
+  "note": "双人 1v1 Guided 3.0.0 门槛。每批是同一 (seed,size,opponent) 交换先手 2 局；full=9x3x3x2=162 局，iteration=54 局拉丁方，version=18 局冒烟。",
+  "practice": {
+    "cap": 600,
+    "mode": "rotate",
+    "size": 18,
+    "seed": 11
+  },
+  "challenge": {
+    "cap": 1800,
+    "minValidGames": 162,
+    "minBehavioralSources": 5,
+    "minSeeds": 3,
+    "requiredSeats": [
+      0,
+      1
+    ],
+    "sizes": [
+      14,
+      18,
+      22
+    ],
+    "seeds": {
+      "list": [
+        101,
+        202,
+        303
+      ]
+    }
+  },
+  "time": {
+    "softBudgetHours": 4,
+    "note": "软时间预算只是提醒。"
+  },
+  "iteration": {
+    "seed": 101,
+    "size": 18,
+    "note": "version 固定 seed 101 size 18 x 9 对手 x 2 席=18 局。"
+  },
+  "minIterationGames": 18,
+  "plateau": {
+    "iterations": 5,
+    "confidence": 1.96,
+    "minDivergenceRate": 0.15,
+    "minDivergedGames": 3,
+    "note": "game 级 paired/噪声带证据；near-duplicate 不推进 plateau。"
+  },
+  "holdout": {
+    "cap": 1800,
+    "games": 54,
+    "mode": "rotate",
+    "poolStart": 3350000,
+    "poolEnd": 3354999,
+    "seedDerivation": "sha256(candidate-sha256 + :duel-guided-1.0-holdout: + attempt) deterministic offset; avoids 101/202/303",
+    "sizes": [
+      14,
+      18,
+      22
+    ],
+    "tiers": [
+      "rookie",
+      "midline",
+      "strong"
+    ],
+    "jobs": "auto",
+    "note": "9 对手 x 3 尺寸 x 2 席=54 局，27 批并行。"
+  },
+  "limits": {
+    "maxCandidates": 48,
+    "maxReportsPerStage": 400
+  },
+  "iterationSweep": {
+    "note": "3x3 拉丁方：每档三人各自打本档三个 seed-size 组合，合计 54 局并覆盖全部 9 个格子。",
+    "latinSquare": {
+      "rookie": [
+        [
+          101,
+          14
+        ],
+        [
+          202,
+          18
+        ],
+        [
+          303,
+          22
+        ]
+      ],
+      "midline": [
+        [
+          101,
+          18
+        ],
+        [
+          202,
+          22
+        ],
+        [
+          303,
+          14
+        ]
+      ],
+      "strong": [
+        [
+          101,
+          22
+        ],
+        [
+          202,
+          14
+        ],
+        [
+          303,
+          18
+        ]
+      ]
+    }
+  }
+}
