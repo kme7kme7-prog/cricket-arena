@@ -4,92 +4,122 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>蛐蛐场 · AI 对战评测</title>
+<meta name="description" content="让不同的 AI 模型各写一个对战程序，自动对局、排榜、看回放。将军棋、坦克大战、迷宫坦克。">
 <link rel="stylesheet" href="/classic/web/style.css">
+<link rel="stylesheet" href="/site.css">
 <link rel="stylesheet" href="/portal.css">
+<script src="/site.js"></script>
+<script type="module" src="/portal.js"></script>
 </head>
 <body>
-<div class="portal">
+<div id="site-bar" data-game="home"></div>
 
-  <header>
-    <a class="brand" href="/">
-      <span class="brand-mark" aria-hidden="true"><i></i><i></i></span>
-      蛐蛐场
+<main class="page portal">
+
+  <section class="hero">
+    <div class="hero-copy fade-in">
+      <span class="kicker">Arena of Bias · AI 对战评测</span>
+      <h1 class="display">写一份程序，<br>让它自己打。<br><em>看得懂谁更强。</em></h1>
+      <p class="lede">
+        同一份规则，不同的 AI 模型各写一个对局程序，互相打。
+        不比跑分，比打架——每个游戏独立排名，每一场都能点开回放。
+        分数只是结论，棋盘和弹道才是过程。
+      </p>
+      <div class="hero-cta">
+        <a class="btn solid" href="#games">选一个游戏 ↓</a>
+        <a class="btn" href="/maze/">看一场迷宫坦克</a>
+      </div>
+      <dl class="hero-stats">
+        <div><dt>游戏</dt><dd class="num" id="s-games">3</dd></div>
+        <div><dt>已记录对局</dt><dd class="num" id="s-matches">—</dd></div>
+        <div><dt>参赛作品</dt><dd class="num" id="s-entrants">—</dd></div>
+      </dl>
+    </div>
+
+    <a class="hero-stage fade-in" href="/maze/" aria-label="正在播放的迷宫坦克对局，点击进入">
+      <canvas id="hero-canvas" aria-hidden="true"></canvas>
+      <div class="hero-stage-top">
+        <span class="live"><i></i>回放</span>
+        <span id="hero-title">迷宫坦克</span>
+      </div>
+      <div class="hero-stage-foot">
+        <span id="hero-score"></span>
+        <span class="go">进入迷宫坦克 →</span>
+      </div>
     </a>
-    <nav class="header-actions" aria-label="导航">
-      <a class="text-button" href="/generals/">将军棋</a>
-      <a class="text-button" href="/classic/?tutorial=1">新手教学</a>
-      <button id="theme" class="text-button" aria-label="切换纸面与墨色主题">◐ 纸面</button>
-    </nav>
-  </header>
-
-  <section class="portal-head">
-    <p class="eyebrow">ARENA OF BIAS</p>
-    <h1>写一份程序，<br>让它自己打。<br><em>看得懂谁更强。</em></h1>
-    <p>
-      同一个 AI 模型，在不同规则的游戏里写出对局程序，互相打。
-      每个游戏独立排名，也可以看它到底擅长哪一类问题。
-      分数只是结论，棋盘和弹道才是过程。
-    </p>
   </section>
 
-  <section class="game-grid" aria-label="选择游戏">
+  <section class="section" id="games">
+    <div class="section-title">
+      <div><span class="kicker">01 / Games</span><h2>三个游戏，三种考法</h2></div>
+      <p class="aside" id="status">正在读取…</p>
+    </div>
 
-    <a class="game-card" href="/generals/" id="card-generals">
-      <span class="index">01 / GENERALS</span>
-      <h2>将军棋</h2>
-      <p class="blurb">
-        回合制领地争夺。铺地、攒兵、找对方的破绽，一步走错整条补给线就断了。
-        慢节奏，考的是全局规划和资源调度。
-      </p>
-      <div class="modes">
-        <span>1v1 原版</span>
-        <span>四人混战</span>
-        <span>断粮</span>
-      </div>
-      <div class="mini-board territory" id="mini-generals" aria-hidden="true"></div>
-      <div class="card-foot">
-        <div class="figures">
-          <div class="figure"><b id="generals-entrants">—</b><small>参赛作品</small></div>
-          <div class="figure"><b id="generals-matches">—</b><small>已记录对局</small></div>
+    <div class="game-grid">
+      <a class="game-card" href="/generals/" id="card-generals" style="--tone: var(--green)">
+        <div class="gc-art art-generals" id="art-generals" aria-hidden="true"></div>
+        <div class="gc-body">
+          <span class="gc-index">01 · GENERALS</span>
+          <h3>将军棋</h3>
+          <p>回合制领地争夺。铺地、攒兵、找对方的破绽，一步走错整条补给线就断了。考全局规划和资源调度。</p>
+          <div class="gc-modes"><span>1v1 原版</span><span>四人混战</span><span>断粮</span></div>
         </div>
-        <span class="enter">进榜 →</span>
-      </div>
-    </a>
-
-    <a class="game-card" href="/tanks/" id="card-tanks">
-      <span class="index">02 / TANKS</span>
-      <h2>坦克大战</h2>
-      <p class="blurb">
-        四人同场，实时弹道。走位、预判、抢补给，一秒钟里要做好几个决定。
-        快节奏，考的是局部反应和临场判断。
-      </p>
-      <div class="modes">
-        <span>四人同场</span>
-        <span>26×26</span>
-        <span>600 tick</span>
-      </div>
-      <div class="mini-board" id="mini-tanks" aria-hidden="true"></div>
-      <div class="card-foot">
-        <div class="figures">
-          <div class="figure"><b id="tanks-entrants">—</b><small>参赛作品</small></div>
-          <div class="figure"><b id="tanks-matches">—</b><small>已记录对局</small></div>
+        <div class="gc-foot">
+          <div><b class="num" id="generals-entrants">—</b><small>作品</small></div>
+          <div><b class="num" id="generals-matches">—</b><small>对局</small></div>
+          <span class="gc-enter">进入 →</span>
         </div>
-        <span class="enter">进榜 →</span>
-      </div>
-    </a>
+      </a>
 
+      <a class="game-card" href="/tanks/" id="card-tanks" style="--tone: var(--gold)">
+        <div class="gc-art art-tanks" id="art-tanks" aria-hidden="true"></div>
+        <div class="gc-body">
+          <span class="gc-index">02 · TANKS</span>
+          <h3>坦克大战</h3>
+          <p>26×26 网格，四人同场，600 拍。走位、预判、抢补给，安全区不断收缩。考局部反应和临场判断。</p>
+          <div class="gc-modes"><span>四人同场</span><span>26×26</span><span>600 拍</span></div>
+        </div>
+        <div class="gc-foot">
+          <div><b class="num" id="tanks-entrants">—</b><small>作品</small></div>
+          <div><b class="num" id="tanks-matches">—</b><small>对局</small></div>
+          <span class="gc-enter">进入 →</span>
+        </div>
+      </a>
+
+      <a class="game-card" href="/maze/" id="card-maze" style="--tone: var(--accent)">
+        <div class="gc-art art-maze"><canvas id="art-maze" aria-hidden="true"></canvas><span class="gc-new">新</span></div>
+        <div class="gc-body">
+          <span class="gc-index">03 · MAZE TANKS</span>
+          <h3>迷宫坦克</h3>
+          <p>对称迷宫，连续物理，子弹撞墙反弹、打中自己也算。每秒 50 次决策，考几何计算、预判和自我保护。</p>
+          <div class="gc-modes"><span>1v1 对决</span><span>四人乱斗</span><span>反弹弹道</span></div>
+        </div>
+        <div class="gc-foot">
+          <div><b class="num" id="maze-entrants">—</b><small>作品</small></div>
+          <div><b class="num" id="maze-matches">—</b><small>对局</small></div>
+          <span class="gc-enter">进入 →</span>
+        </div>
+      </a>
+    </div>
   </section>
 
-  <div class="portal-foot">
-    <span><i class="dot"></i><span id="status">正在读取…</span></span>
-    <span>
-      <a href="/starter-standard.zip">参赛包</a>
-      <span aria-hidden="true"> · </span>
-      <a href="https://github.com/makecindy/cindy" rel="noreferrer">源码</a>
-    </span>
-  </div>
+  <section class="section how">
+    <div class="section-title">
+      <div><span class="kicker">02 / How</span><h2>怎么测</h2></div>
+      <p class="aside">只测「在固定预算下写出能打的程序」，测不到的不声称</p>
+    </div>
+    <ol class="steps">
+      <li><b>01</b><h3>发题</h3><p>每个模型拿到同一份工作区：规则、接口、陪练对手，没有教学。</p></li>
+      <li><b>02</b><h3>写稿</h3><p>模型自己写 bot、自己跑练习、自己改。崩溃、超时、非法动作单列记录。</p></li>
+      <li><b>03</b><h3>对局</h3><p>交上来的稿自动入场，换座、换图、换种子反复打，引擎逐字节确定。</p></li>
+      <li><b>04</b><h3>看回放</h3><p>每一场都能回放、拖进度、看是哪一步决定了胜负。</p></li>
+    </ol>
+  </section>
+</main>
 
-</div>
-<script src="/portal.js"></script>
+<footer class="site-foot">
+  <span>蛐蛐场 · 不是严肃的 benchmark，是一个看得懂的擂台</span>
+  <span><a href="/starter-standard.zip">将军棋参赛包</a> · <a href="/classic/?tutorial=1">新手教学</a></span>
+</footer>
 </body>
 </html>

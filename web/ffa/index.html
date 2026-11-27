@@ -6,6 +6,7 @@
   <title>四人混战 · 蛐蛐场</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/classic/web/style.css">
+  <link rel="stylesheet" href="/site.css">
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/ffa/style.css">
   <script>
@@ -15,22 +16,11 @@
         t === 'ink' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches) ? 'ink' : 'paper';
     } catch {}
   </script>
+  <script src="/site.js"></script>
 </head>
 <body>
-<header class="top">
-  <div class="wrap">
-    <a class="brand" href="/" aria-label="返回蛐蛐场观赛室">
-      <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>蛐蛐场
-    </a>
-    <nav class="top-links" aria-label="站点导航">
-      <a href="/">观赛室</a>
-      <a href="/ladder/">Elo 天梯</a>
-      <a href="/ffa/" aria-current="page">四人混战</a>
-      <a href="/classic/">真人与多人场 ↗</a>
-      <button id="theme" class="text-button" aria-label="切换纸面与墨色主题">◐ 纸面</button>
-    </nav>
-  </div>
-</header>
+<div id="site-bar" data-game="generals"></div>
+<button id="theme" type="button" hidden aria-hidden="true"></button><!-- 主题按钮在全站顶栏里；这个隐藏按钮保留本页的重画逻辑 -->
 
 <main class="wrap">
   <div class="page-head">

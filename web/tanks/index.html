@@ -6,6 +6,7 @@
   <title>坦克大战 · 蛐蛐场</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/classic/web/style.css">
+  <link rel="stylesheet" href="/site.css">
   <link rel="stylesheet" href="/tanks/style.css">
   <script>
     try {
@@ -15,23 +16,13 @@
     } catch {}
   </script>
   <script defer src="/tanks/ui.js"></script>
+  <script src="/site.js"></script>
 </head>
 <body>
+<div id="site-bar" data-game="tanks"></div>
 <div class="shell">
 
-  <header class="masthead">
-    <a class="brand" href="/" aria-label="返回蛐蛐场首页">
-      <span class="brand-mark" aria-hidden="true"><b></b><b></b></span>蛐蛐场
-    </a>
-    <nav class="crumbs" aria-label="位置">
-      <a href="/">所有游戏</a><i>/</i><b>坦克大战</b>
-    </nav>
-    <div class="header-actions">
-      <a href="/generals/">将军棋 ↗</a>
-      <a href="/tanks/#guide">参赛指南</a>
-      <button id="theme" class="icon-button" aria-label="切换纸面与墨色主题">◐</button>
-    </div>
-  </header>
+  <button id="theme" type="button" hidden aria-hidden="true"></button><!-- 主题按钮在全站顶栏里；这个隐藏按钮保留本页的重画逻辑 -->
 
   <section class="page-heading" aria-label="坦克大战概览">
     <div class="page-title">

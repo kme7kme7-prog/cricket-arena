@@ -1,310 +1,129 @@
-/* 平台入口页样式。
-   只使用 web/classic/web/style.css 里已有的变量，不新增任何色值。
-   排版沿用天梯页的编号体系（01 / 02），保持全市一致的观感。 */
+/* 平台入口页。设计层见 /site.css。 */
 
-.portal {
-  max-width: 1180px;
-  margin: 0 auto;
-  padding: 0 clamp(18px, 3vw, 48px) 64px;
-}
+.portal { padding-top: clamp(26px, 4vw, 56px); }
 
-.portal header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-  height: 76px;
-  border-bottom: 1px solid var(--line);
-}
+/* ---------------------------------------------------------------- hero */
 
-.portal .brand {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  font-size: 17px;
-  letter-spacing: 0.02em;
-}
-
-.portal .brand-mark {
+.hero {
   display: grid;
-  gap: 4px;
-  transform: skewY(-11deg);
-  width: 33px;
-}
-
-.portal .brand-mark i {
-  display: block;
-  width: 30px;
-  height: 7px;
-  background: #829a77;
-  transform: skewX(-12deg);
-}
-
-.portal .brand-mark i:nth-child(2) {
-  background: #bb8861;
-  transform: translateX(-4px) skewX(-12deg);
-}
-
-.portal .header-actions {
-  display: flex;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr);
+  gap: clamp(28px, 4vw, 64px);
   align-items: center;
-  gap: 22px;
 }
+.hero-copy { display: flex; flex-direction: column; gap: 22px; }
+.hero-copy h1 { font-size: clamp(36px, 4.6vw, 64px); line-height: 1.22; }
+.hero-copy h1 em { font-style: normal; color: var(--accent); white-space: nowrap; }
+.hero-cta { display: flex; gap: 10px; flex-wrap: wrap; }
+.hero-stats { display: flex; gap: clamp(20px, 3vw, 40px); margin: 6px 0 0; padding-top: 18px; border-top: 1px solid var(--line); }
+.hero-stats dt { font-size: 11px; letter-spacing: .16em; color: var(--muted); }
+.hero-stats dd { margin: 4px 0 0; font-family: var(--serif); font-size: 30px; color: var(--ink-strong); line-height: 1.1; }
 
-/* ---- 主标题 ---- */
-
-.portal-head {
-  padding: clamp(40px, 6vw, 82px) 0 clamp(28px, 4vw, 44px);
-}
-
-.portal-head .eyebrow {
-  font-size: 10px;
-  letter-spacing: 0.2em;
-  color: var(--muted);
-}
-
-.portal-head h1 {
-  font-family: Georgia, 'Songti SC', SimSun, serif;
-  font-weight: 400;
-  font-size: clamp(32px, 4vw, 54px);
-  line-height: 1.34;
-  margin: 20px 0 0;
-  max-width: 15ch;
-  text-wrap: balance;
-}
-
-.portal-head h1 em {
-  font-style: normal;
-  color: var(--accent);
-  white-space: nowrap;
-}
-
-.portal-head p {
-  margin-top: 22px;
-  max-width: 46ch;
-  font-size: 13px;
-  line-height: 1.95;
-  color: var(--muted);
-}
-
-/* ---- 游戏卡片 ---- */
-
-.game-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-  gap: clamp(18px, 2.4vw, 30px);
-}
-
-.game-card {
+.hero-stage {
   position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-  padding: clamp(24px, 3vw, 36px);
+  display: block;
+  aspect-ratio: 5 / 4;
+  border-radius: 16px;
+  overflow: hidden;
+  background: #0b100d;
+  box-shadow: 0 0 0 1px #0000004d, 0 30px 70px -28px #0b100dd9, 0 2px 0 #ffffff12 inset;
+  transition: transform .3s, box-shadow .3s;
+  isolation: isolate;
+}
+.hero-stage:hover { transform: translateY(-3px); box-shadow: 0 0 0 1px #0000004d, 0 40px 80px -28px #0b100df0; }
+.hero-stage canvas {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  border: 0; outline: 0; box-shadow: none; background: transparent; aspect-ratio: auto; max-height: none;
+}
+.hero-stage-top, .hero-stage-foot {
+  position: absolute; left: 14px; right: 14px; z-index: 2;
+  display: flex; justify-content: space-between; align-items: center; gap: 10px;
+  font-size: 12px; color: var(--stage-ink); pointer-events: none;
+}
+.hero-stage-top { top: 14px; }
+.hero-stage-foot { bottom: 14px; }
+.hero-stage-top > span, .hero-stage-foot > span {
+  background: #0b100dc2; border: 1px solid #ffffff14; border-radius: 999px; padding: 4px 11px; backdrop-filter: blur(6px);
+}
+.live { display: inline-flex; align-items: center; gap: 7px; letter-spacing: .12em; }
+.live i { width: 7px; height: 7px; border-radius: 50%; background: #ef6f53; box-shadow: 0 0 10px #ef6f53; animation: pulse 1.4s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .35; } }
+.hero-stage-foot .go { color: #fff; }
+#hero-score { font-variant-numeric: tabular-nums; }
+#hero-score:empty { display: none; }
+
+/* --------------------------------------------------------------- games */
+
+.game-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(14px, 2vw, 24px); }
+.game-card {
+  --tone: var(--accent);
+  position: relative;
+  display: flex; flex-direction: column;
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 3px;
-  text-decoration: none;
+  border-radius: 14px;
+  box-shadow: var(--lift);
+  overflow: hidden;
   color: inherit;
-  transition: border-color 0.2s, transform 0.2s;
+  transition: transform .2s, box-shadow .2s, border-color .2s;
 }
+.game-card:hover { transform: translateY(-4px); box-shadow: var(--lift-hover); border-color: var(--line-strong); }
+.game-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+.game-card::after { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: var(--tone); }
 
-.game-card:hover {
-  border-color: var(--muted);
-  transform: translateY(-2px);
+.gc-art { position: relative; height: 168px; border-bottom: 1px solid var(--line); overflow: hidden; }
+.gc-art canvas { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; outline: 0; box-shadow: none; aspect-ratio: auto; max-height: none; background: transparent; }
+.gc-new { position: absolute; right: 12px; top: 12px; font-size: 11px; color: #fff; background: var(--accent); padding: 2px 9px; border-radius: 999px; letter-spacing: .1em; }
+
+.art-generals, .art-tanks { display: grid; place-items: center; background: color-mix(in srgb, var(--tone) 7%, var(--paper)); }
+.art-generals .grid, .art-tanks .grid { display: grid; gap: 3px; transform: rotate(-8deg) scale(1.08); }
+.art-generals .grid { grid-template-columns: repeat(11, 13px); }
+.art-tanks .grid { grid-template-columns: repeat(11, 13px); }
+.grid i { width: 13px; height: 13px; border-radius: 2px; background: color-mix(in srgb, var(--ink) 7%, transparent); display: block; }
+.grid i.w { background: color-mix(in srgb, var(--ink) 30%, transparent); }
+.grid i.a { background: #6f8f6f; }
+.grid i.b { background: #b9674f; }
+.grid i.A { background: #3f5b46; box-shadow: inset 0 0 0 2px #f8f5e7; }
+.grid i.B { background: #8c3f2c; box-shadow: inset 0 0 0 2px #f8f5e7; }
+.grid i.c { background: transparent; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ink) 45%, transparent); }
+.grid i.t1 { background: #c58b3a; border-radius: 4px; }
+.grid i.t2 { background: #5f8f9d; border-radius: 4px; }
+.grid i.t3 { background: #9a7fbf; border-radius: 4px; }
+.grid i.t4 { background: #b9674f; border-radius: 4px; }
+.grid i.s { background: #e8c26a; border-radius: 50%; transform: scale(.45); }
+.grid i.z { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.art-maze { background: #0f1612; }
+
+.gc-body { padding: 20px 22px 6px; display: flex; flex-direction: column; gap: 10px; flex: 1; }
+.gc-index { font: italic 12px var(--serif); color: var(--tone); letter-spacing: .1em; }
+.gc-body h3 { font-family: var(--serif); font-weight: 400; font-size: 28px; color: var(--ink-strong); margin: 0; }
+.gc-body p { font-size: 13.5px; color: var(--muted); line-height: 1.8; margin: 0; }
+.gc-modes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.gc-modes span { font-size: 11.5px; padding: 3px 9px; border-radius: 999px; background: var(--soft); color: var(--ink); }
+.gc-foot { display: flex; align-items: flex-end; gap: 22px; padding: 14px 22px 18px; margin-top: 12px; border-top: 1px solid var(--line); }
+.gc-foot b { display: block; font-family: var(--serif); font-weight: 400; font-size: 24px; color: var(--ink-strong); line-height: 1.1; }
+.gc-foot small { font-size: 11px; letter-spacing: .14em; color: var(--muted); }
+.gc-enter { margin-left: auto; font-size: 13px; color: var(--tone); font-weight: 600; transition: transform .2s; }
+.game-card:hover .gc-enter { transform: translateX(4px); }
+.game-card.pending .gc-enter { color: var(--faint); }
+
+/* ----------------------------------------------------------------- how */
+
+.steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+.steps li { padding: 20px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); box-shadow: var(--lift); }
+.steps b { font: italic 26px var(--serif); color: var(--accent); }
+.steps h3 { font-family: var(--serif); font-weight: 400; font-size: 20px; margin: 6px 0 8px !important; color: var(--ink-strong); }
+.steps p { font-size: 13px; color: var(--muted); line-height: 1.75; margin: 0; }
+
+/* ---------------------------------------------------------- responsive */
+
+@media (max-width: 1040px) {
+  .hero { grid-template-columns: 1fr; }
+  .game-grid { grid-template-columns: 1fr 1fr; }
+  .game-card:last-child { grid-column: 1 / -1; }
+  .steps { grid-template-columns: 1fr 1fr; }
 }
-
-.game-card:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 4px;
-}
-
-.game-card .index {
-  font: italic 13px Georgia, serif;
-  color: var(--accent);
-  letter-spacing: 0.08em;
-}
-
-.game-card h2 {
-  font-family: Georgia, 'Songti SC', SimSun, serif;
-  font-weight: 400;
-  font-size: clamp(26px, 2.6vw, 34px);
-  line-height: 1.3;
-  margin: 0;
-}
-
-.game-card .blurb {
-  font-size: 13px;
-  line-height: 1.9;
-  color: var(--muted);
-  margin: 0;
-}
-
-.game-card .modes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 2px;
-}
-
-.game-card .modes span {
-  font-size: 11px;
-  letter-spacing: 0.04em;
-  padding: 4px 9px;
-  border: 1px solid var(--line);
-  border-radius: 3px;
-  color: var(--muted);
-}
-
-.game-card .card-foot {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px;
-  margin-top: auto;
-  padding-top: 18px;
-  border-top: 1px solid var(--line);
-}
-
-.game-card .figures {
-  display: flex;
-  gap: 26px;
-}
-
-.game-card .figure b {
-  display: block;
-  font-size: 22px;
-  font-weight: 400;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.2;
-}
-
-.game-card .figure small {
-  display: block;
-  font-size: 10px;
-  letter-spacing: 0.12em;
-  color: var(--muted);
-  margin-top: 5px;
-}
-
-.game-card .enter {
-  font-size: 13px;
-  color: var(--accent);
-  white-space: nowrap;
-}
-
-/* 坦克卡片的缩略示意：小方块阵列，不用图片 */
-.mini-board {
-  display: grid;
-  grid-template-columns: repeat(9, 1fr);
-  gap: 2px;
-  width: 100%;
-  max-width: 132px;
-  aspect-ratio: 1;
-  margin-top: 4px;
-}
-
-.mini-board i {
-  display: block;
-  background: var(--soft);
-  border-radius: 1px;
-}
-
-.mini-board i.wall {
-  background: var(--line);
-}
-
-.mini-board i.blue {
-  background: #7e93b8;
-}
-
-.mini-board i.red {
-  background: var(--accent);
-}
-
-.mini-board i.gold {
-  background: #c9a961;
-}
-
-/* 将军棋的领地示意：同尺寸，但用领地色块与城池符号 */
-.mini-board.territory i.city {
-  background: var(--soft);
-  box-shadow: inset 0 0 0 1px var(--muted);
-}
-
-.mini-board.territory i.general {
-  background: var(--ink);
-  box-shadow: inset 0 0 0 2px var(--panel);
-}
-
-/* ---- 状态行 ---- */
-
-.portal-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 18px;
-  flex-wrap: wrap;
-  margin-top: clamp(34px, 5vw, 56px);
-  padding-top: 22px;
-  border-top: 1px solid var(--line);
-  font-size: 12px;
-  color: var(--muted);
-}
-
-.portal-foot .dot {
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #819671;
-  margin-right: 8px;
-  vertical-align: middle;
-}
-
-.portal-foot a {
-  color: var(--accent);
-  text-decoration: none;
-}
-
-.portal-foot a:hover {
-  text-decoration: underline;
-}
-
-/* ---- 窄屏 ---- */
-
-@media (max-width: 720px) {
-  .portal header {
-    height: 62px;
-  }
-
-  .portal .brand {
-    font-size: 14px;
-  }
-
-  .portal .header-actions {
-    gap: 14px;
-  }
-
-  .portal-head {
-    padding: 34px 0 26px;
-  }
-
-  .game-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .game-card {
-    padding: 22px;
-  }
-
-  .game-card .card-foot {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 14px;
-  }
-
-  .mini-board {
-    max-width: 96px;
-  }
+@media (max-width: 640px) {
+  .game-grid, .steps { grid-template-columns: 1fr; }
+  .hero-stats dd { font-size: 24px; }
+  .hero-copy h1 em { white-space: normal; }
 }
