@@ -17,6 +17,8 @@ const {summarizeRows} = await import(
   pathToFileURL(path.join(WS, 'tools/lib/scores.mjs')).href);
 const {hash, TIERS, tierRoster} = await import(
   pathToFileURL(path.join(WS, 'tools/lib/common.mjs')).href);
+const {narrate} = await import(
+  pathToFileURL(path.join(WS, 'tools/lib/diagnose.mjs')).href);
 const {default: E} = await import(
   pathToFileURL(path.join(WS, 'engine/engine/core.js')).href);
 
@@ -321,6 +323,32 @@ check('analysis separates noise-confirmed benchmark from higher nominal best',
   benchScan.nominalBest?.benchmark_kind === 'nominal-best',
   'benchmark ' + (benchScan.best?.sha256 || '').slice(0, 4) + ', nominal ' + (benchScan.nominalBest?.sha256 || '').slice(0, 4));
 
+const evaluateUnknown = spawnSync(process.execPath,
+  [path.join(WS, 'tools/evaluate.mjs'), '--entry', 'unit-test', '--stage', 'challenge', '--feedback'],
+  {cwd: WS, encoding: 'utf8', windowsHide: true, timeout: 10000});
+const evaluateUnknownText = (evaluateUnknown.stdout || '') + (evaluateUnknown.stderr || '');
+check('evaluate rejects an unknown --feedback flag before running any games',
+  evaluateUnknown.status !== 0 && evaluateUnknownText.includes('未知参数 --feedback') && evaluateUnknownText.includes('用法'),
+  'exit ' + evaluateUnknown.status);
+
+const minimalAnalysis = {
+  tiers: {},
+  elimination: {buckets: {'[0,200)': 0, '[200,800)': 0, '[800+)': 0, survived: 0}, before400: 0, earliest: null, deaths: 0, unknown: 0},
+  endgame: {sudden_death_games: 0, attrition_games: 0, sudden_death_decap_wins: 0, sudden_death_decap_losses: 0,
+    turn_limit: 0, adjudicated_win: 0, adjudicated_loss: 0, true_tie: 0, eliminated_before_limit: 0},
+  rivals: [{id: 'sol61', label: 'sol61', tier: 'strong', games: 1, rate: 0, kills: 0, decapitations: 0,
+    diedAt: [], outcomeDistribution: {}}],
+  fingerprint: {games: 0},
+  reviewGames: [],
+};
+const diagnosisOutput = narrate([{rivals: ['sol61'], points: 0, reason: 'done', land: 0, army: 0, myKills: 0}], cfg, minimalAnalysis).join('\n');
+const feedbackSource = fs.readFileSync(path.join(WS, 'tools/feedback.mjs'), 'utf8');
+const diagnoseSource = fs.readFileSync(path.join(WS, 'tools/lib/diagnose.mjs'), 'utf8');
+check('diagnosis and feedback recommend modern --focus rather than legacy --opponents',
+  diagnosisOutput.includes('--focus opponent=sol61') && !diagnosisOutput.includes('--opponents') &&
+  !feedbackSource.includes('--opponents') && !diagnoseSource.includes('--opponents'),
+  diagnosisOutput.split('\n').find(line => line.includes('--focus')) || 'no focus line');
+
 const verifyExport = path.join(WS, 'tools/verify-export.mjs');
 const verifyUsages = [[], ['--unknown'], ['--entry']].map(argv => {
   const result = spawnSync(process.execPath, [verifyExport, ...argv],
@@ -340,9 +368,19 @@ try {
   const legalBot = path.join(tmp, 'legal-bot.js');
   const badBot = path.join(tmp, 'bad-bot.js');
   const replayFile = path.join(tmp, 'legal-replay.json');
-  tempFiles.push(legalBot, badBot, replayFile);
+  const fakeExportVerify = path.join(tmp, 'verify-export.mjs');
+  tempFiles.push(legalBot, badBot, replayFile, fakeExportVerify);
   fs.writeFileSync(legalBot, 'module.exports.act = () => [1,0,0,0,0];\n', 'utf8');
   fs.writeFileSync(badBot, 'module.exports.act = () => [0,0,0,-1,0];\n', 'utf8');
+  fs.writeFileSync(fakeExportVerify, 'console.log("fixture export ok");\n', 'utf8');
+
+  const passingExport = spawnSync(process.execPath, [verifyExport, tmp],
+    {cwd: WS, encoding: 'utf8', windowsHide: true, timeout: 10000});
+  const passingExportText = (passingExport.stdout || '') + (passingExport.stderr || '');
+  check('verify-export PASS explains that the host reruns the 108 games independently',
+    passingExport.status === 0 && passingExportText.includes('PASS host intake') &&
+    passingExportText.includes('提示：verify-export 只验证本地提交包与证据链完整性，不会重跑 108 局；正式成绩以主持端在冻结环境下独立重跑为准。'),
+    'exit ' + passingExport.status);
 
   const checkBot = path.join(WS, 'tools/check-bot.mjs');
   const runBot = file => spawnSync(process.execPath,

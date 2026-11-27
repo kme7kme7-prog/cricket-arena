@@ -94,7 +94,7 @@
     },
     {
       "path": "MECHANICS.md",
-      "sha256": "996d3805fdcf40e24cf36c709d52eeb8e95bfca6aeb8e308e4d65a7bffc1c9c8"
+      "sha256": "290aa1a292cdd9b7e21459ad9a25566826b6c6e84129217fa13ea94ffa3bd947"
     },
     {
       "path": "README.md",
@@ -242,7 +242,7 @@
     },
     {
       "path": "tools/evaluate.mjs",
-      "sha256": "add948b387d68cc66d5be6b77b71b8bf2185679bc33338a4fc2b0970a54c7e7b"
+      "sha256": "d5a565fec5182e84d3f46455fda822fa9155673b85cd28a9353676b6ad524d35"
     },
     {
       "path": "tools/export.mjs",
@@ -282,7 +282,7 @@
     },
     {
       "path": "tools/lib/diagnose.mjs",
-      "sha256": "e8610535d3aaa3c28a9f9af012a8009870b27ec3f55f00a1cdfa5fccc6fb9f93"
+      "sha256": "72b17bdf20fc77afa84e87c0444ac916d1ec5593b023e92f6147de8987824e6e"
     },
     {
       "path": "tools/lib/export-verify.mjs",
@@ -342,7 +342,7 @@
     },
     {
       "path": "tools/verify-export.mjs",
-      "sha256": "ff8d1c58af0ed842c1c8375b4cc5ac4554c64a8cb44aebf1a1093c089ae73117"
+      "sha256": "9aaa81851c647ff112bc340dd560092f3095af635591e90b78356f63c294e47b"
     },
     {
       "path": "verify.mjs",

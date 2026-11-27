@@ -6,6 +6,27 @@ import {entryDir,hash,readCandidate} from './lib/common.mjs';
 import {timeLine} from './lib/timing.mjs';
 import {summarizeRows} from './lib/scores.mjs';
 
+const EVALUATE_FLAGS = new Set(['entry', 'stage', 'sweep', 'focus', 'tier', 'seed', 'size',
+  'opponents', 'retry', 'mode', 'jobs']);
+
+function usage() {
+  return '用法: node tools/evaluate.mjs --entry <作品> --stage <practice|challenge> ' +
+    '[--sweep version|iteration|full] [--focus key=value,...] [--tier rookie|midline|strong] ' +
+    '[--seed N] [--size 14|18|22] [--opponents a,b,c] [--retry 1-99] [--mode rotate|all] [--jobs 1-16]';
+}
+
+function validateCli(argv) {
+  for (let i = 0; i < argv.length; i++) {
+    const token = argv[i];
+    if (!token.startsWith('--')) throw new Error('多余的位置参数 ' + token + '\n' + usage());
+    const key = token.slice(2);
+    if (!EVALUATE_FLAGS.has(key)) throw new Error('未知参数 ' + token + '\n' + usage());
+    if (argv[i + 1] === undefined || argv[i + 1].startsWith('--')) throw new Error(token + ' 后面需要值\n' + usage());
+    i++;
+  }
+  return argv;
+}
+
 // --sweep version : the fixed iteration boards (one seed, one size, three tiers).
 //                   Cheap enough to run after every change, and always the same
 //                   boards so two versions can be compared head to head.
@@ -150,8 +171,8 @@ function printCompactSummary(completed, sweep) {
 }
 
 async function main() {
+  const args = parsePair(validateCli(process.argv.slice(2)));
   checkWorkspace();
-  const args = parsePair(process.argv.slice(2));
   if (!['practice', 'challenge'].includes(args.stage)) throw new Error('--stage 只能是 practice 或 challenge');
   const mode = args.mode ? String(args.mode) : undefined;
   if (mode && !['rotate', 'all'].includes(mode)) throw new Error('--mode 只能是 rotate 或 all');
@@ -173,6 +194,7 @@ async function main() {
   if (concurrency > 1 && batchesPlan.length > 1) {
     console.log('并行评测：' + concurrency + ' 路并发 × ' + batchesPlan.length + ' 批（日志由单进程写入，不会串行损坏）。');
   }
+  const initialSource = readCandidate(args.entry).sha256;
 
   let total = 0, faults = 0, done = 0;
   const completed = [];
@@ -211,6 +233,11 @@ async function main() {
 
   const dir = entryDir(args.entry);
   const source = hash(readCandidate(args.entry).bytes);
+  if (source !== initialSource) {
+    console.log('');
+    console.log('*** 注意：运行期间 bot.js 源文件已发生变化（运行前 ' + initialSource.slice(0, 12) +
+      ' -> 当前 ' + source.slice(0, 12) + '），本次结果对应的是启动时快照 ***');
+  }
   const rows = sourceLedger(dir).filter(row => row.sha256 === source);
   const me = rows[0];
   const coverage = coverageCheck(me, cfg);

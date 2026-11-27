@@ -688,8 +688,8 @@ export function narrate(games, cfg, analysis = analyzeGames(games, cfg)) {
   const weakest = analysis.rivals[0];
   const next = [];
   if (weakest) next.push('先把 ' + weakest.label + '（对它得分率 ' + pct(weakest.rate) +
-    '）当主目标，用 --opponents ' + [weakest.id, ...analysis.rivals.slice(1, 3).map(r => r.id)].join(',') +
-    ' 固定对手，改动前后的差值才可比。');
+    '）当主目标，用 --focus opponent=' + weakest.id +
+    ' 定向测量；它会固定该对手所在档三人组，改动前后的差值才可比。');
   if (swallowed.length) next.push('给「找主城并集兵」单独立一层逻辑：边境只留守军，后方兵力沿最短路送到敌方主城；判断标准是「我是否在 1,800 回合内拿下过任意主城」。');
   if (suddenGames.length || early.length) {
     next.push('主城出兵按协议语义调整：每次移动只能全出（split=0，协议自动留 1）或派出一半（split=1，floor 一半），无法指定精确留守数值；若 split=1 后主城留守仍偏低，应暂缓从主城出兵、等待偶数回合产兵脉冲，或改从非主城格调兵。');

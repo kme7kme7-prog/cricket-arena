@@ -130,6 +130,7 @@ function main() {
     if (result.status !== 0) throw new Error((result.stderr || 'export verify failed').trim());
     console.log('PASS host intake: verified ' + path.basename(dir) +
       (args.entry ? '（--entry ' + args.entry + ' 最新导出）' : ''));
+    console.log('提示：verify-export 只验证本地提交包与证据链完整性，不会重跑 108 局；正式成绩以主持端在冻结环境下独立重跑为准。');
   } finally {
     fs.rmSync(scratch, {recursive: true, force: true});
   }
