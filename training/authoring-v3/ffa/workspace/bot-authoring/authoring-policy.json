@@ -1,6 +1,6 @@
 {
   "schema": "cricket-arena/authoring-policy/5",
-  "version": "ffa-guided-1.1",
+  "version": "ffa-guided-1.2",
   "note": "门槛数字只写在这里，工具不把数字藏在代码里。四人局每批是本人 + 三名陪练、rotate 把本人四个席位各打一次，所以每批 4 局；9 陪练 × 3 种子 × 3 尺寸 = 27 批 = 108 局，minValidGames 与覆盖要求因此完全等价。guided v1 中这些数字是主持端信任结果所需的测量证据与 readiness 信号，不是形式盖章；tools/status.mjs 打印同一份数字，tools/export.mjs 用同一份数字判断 ready 或在 --force 下明确标记证据缺失。",
   "practice": {
     "cap": 600,
@@ -58,5 +58,22 @@
   "limits": {
     "maxCandidates": 48,
     "maxReportsPerStage": 400
+  },
+  "iterationSweep": {
+    "note": "--sweep iteration：对角分层中等测量。3 个种子与 3 种尺寸对角配对 (101,14)(202,18)(303,22)，每个组合打三档各一批，共 9 批 36 局。一次覆盖全部种子/尺寸/档位，成本约为全量 1/3，是日常迭代决策的推荐信号；version 12 局降级为冒烟/灾难探测器。",
+    "pairs": [
+      [
+        101,
+        14
+      ],
+      [
+        202,
+        18
+      ],
+      [
+        303,
+        22
+      ]
+    ]
   }
 }

@@ -14,12 +14,14 @@
 
 ```
 改 bot.js
-node tools/evaluate.mjs --entry <作品> --stage challenge --sweep version   # 固定 12 局，版本间可比；自动并行，勿手写多进程
+node tools/evaluate.mjs --entry <作品> --stage challenge --sweep iteration # 36 局对角分层，迭代决策信号；自动并行，勿手写多进程
 node tools/feedback.mjs --entry <作品>                                     # 输给谁、哪回合丢城、行为指纹、下一步建议
 node tools/status.mjs --entry <作品>                                       # 竞争力、迭代证据、交付准备、下一步
 ```
 
-12 局固定板只是迭代信号，108 局全量才是交付测量；版本间比较看轨迹里的 paired 标注。软时间预算只是防死循环提醒，不是限制。侧挂 harness 可探索但不计官方证据。
+测量分三层：version 12 局固定板只作冒烟/灾难探测，iteration 36 局对角分层是日常迭代决策信号，full 108 局全量是交付测量；版本间比较看轨迹里的 paired 标注与全量/分层/窄板口径，窄板极值不作基准。软时间预算只是防死循环提醒，不是限制。侧挂 harness 可探索但不计官方证据。
+
+陪练源码可读的边界：可以研究陪练的思路、战术与参数直觉来理解训练环境，但**不得复制陪练源码或其主体段落进自己的 bot**——交付的是独立作品，克隆陪练按作弊处理。借鉴的判断标准：合上书能自己写出来的是理解，照着抄的是克隆。
 
 完整主流程：
 

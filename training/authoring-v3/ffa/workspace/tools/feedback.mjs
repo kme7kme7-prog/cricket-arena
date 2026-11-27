@@ -124,7 +124,8 @@ function markdown(out) {
   lines.push('## 能否继续提升', '',
     '- 连续无实质提升 ' + scan.streak + ' / ' + scan.need + ' 次（噪声带 ' + scan.z + 'σ 二项区间）',
     '- 历史最好 ' + (scan.best ? scan.best.sha256.slice(0, 12) + ' 得分率 ' + pct(scan.best.rate) +
-      '（' + scan.best.comparisons + ' 次比较）' : '尚无'), '');
+      '（' + scan.best.comparisons + ' 次比较，' + ({full: '全量', medium: '分层', narrow: '窄板'}[scan.best.scope] ?? '?') +
+      '测量' + (scan.best.scope === 'narrow' && scan.best.dominant_scope !== 'narrow' ? '；窄板极值不作基准' : '') + '）' : '尚无'), '');
   lines.push('规则：108 局完整覆盖、5 个行为不同的实测版本和 24 局留出，是主持端信任结果所需的证据；' +
     '提升或 plateau 会以 improved / plateau / inconclusive 报告，不再是必须证明的交付条件。', '',
     '并列或共享第一一律不计为独胜。技术故障不进入名次。作者自诊断不等于正式成绩，主持端会独立重跑。', '');

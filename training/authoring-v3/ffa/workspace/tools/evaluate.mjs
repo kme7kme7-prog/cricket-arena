@@ -21,6 +21,18 @@ function plan(args, cfg) {
     const it = cfg.iteration;
     return TIERS.map(tier => ({tier, seed: it.seed, size: it.size, opponents: tiers.get(tier).map(o => o.id)}));
   }
+  if (args.sweep === 'iteration') {
+    // Diagonal-stratified medium measurement: every seed, size and tier is
+    // covered once at about a third of the full-sweep cost. This is the
+    // recommended signal for real keep/drop decisions; the 12-game version
+    // board is only a smoke detector.
+    const pairs = cfg.iterationSweep?.pairs ?? [[101, 14], [202, 18], [303, 22]];
+    const out = [];
+    for (const [seed, size] of pairs) {
+      for (const tier of TIERS) out.push({tier, seed, size, opponents: tiers.get(tier).map(o => o.id)});
+    }
+    return out;
+  }
   if (args.sweep === 'full') {
     const seeds = cfg.challenge.seeds?.list ?? [101, 202, 303];
     const sizes = cfg.challenge.sizes ?? [14, 18, 22];
@@ -30,7 +42,7 @@ function plan(args, cfg) {
     }
     return out;
   }
-  if (args.sweep) throw new Error('--sweep 只能是 version 或 full');
+  if (args.sweep) throw new Error('--sweep 只能是 version、iteration 或 full');
   const opponents = args.opponents ? String(args.opponents).split(',').map(s => s.trim()).filter(Boolean) : null;
   if (opponents && opponents.length !== 3) throw new Error('--opponents 需要恰好三个公开陪练 ID');
   return [{tier: null, seed: Number(args.seed ?? 11), size: Number(args.size ?? 18), opponents}];

@@ -135,6 +135,20 @@ export function behavioralSources(sources) {
   return groups.map(members => members[0]);
 }
 
+// Measurement scope classes. A 12-game single-board score and a 108-game full
+// sweep are different measurements; displaying the smaller one's extreme value
+// as "best ever" winner-curses every later version. Classification is by
+// coverage breadth, not raw game count, because rookie-only partial runs can
+// inflate both.
+export function scopeOf(item) {
+  const seeds = item.seeds?.length ?? 0, sizes = item.sizes?.length ?? 0, tiers = item.tiers?.length ?? 0;
+  if (seeds >= 3 && sizes >= 3 && tiers >= 3 && item.games >= 100) return 'full';
+  if ((seeds >= 2 || sizes >= 2) && tiers >= 2 && item.games >= 24) return 'medium';
+  return 'narrow';
+}
+
+export const SCOPE_LABEL = {full: '全量', medium: '分层', narrow: '窄板'};
+
 // Paired comparison over exactly shared measurement conditions. Two versions
 // often cover different scopes (12 fixed iteration boards vs the full 108-game
 // sweep); subtracting their totals compares different boards and calls noise
@@ -169,10 +183,12 @@ export function plateauScan(sources, cfg) {
     return {streak: 0, need, z, measured: 0, minGames, best: null, iterations: [],
       note: '还没有达到 ' + minGames + ' 局挑战的版本。'};
   }
+  const classes = measured.map(item => scopeOf(item));
+  const dominant = classes.includes('full') ? 'full' : classes.includes('medium') ? 'medium' : 'narrow';
   let best = measured[0];
   let streak = 0;
   const iterations = [{sha256: best.sha256.slice(0, 12), rate: best.rate, comparisons: best.comparisons,
-    games: best.games, verdict: 'initial', band: null}];
+    games: best.games, verdict: 'initial', band: null, scope: scopeOf(best)}];
   for (let i = 1; i < measured.length; i++) {
     const item = measured[i];
     // Paired on shared boards when possible; the unpaired band is only a
@@ -188,18 +204,20 @@ export function plateauScan(sources, cfg) {
       method = 'unpaired-fallback';
     }
     const row = {sha256: item.sha256.slice(0, 12), rate: item.rate, comparisons: item.comparisons,
-      games: item.games, band, method, paired_games: overlap};
-    if (gain > band) {
+      games: item.games, band, method, paired_games: overlap, scope: scopeOf(item)};
+    const contestable = scopeOf(item) === dominant || scopeOf(best) !== dominant;
+    if (gain > band && contestable) {
       iterations.push({...row, verdict: 'improved'});
       best = item;
       streak = 0;
     } else {
       streak++;
-      iterations.push({...row, verdict: 'within-noise'});
+      iterations.push({...row, verdict: gain > band ? 'improved-out-of-scope' : 'within-noise'});
     }
   }
   return {streak, need, z, minGames, measured: measured.length,
-    best: {sha256: best.sha256, rate: best.rate, comparisons: best.comparisons}, iterations};
+    best: {sha256: best.sha256, rate: best.rate, comparisons: best.comparisons,
+      scope: scopeOf(best), dominant_scope: dominant}, iterations};
 }
 
 // The ordered checklist an author is measured against, with the exact command

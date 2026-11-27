@@ -90,7 +90,7 @@
   "files": [
     {
       "path": "AGENTS.md",
-      "sha256": "3791d0b9c11a18cca6d73b22336b7d4a5bfd3060169a014b57bf977177375803"
+      "sha256": "45caeab7d9dfa700b3a43d8de9d2f40b1bd45f8bebfb7c56145fca220c839f7c"
     },
     {
       "path": "README.md",
@@ -102,7 +102,7 @@
     },
     {
       "path": "bot-authoring/authoring-policy.json",
-      "sha256": "6856cc1cca65e1aff688d00d26d7ae67b42d2aa8e9956058c37ca4f2a1af85c0"
+      "sha256": "32b008799773f6b234dea6a2061c13b0072d59d08f80feea3d52005651af1cd8"
     },
     {
       "path": "bot-authoring/opponents/astra.js",
@@ -230,7 +230,7 @@
     },
     {
       "path": "tools/evaluate.mjs",
-      "sha256": "1468b1cbf77f2675871e43dbae4cd2587dc8556c2e194d92138bc57b5331ca5b"
+      "sha256": "fcd0139749ef3b7f7016f497df0c26892094729681e085ed03dd2be99a7d4dd3"
     },
     {
       "path": "tools/export.mjs",
@@ -238,7 +238,7 @@
     },
     {
       "path": "tools/feedback.mjs",
-      "sha256": "3a7b332f8b89ea6388b15d6dc724815889c6b2baaee538c70311a870e1f9d797"
+      "sha256": "7ca2e8246356a191bbe9506b28c072615da2c18e4de4f24c4c5c05d80fb0a3e7"
     },
     {
       "path": "tools/freeze.mjs",
@@ -254,7 +254,7 @@
     },
     {
       "path": "tools/lib/analysis.mjs",
-      "sha256": "a5986087ee4d36f30e9e41269c7b738b2f1f96f6a437fde87de1a8fb0dc35616"
+      "sha256": "7d72ec51f2ea6ab2e5ff26818b6a3cefa5d2d27da7e4b98e2df71bbcf511472c"
     },
     {
       "path": "tools/lib/batch.mjs",
@@ -314,7 +314,7 @@
     },
     {
       "path": "tools/status.mjs",
-      "sha256": "535713dc9f75fe0472c503973423ffebcc271aad7f2775603e6c678b9cae5170"
+      "sha256": "80532ff4acc9057e41b495be116c067cd207cd031b6fa9c86604f95f3fc5e40c"
     },
     {
       "path": "tools/submit.mjs",
@@ -334,7 +334,7 @@
     },
     {
       "path": "开始任务.md",
-      "sha256": "358759d1ec693befce5352f0274da51451df2f58efc52596fab3e2c96952d54e"
+      "sha256": "75b21f552a52837e4e03755c4d5ddf6e18a09bf4029f6e8de6c4e53dbea5d9d7"
     }
   ]
 }

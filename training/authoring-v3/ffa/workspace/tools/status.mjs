@@ -82,7 +82,9 @@ function buildNextSteps({entryName, selected, currentSha, practice, readiness}) 
   const fullCommand = 'node tools/evaluate.mjs --entry ' + entryName + ' --stage challenge --sweep full';
 
   if (!practice.games) steps.push('node tools/evaluate.mjs --entry ' + entryName + ' --stage practice');
-  if (!readiness.chosen || readiness.chosen.games < readiness.iteration.minGames) steps.push(versionCommand);
+  if (!readiness.chosen || readiness.chosen.games < readiness.iteration.minGames) {
+    steps.push('node tools/evaluate.mjs --entry ' + entryName + ' --stage challenge --sweep iteration（36 局分层测量，迭代决策的推荐信号）');
+  }
 
   const coverageCodes = new Set(readiness.missing.map(item => item.code));
   if (['games', 'seeds', 'sizes'].some(code => coverageCodes.has(code))) steps.push(fullCommand);
@@ -178,8 +180,11 @@ try {
   console.log('连续无实质提升 ' + readiness.scan.streak + '/' + readiness.scan.need +
     ' 次（噪声带 ' + readiness.scan.z + 'σ，95% 二项区间；只作证据，不作硬性交卷证明）');
   if (readiness.scan.best) {
+    const scopeTag = {full: '全量', medium: '分层', narrow: '窄板'}[readiness.scan.best.scope] ?? '?';
     console.log('历史最好 ' + readiness.scan.best.sha256.slice(0, 12) + ' 得分率 ' + pct(readiness.scan.best.rate) +
-      '（' + readiness.scan.best.comparisons + ' 次比较）');
+      '（' + readiness.scan.best.comparisons + ' 次比较，' + scopeTag + '测量）' +
+      (readiness.scan.best.scope === 'narrow' && readiness.scan.best.dominant_scope !== 'narrow'
+        ? '——注意：窄板极值与全量不可直接比较， winner-curse 口径下它不能当作必须超越的基准' : ''));
   } else {
     console.log('历史最好 -');
   }
@@ -187,9 +192,11 @@ try {
   if (readiness.scan.iterations?.length) {
     console.log('版本轨迹：');
     for (const item of readiness.scan.iterations.slice(-8)) {
-      const tag = item.verdict === 'improved' ? '提升' : item.verdict === 'initial' ? '起点' : '噪声内';
+      const tag = item.verdict === 'improved' ? '提升' : item.verdict === 'initial' ? '起点' :
+        item.verdict === 'improved-out-of-scope' ? '窄板虚提升' : '噪声内';
+      const scopeTag = item.scope ? {full: '全量', medium: '分层', narrow: '窄板'}[item.scope] + ' ' : '';
       console.log('  ' + item.sha256 + '  ' + pct(item.rate).padStart(6) + '  ' + String(item.comparisons).padStart(4) +
-        ' 次比较  ' + tag + (item.band !== null && item.band !== undefined ? '  ±' + (item.band * 100).toFixed(1) + ' 分' : ''));
+        ' 次比较  ' + scopeTag + tag + (item.band !== null && item.band !== undefined ? '  ±' + (item.band * 100).toFixed(1) + ' 分' : ''));
     }
   }
 
