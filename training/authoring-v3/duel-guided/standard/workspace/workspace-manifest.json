@@ -60,14 +60,6 @@
       "sha256": "6c1e093853f365be4ac946fc5688f3c68d08b19ea94bf9068df0be4560876673"
     },
     {
-      "id": "terra56",
-      "name": "旧榜 Terra 5.6",
-      "api": "legacy",
-      "group": "guided",
-      "tier": "midline",
-      "sha256": "c48d00e3fac4f2b28f98acc8146a0921768cb13cdf0a178de11f821f15e0310b"
-    },
-    {
       "id": "sol61",
       "name": "旧榜 SOL 6.1",
       "api": "legacy",
@@ -80,7 +72,7 @@
       "name": "旧榜 SOL 5.6",
       "api": "legacy",
       "group": "guided",
-      "tier": "strong",
+      "tier": "midline",
       "sha256": "b1f9acc4e3d27a27ba3265abf74f1cbdf570409e0615c9ab79e58876dcf1385e"
     },
     {
@@ -98,6 +90,14 @@
       "group": "guided",
       "tier": "strong",
       "sha256": "78e422425ebbec2881d5cfc5194df09daa277db75b8c03174b04af6f6426c5e6"
+    },
+    {
+      "id": "iron-vein",
+      "name": "铁脉（现代强敌）",
+      "api": "modern",
+      "group": "guided",
+      "tier": "strong",
+      "sha256": "26ee9a546881cd88971c87ab3ea974d8384c1e3b01daa163d5e6bc31c14cef41"
     }
   ],
   "files": [
@@ -115,7 +115,7 @@
     },
     {
       "path": "bot-authoring/训练对手清单.json",
-      "sha256": "cf2816c6ab16d0634e13773d19d46f4f41c481ff30637279b82e6f7d0d3967b3"
+      "sha256": "604bc246f2775f58a993326657c3d3db73fd14186a27ba451c29442281f1f5b8"
     },
     {
       "path": "bot-authoring/authoring-policy.json",
@@ -134,6 +134,10 @@
       "sha256": "044ff9d73caf87aca7436f6ece3ede2f815b69598e507c2e49915d80c24eba7f"
     },
     {
+      "path": "bot-authoring/opponents/iron-vein.js",
+      "sha256": "26ee9a546881cd88971c87ab3ea974d8384c1e3b01daa163d5e6bc31c14cef41"
+    },
+    {
       "path": "bot-authoring/opponents/locust.js",
       "sha256": "36088866d1e6979da63bbd75019c014da94eb03f421bcda34a9a64aa400bf870"
     },
@@ -148,10 +152,6 @@
     {
       "path": "bot-authoring/opponents/sol61.js",
       "sha256": "05a9086beafef15f741d323cad018e0628a7c2f25a7769cf16fc83c13fb22a73"
-    },
-    {
-      "path": "bot-authoring/opponents/terra56.js",
-      "sha256": "c48d00e3fac4f2b28f98acc8146a0921768cb13cdf0a178de11f821f15e0310b"
     },
     {
       "path": "bot-authoring/opponents/vanguard.js",
@@ -247,7 +247,7 @@
     },
     {
       "path": "MECHANICS.md",
-      "sha256": "c587005a568551c178906e0656bfbdee477bf4c9e300bc048f90d478c39e2f61"
+      "sha256": "f10755107d88e48dd71a91549b836e92caf709be25fb303ab1f370863a01a497"
     },
     {
       "path": "README.md",

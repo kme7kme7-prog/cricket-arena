@@ -55,7 +55,7 @@
 ## 固定公开陪练
 
 - 入门：`random` / `fortress` / `locust`
-- 中位线：`vanguard` / `terra56` / `sol61`
-- 强敌：`sol56` / `bastion` / `astra`
+- 中位线：`vanguard` / `sol61` / `sol56`
+- 强敌：`bastion` / `astra` / `iron-vein`（现代协议强敌）
 
 它们使用旧协议一维视图但由工作区兼容层隔离执行；缓存目录含 `seed-size-opponent`，不会跨对手误复用。

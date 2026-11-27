@@ -96,20 +96,21 @@ check('modernSource leaves supplied_own_cells undefined in standard mode',
   stdCtx.__lastSupplied === undefined && stdCtx.__lastMaxTurns === 100,
   String(stdCtx.__lastSupplied));
 
-// Legacy opponent compatibility: wrapper compiles and produces legal four-field/null actions.
+// Opponent compatibility: legacy and modern opponents compile and return legal four-field/null actions.
 const roster = JSON.parse(fs.readFileSync(path.join(WS,'bot-authoring/训练对手清单.json'),'utf8'));
-let legacyOk = 0;
+let oppOk = 0;
 for (const op of roster.opponents) {
   try {
-    const code = legacySource(fs.readFileSync(path.join(WS,op.path),'utf8'));
+    const rawCode = fs.readFileSync(path.join(WS,op.path),'utf8');
+    const code = op.api === 'modern' ? modernSource(rawCode) : legacySource(rawCode);
     const ctx = vm.createContext(Object.create(null));
     vm.runInContext(code,ctx,{timeout:1000});
     const raw = vm.runInContext('act(JSON.parse(__view))',Object.assign(ctx,{__view:JSON.stringify({
       h:14,w:14,turn:0,player:0,armies:Array(196).fill(0),owned:Array(196).fill(false),opponent:Array(196).fill(false),neutral:Array(196).fill(false),fog:Array(196).fill(true),mountains:Array(196).fill(false),structures_in_fog:Array(196).fill(false),castles:Array(196).fill(false),generals:Array(196).fill(false),visible:Array(196).fill(false),owners:Array(196).fill(-3),land:1,army:1,enemy_land:1,enemy_army:1,players:2,maxTurns:100,rulesVersion:'aob-generals-ffa-1.0.0',mode:'ffa',apiVersion:'aob-generals-bot/1'})}),{timeout:1000});
-    if (raw === null || (Array.isArray(raw) && raw.length === 4 && raw.slice(0,3).every(Number.isInteger))) legacyOk++;
+    if (raw === null || (Array.isArray(raw) && raw.length === 4 && raw.slice(0,3).every(Number.isInteger))) oppOk++;
   } catch {}
 }
-check('9 legacy opponents compile and return compatible actions with 0 faults', legacyOk === 9, legacyOk + '/9');
+check('all 9 curated opponents (legacy + modern) compile and return compatible actions with 0 faults', oppOk === 9, oppOk + '/9');
 
 // Latin-square policy arithmetic: 27 batches x 2 seats = 54 games and all nine cells covered.
 const policy = JSON.parse(fs.readFileSync(path.join(WS,'bot-authoring/authoring-policy.json'),'utf8'));

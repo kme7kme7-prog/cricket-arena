@@ -58,16 +58,6 @@
       "sha256": "6c1e093853f365be4ac946fc5688f3c68d08b19ea94bf9068df0be4560876673"
     },
     {
-      "id": "terra56",
-      "name": "旧榜 Terra 5.6",
-      "tier": "midline",
-      "api": "legacy",
-      "path": "bot-authoring/opponents/terra56.js",
-      "group": "guided",
-      "starter_win_rate": 0.33,
-      "sha256": "c48d00e3fac4f2b28f98acc8146a0921768cb13cdf0a178de11f821f15e0310b"
-    },
-    {
       "id": "sol61",
       "name": "旧榜 SOL 6.1",
       "tier": "midline",
@@ -80,7 +70,7 @@
     {
       "id": "sol56",
       "name": "旧榜 SOL 5.6",
-      "tier": "strong",
+      "tier": "midline",
       "api": "legacy",
       "path": "bot-authoring/opponents/sol56.js",
       "group": "guided",
@@ -106,6 +96,16 @@
       "group": "guided",
       "starter_win_rate": 0.06,
       "sha256": "78e422425ebbec2881d5cfc5194df09daa277db75b8c03174b04af6f6426c5e6"
+    },
+    {
+      "id": "iron-vein",
+      "name": "铁脉（现代强敌）",
+      "tier": "strong",
+      "api": "modern",
+      "path": "bot-authoring/opponents/iron-vein.js",
+      "group": "guided",
+      "starter_win_rate": 0.04,
+      "sha256": "26ee9a546881cd88971c87ab3ea974d8384c1e3b01daa163d5e6bc31c14cef41"
     }
   ]
 }
