@@ -73,13 +73,14 @@ function aggregate(rows) {
         score += value; out.points += value; src.points += value;
       }
       if (game.winner === seat) out.sole_wins++;
-      if (new Set(game.ranks).size < 4) out.ties_or_shared++;
+      if (new Set(game.ranks).size < game.ranks.length) out.ties_or_shared++;
       if (game.reason === 'turn-limit' && game.alive.includes(seat)) out.alive_at_cap++;
       const group = game.seats.filter(id => id !== 'current').sort().join('+');
       const map = String(game.requested_seed);
+      const cmp = Math.max(1, game.ranks.length - 1);
       for (const [table, key] of [[out.by_group, group], [out.by_map, map], [out.by_seat, String(seat)]]) {
         table[key] ??= {games: 0, points: 0, comparisons: 0};
-        table[key].games++; table[key].points += score; table[key].comparisons += 3;
+        table[key].games++; table[key].points += score; table[key].comparisons += cmp;
       }
     }
   }
@@ -162,7 +163,7 @@ function markdown(out) {
     lines.push('## ' + stage, '');
     if (!data.reports) { lines.push('尚无记录。', ''); continue; }
     lines.push('- 批次 ' + data.reports + '，有效局 ' + data.games + '，技术故障 ' + data.faults,
-      '- 两两比较得分 ' + data.points + ' / ' + data.comparisons + '（每局与另外三席各比一次）',
+      '- 两两比较得分 ' + data.points + ' / ' + data.comparisons + '（每局与对手比较一次：胜 1、平 0.5、负 0）',
       '- 独胜 ' + data.sole_wins + '，并列/共享 ' + data.ties_or_shared + '，到顶仍存活 ' + data.alive_at_cap,
       '- 3.0.0 决战期：进入 1200+ ' + data.sudden_death_games + ' 局，1400+ 疲劳 ' + data.attrition_games +
         ' 局；1800 裁决胜/负/真并列 ' + data.adjudicated_win + '/' + data.adjudicated_loss + '/' + data.true_tie,

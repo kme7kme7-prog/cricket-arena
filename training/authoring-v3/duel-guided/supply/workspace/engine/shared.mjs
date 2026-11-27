@@ -25,6 +25,7 @@ const __candidateBot = (() => {
 })();
 function act(v) {
   const rows = flat => Array.from({length:v.h}, (_, i) => flat.slice(i*v.w,(i+1)*v.w));
+  const supplied = v.supplied ? rows(v.supplied) : undefined;
   const action = __candidateBot.act({
     armies: rows(v.armies), owned_cells: rows(v.owned), opponent_cells: rows(v.opponent),
     neutral_cells: rows(v.neutral), mountains: rows(v.mountains), fog_cells: rows(v.fog),
@@ -32,7 +33,8 @@ function act(v) {
     visible_cells: rows(v.visible), owners: rows(v.owners), player: v.player, players: v.players,
     owned_land_count:v.land, owned_army_count:v.army,
     opponent_land_count:v.enemy_land, opponent_army_count:v.enemy_army,
-    timestep:v.turn, rules_version:v.variantVersion
+    timestep:v.turn, maxTurns:v.maxTurns, rules_version:v.variantVersion,
+    supplied_own_cells: supplied
   });
   if (!Array.isArray(action) || action.length!==5 || !Array.from(action).every(Number.isInteger)
       || ![0,1].includes(action[0]) || ![0,1].includes(action[4]) || action[1]<0 || action[1]>=v.h ||

@@ -3,9 +3,9 @@
   "rules": "cricket-arena/duel-supply-3.0.0",
   "node": ">=22",
   "core_sha256": "af89c358ffcbefaee35774bc91a22c854937e7d0a8c00768f2b3487c7b22b565",
-  "runtime_sha256": "e65e225ee795b3bd086c5c67955e2567f7d3d6851066a39c773217c87e3b933f",
+  "runtime_sha256": "5afc2fb0588614333cf3cb57017f4b2bf98e56b86b7abefeafd8e81277808f38",
   "runtime_hashes": {
-    "API.md": "93653a1b0e3c3d3d99a70befb5e1a778a4439b985887af20d51f52671021195c",
+    "API.md": "cdeb70f60949b59d76fb50f85cfe5830fe51ab6651c72c0f0f2a7452921a2c11",
     "LICENSE-JAX.txt": "c616dbd4408af7175ffd6d0a395ec8336bb4472b3c53624fe8f39d3abd9f69e3",
     "bot-worker.cjs": "5b061b4706f8932e10340c654e294da3bf912fae3f15cfa90c11cc62718dd598",
     "budget.mjs": "0570875dd5ef75b267c5de7b907d27eac7bb4f67629ea5eccec415f210bf8ded",
@@ -24,7 +24,7 @@
     "match.mjs": "71f371ae7512de718f556710db1ea9a5623138569ba24e353605b3e29305a140",
     "project.mjs": "0aba44504eb9894bf489f5e3d8e6bc1c45a41b2c2dfc585fa45253f474df280c",
     "replay.mjs": "4f9fda96c2fe2dafaa8cbe982ad9a04cf255426e65cc74995834dbb981eb274b",
-    "shared.mjs": "30d526de7706c44f567f7f0941e403f284b87413ba8a7fa9419678c4c8858cd8"
+    "shared.mjs": "3556be3d81783b501f0f4e1d00f16f0249c2073997b28478c10163014ec600d3"
   },
   "opponents": [
     {
@@ -107,7 +107,7 @@
     },
     {
       "path": "AGENTS.md",
-      "sha256": "5c27363209cd9634bdbe2722368d1fc7c26ed0b46611010236310b2237807a98"
+      "sha256": "011369d995a71374333b558e32184fe8f6d21e2ddb8043389936a61da5992a4b"
     },
     {
       "path": "bot-authoring/完整提示词.md",
@@ -159,7 +159,7 @@
     },
     {
       "path": "engine/API.md",
-      "sha256": "93653a1b0e3c3d3d99a70befb5e1a778a4439b985887af20d51f52671021195c"
+      "sha256": "cdeb70f60949b59d76fb50f85cfe5830fe51ab6651c72c0f0f2a7452921a2c11"
     },
     {
       "path": "engine/bot-worker.cjs",
@@ -223,7 +223,7 @@
     },
     {
       "path": "engine/manifest.json",
-      "sha256": "d3d1ef95d3185376e32176d26a2b4c51242f812f547745ece8bc51518927198c"
+      "sha256": "a6e0e5d94a0837b0f9a4ce510d38df0de0b163e4279cf980b5247c2fd46ee589"
     },
     {
       "path": "engine/match.mjs",
@@ -239,7 +239,7 @@
     },
     {
       "path": "engine/shared.mjs",
-      "sha256": "30d526de7706c44f567f7f0941e403f284b87413ba8a7fa9419678c4c8858cd8"
+      "sha256": "3556be3d81783b501f0f4e1d00f16f0249c2073997b28478c10163014ec600d3"
     },
     {
       "path": "entries/README.md",
@@ -247,7 +247,7 @@
     },
     {
       "path": "MECHANICS.md",
-      "sha256": "e08424ba1fc2b82db5dd01b6910ffb395d7040a2b046077c84b9d2187339a4b6"
+      "sha256": "c587005a568551c178906e0656bfbdee477bf4c9e300bc048f90d478c39e2f61"
     },
     {
       "path": "README.md",
@@ -255,11 +255,11 @@
     },
     {
       "path": "RULES.md",
-      "sha256": "a869c1b72e01a855cc46c04b8b430acdeea4e5fb625b38bf97cc4377b743cffc"
+      "sha256": "d15ff40469fd6162723c26bb5dc210a02fffd080c69da2559c2e301d1a6f9d7c"
     },
     {
       "path": "tools/check-bot.mjs",
-      "sha256": "b2a6e2534e8ca753f335baa72fb1099db806eda509de08340d3f3b3b538bc342"
+      "sha256": "b64e115f39133722f3dfc61a619905cee6b14149feff09f2f52d5f4841bb1cef"
     },
     {
       "path": "tools/check-workspace.mjs",
@@ -267,11 +267,11 @@
     },
     {
       "path": "tools/compare.mjs",
-      "sha256": "1409d11e7cd3cff7940393f7d6c84f2b69155cc6963d8d4c5ce047cfe2474250"
+      "sha256": "ad1dbe381f43d3298b64f8245714be1659f0e973bbe6df89361fa0673ee249fe"
     },
     {
       "path": "tools/evaluate.mjs",
-      "sha256": "dae121a4a921eebcff7a232a84818ac3c8ee9f99078fb2f420637fbeeabc59f9"
+      "sha256": "04b5bb621390b5d882a005fe5469ef0129e3b20bab2da66f919a4baccb1d081f"
     },
     {
       "path": "tools/export.mjs",
@@ -279,7 +279,7 @@
     },
     {
       "path": "tools/feedback.mjs",
-      "sha256": "910e44fdb4357990f8c15acaac15d883adabe5ca68f25fb4b16e304530c7047b"
+      "sha256": "b3cd0e1b07db2fd5d90fb0faa8acf904d38ff13779aa4ff0b5e405360a3861d2"
     },
     {
       "path": "tools/init.mjs",
@@ -295,7 +295,7 @@
     },
     {
       "path": "tools/lib/batch.mjs",
-      "sha256": "80d18d59ed716fd56abdbed0a2b9959acd34155f4f4d0a1bf50f7b8208a4ff04"
+      "sha256": "49ad725f17acdc16f740b9c299596b8e96c721c4dc11f433aa269e69e9c62653"
     },
     {
       "path": "tools/lib/common.mjs",

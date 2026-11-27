@@ -186,7 +186,8 @@ function modernView(v) {
     owners: rows(v.owners, v.h, v.w), player: v.player, players: v.players,
     owned_land_count: v.land, owned_army_count: v.army,
     opponent_land_count: v.enemy_land, opponent_army_count: v.enemy_army,
-    timestep: v.turn, rules_version: v.variantVersion,
+    timestep: v.turn, maxTurns: v.maxTurns, rules_version: v.variantVersion,
+    supplied_own_cells: v.supplied ? rows(v.supplied, v.h, v.w) : undefined,
   };
 }
 
@@ -406,11 +407,27 @@ function summarize(stats, games) {
   };
 }
 
+function assessmentWarnings(summary) {
+  const warnings = [];
+  const rate = summary.effective_move_rate;
+  if (rate !== null && rate > 0 && rate < 0.30) {
+    warnings.push('有效走步率仅 ' + pct(rate) + '，低于 30%；请检查是否大量空走、撞山、出兵不足或误读观察视图。');
+  }
+  const max = summary.timing_ms.max, p95 = summary.timing_ms.p95;
+  if ((max !== null && max > 100) || (p95 !== null && p95 > 50)) {
+    warnings.push('act 单线程耗时偏高（p95 ' + ms(p95) + '，max ' + ms(max) + '）。evaluate --jobs 并行时 500ms 仍是 wall-time，CPU 竞争会放大尾延迟；本检查建议 max < 100ms，理想 < 50ms。');
+  }
+  return warnings;
+}
+
+const ZERO_MOVE_PROBLEM = '有效走步率为 0%：bot 有 act 调用但没有一步实际改变棋盘。常见原因是误按内置旧陪练的一维平铺视图读取 v.w/v.h，而现代参赛视图是二维数组 armies[r][c]；也可能是全程空过、来源非己、兵力不足、出界或撞山。';
+
 const pct = value => value === null || value === undefined ? '-' : (value * 100).toFixed(1) + '%';
 const ms = value => value === null || value === undefined ? '-' : value.toFixed(2) + 'ms';
 
-function printPass(summary) {
-  console.log('PASS check-bot');
+function printResult(summary, result, problem = null) {
+  console.log(result + ' check-bot');
+  if (problem) console.log('*** FAIL 原因：' + problem);
   console.log('games: ' + summary.games + '，turns run: ' + summary.turns_run + '，act calls: ' + summary.calls);
   console.log('valid action rate: ' + pct(summary.valid_action_rate) +
     '，effective move rate（实际改变棋盘的有效走步占比）: ' + pct(summary.effective_move_rate) +
@@ -420,6 +437,7 @@ function printPass(summary) {
     '#' + game.game + ' seed ' + game.seed + ' size ' + game.size + ' turns ' + game.turns).join('；'));
   console.log('act timing avg/p95/max: ' + ms(summary.timing_ms.avg) + ' / ' +
     ms(summary.timing_ms.p95) + ' / ' + ms(summary.timing_ms.max));
+  for (const warning of summary.warnings || []) console.log('*** 警告：' + warning);
   const warnings = Object.entries(summary.warning_counts);
   if (warnings.length) {
     console.log('noop warnings: ' + warnings.map(([key, count]) => key + '=' + count).join(', '));
@@ -475,12 +493,17 @@ async function main() {
   }
   const summary = summarize(stats, games);
   summary.elapsed_ms = performance.now() - started;
+  summary.warnings = assessmentWarnings(summary);
+  const zeroEffectiveMoves = stats.calls > 0 && summary.effective_move_rate === 0;
+  const result = zeroEffectiveMoves ? 'FAIL' : 'PASS';
+  const problem = zeroEffectiveMoves ? ZERO_MOVE_PROBLEM : null;
   if (args.json) {
-    console.log(JSON.stringify({result: 'PASS', check: 'check-bot', entry: args.entry, bot: bot.file,
-      bot_sha256: bot.sha256, variant: VARIANT, ...summary}, null, 2));
+    console.log(JSON.stringify({result, check: 'check-bot', entry: args.entry, bot: bot.file,
+      bot_sha256: bot.sha256, variant: VARIANT, problem, ...summary}, null, 2));
   } else {
-    printPass(summary);
+    printResult(summary, result, problem);
   }
+  if (zeroEffectiveMoves) process.exitCode = 1;
 }
 
 main().catch(error => { console.error(error.stack || error.message); process.exitCode = 1; });

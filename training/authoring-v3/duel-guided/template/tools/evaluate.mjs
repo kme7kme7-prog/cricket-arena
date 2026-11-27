@@ -1,5 +1,6 @@
 import os from 'node:os';
-import {checkWorkspace,policy,tierRoster,TIERS,entryDir,hash,readCandidate} from './lib/common.mjs';
+import path from 'node:path';
+import {checkWorkspace,policy,tierRoster,TIERS,entryDir,hash,readCandidate,root} from './lib/common.mjs';
 import {runStage,faultSummary} from './lib/batch.mjs';
 import {sourceLedger,coverageCheck} from './lib/analysis.mjs';
 import {timeLine} from './lib/timing.mjs';
@@ -92,17 +93,44 @@ function plan(args,cfg){
  return opponents.map(id=>({tier:opponentHome(tiers,id),seed,size,opponents:[id],opponent:id}));
 }
 function line(label,b){return '  '+label.padEnd(16)+' '+pct(b?.rate).padStart(6)+'  '+String(b?.games??0).padStart(3)+' 局';}
+function lossEntries(done){
+ const out=[];
+ for(const item of done){
+  const batchDir=item.report.batchDir;
+  const opp=item.job.opponent||item.report.opponents?.[0]?.id||'?';
+  const replays=new Map((item.report.replays||[]).map(r=>[r.id,r.file]));
+  for(const g of item.report.games||[]){
+   const seat=Array.isArray(g.seats)?g.seats.indexOf('current'):-1;
+   if(seat<0||!Array.isArray(g.ranks))continue;
+   const other=g.ranks[1-seat];
+   if(g.ranks[seat]<other)continue;
+   const tag=g.ranks[seat]===other?'draw':'loss';
+   const rf=replays.get(g.id);
+   const rel=rf&&batchDir?path.relative(root,path.join(batchDir,rf)).split(path.sep).join('/'):null;
+   out.push({tag,id:g.id,size:g.size,opp,turns:g.turns,reason:g.reason,replay:rel});
+  }
+ }
+ return out;
+}
 function compact(done){
  const rows=done.map(item=>({report:item.report}));
  const score=summarizeRows(rows);
  const games=done.flatMap(item=>item.report.games||[]);
  const faults=done.reduce((n,item)=>n+(item.report.faults||[]).length,0);
+ const cached=done.filter(item=>item.report.cached).length;
+ const fresh=done.length-cached;
  console.log('\n== 本次紧凑汇总 ==');
  console.log(line('总体',score));
  for(const tier of TIERS)console.log(line({rookie:'入门',midline:'中位线',strong:'强敌'}[tier],score.byTier[tier]));
  console.log(line('实战均分（中强）',score.competitive));
  for(const size of ['14','18','22'])if(score.bySize[size]?.games)console.log(line('size '+size,score.bySize[size]));
- console.log('  技术故障 '+faults+'；1800 到顶 '+games.filter(g=>g.reason==='turn-limit').length+' 局');
+ console.log('  技术故障 '+faults+'；1800 到顶 '+games.filter(g=>g.reason==='turn-limit').length+' 局；缓存复用 '+cached+' 批，本轮新跑 '+fresh+' 批');
+ const losses=lossEntries(done);
+ if(losses.length){
+  const shown=losses.slice(0,12).map(x=>x.id+'@'+x.size+' vs '+x.opp+' t'+x.turns+(x.tag==='draw'?' [draw]':'')+' ('+x.reason+')');
+  console.log('  losses ('+losses.length+'): '+shown.join('；')+(losses.length>12?'；…另有 '+(losses.length-12)+' 局':''));
+  if(losses[0].replay)console.log('  首个败局复盘: node tools/inspect-replay.mjs --replay '+losses[0].replay+' --turn '+Math.max(1,losses[0].turns-20)+' --seat 0');
+ }
 }
 async function main(){
  const args=validateCli(process.argv.slice(2));
@@ -126,11 +154,16 @@ async function main(){
   const detail=report.fault_details?.[0]||report.faults[0];
   console.log((job.opponent||job.tier||'batch').padEnd(10)+' seed '+String(job.seed).padEnd(5)+' size '+String(job.size).padEnd(3)+
    ' valid '+String(report.games.length).padStart(2)+' faults '+report.faults.length+' 得分率 '+pct(report.metrics.points/Math.max(1,report.metrics.comparisons))+
+   (report.cached?' [cache]':' [new]')+
    (jobs.length>1?'  ['+done+'/'+jobs.length+' 批]':'')+(report.faults.length?'  首个故障 '+faultSummary(detail):''));
  }
  async function worker(){while(cursor<jobs.length)await one(jobs[cursor++]);}
  await Promise.all(Array.from({length:Math.min(concurrency,jobs.length)},worker));
  if(jobs.length>1){console.log('（sweep 用时 '+((Date.now()-started)/1000).toFixed(0)+' 秒）');compact(completed);}
+ else if(completed.length){
+  const losses=lossEntries(completed);
+  if(losses.length)console.log('losses ('+losses.length+'): '+losses.map(x=>x.id+'@'+x.size+' vs '+x.opp+' t'+x.turns+(x.tag==='draw'?' [draw]':'')+' ('+x.reason+')').join('；'));
+ }
  const dir=entryDir(args.entry),source=hash(readCandidate(args.entry).bytes);
  if(source!==initialSource)console.log('\n*** 注意：运行期间 bot.js 源文件已变化，本次结果对应启动时快照 ***');
  const me=sourceLedger(dir).find(row=>row.sha256===source);

@@ -43,13 +43,13 @@ async function packOne(variant) {
   const {createZip} = await import(pathToFileURL(path.join(workspace, 'tools/lib/zip.mjs')).href);
   const dist = path.join(base, 'dist');
   fs.mkdirSync(dist, {recursive: true});
-  const zip = path.join(dist, 'duel-' + variant + '-guided-v1.0.zip');
+  const zip = path.join(dist, 'duel-' + variant + '-guided-v1.1.zip');
   if (fs.existsSync(zip)) fs.unlinkSync(zip);
   createZip(stage, zip);
   const first = fs.readFileSync(zip);
   // Repack into a second path and require byte equality: timestamps and file
   // order are fixed, so any difference is nondeterminism rather than noise.
-  const zip2 = path.join(dist, 'duel-' + variant + '-guided-v1.0.repeat.zip');
+  const zip2 = path.join(dist, 'duel-' + variant + '-guided-v1.1.repeat.zip');
   if (fs.existsSync(zip2)) fs.unlinkSync(zip2);
   createZip(stage, zip2);
   const second = fs.readFileSync(zip2);

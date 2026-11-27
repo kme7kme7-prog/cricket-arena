@@ -160,7 +160,7 @@ export async function runStage({entry, stage, seed, size, opponents, sourceSha, 
   const tierTag = pool[0];
   const batch = path.join(base, 'seed-' + seed + '-size-' + size + '-opponent-' + tierTag + suffix);
   const reportFile = path.join(batch, 'report.json');
-  if (fs.existsSync(reportFile)) return {...readJson(reportFile), batchDir: batch};
+  if (fs.existsSync(reportFile)) return {...readJson(reportFile), batchDir: batch, cached: true};
 
   fs.mkdirSync(base, {recursive: true});
   const work = fs.mkdtempSync(path.join(candidate.dir, 'evaluations', '.run-'));
@@ -233,7 +233,8 @@ export async function runStage({entry, stage, seed, size, opponents, sourceSha, 
       source_sha256: candidate.sha256, ...report.metrics,
       faults: faults.length, note: '并列不计为独胜；故障不进入名次。作者自诊断不等于正式成绩。'};
     report.batchDir = batch;
-    const {batchDir, ...persisted} = report;
+    report.cached = false;
+    const {batchDir, cached, ...persisted} = report;
     fs.writeFileSync(reportFile, JSON.stringify(persisted, null, 2) + '\n', {flag: 'wx'});
     fs.writeFileSync(path.join(batch, 'REPORT.md'), markdown(report) + '\n', {flag: 'wx'});
     fs.writeFileSync(path.join(batch, 'feedback.json'), JSON.stringify(feedback, null, 2) + '\n', {flag: 'wx'});
@@ -264,7 +265,7 @@ export function batchMetrics(games) {
     }
     if (game.winner === seat) sole++;
     if (game.reason === 'turn-limit' && game.alive?.includes(seat)) alive++;
-    if (new Set(game.ranks).size < 4) ties++;
+    if (new Set(game.ranks).size < game.ranks.length) ties++;
     seats.add(seat);
     const seed = game.requested_seed ?? 0;
     seeds.add(seed);

@@ -92,11 +92,17 @@ function makeResolver(sources, scan, currentSha) {
 }
 
 function tierKeyOf(opponentIds, tierPools) {
-  const key = opponentIds.slice().sort().join(',');
-  for (const tier of TIERS) {
-    if ((tierPools.get(tier) || []).map(o => o.id).sort().join(',') === key) return tier;
+  if (!opponentIds.length) return 'mixed';
+  const found = new Set();
+  for (const id of opponentIds) {
+    let matched = null;
+    for (const tier of TIERS) {
+      if ((tierPools.get(tier) || []).some(o => o.id === id)) { matched = tier; break; }
+    }
+    if (!matched) return 'mixed';
+    found.add(matched);
   }
-  return 'mixed';
+  return found.size === 1 ? [...found][0] : 'mixed';
 }
 
 function gamePoints(game, seat) {
@@ -198,6 +204,16 @@ function sameStrings(a, b) {
 function differentMeasurementScope(a, b) {
   return a.games !== b.games || scopeOf(a) !== scopeOf(b) ||
     !sameNumbers(a.seeds, b.seeds) || !sameNumbers(a.sizes, b.sizes) || !sameStrings(a.tiers, b.tiers);
+}
+
+function significanceOf(st) {
+  if (!st || st.games < 8 || st.mean === null || st.mean === undefined || st.band === null || st.band === undefined) return null;
+  return Math.abs(st.mean) > st.band;
+}
+function significanceText(st) {
+  const sig = significanceOf(st);
+  if (sig === null) return '（样本不足 n<8，无法判定显著性）';
+  return sig ? ' — 超出 95% 噪声带（统计显著）' : ' — 处于 95% 噪声带内（低于噪声，不应视为实质提升）';
 }
 
 function emptyPaired() {
@@ -309,6 +325,7 @@ try {
       mean: stats.mean,
       se: stats.se,
       band: stats.band,
+      significant: significanceOf(stats),
       better: stats.better,
       tied: stats.tied,
       worse: stats.worse,
@@ -322,6 +339,7 @@ try {
       mean: competitiveStats.mean,
       se: competitiveStats.se,
       band: competitiveStats.band,
+      significant: significanceOf(competitiveStats),
       better: competitiveStats.better,
       tied: competitiveStats.tied,
       worse: competitiveStats.worse,
@@ -344,10 +362,10 @@ try {
     '（按较少一方 ' + denominator + ' 局；占并集 ' + pct(unionOverlapRate) + '）');
   console.log('paired mean diff (B-A) ' + signedPoints(stats.mean) +
     (stats.band !== null && stats.band !== undefined ? ' ± ' + (stats.band * 100).toFixed(1) + ' 分' : '') +
-    '（95% band，game 级差值，n=' + rows.length + '）');
+    '（95% band，game 级差值，n=' + rows.length + '）' + significanceText(stats));
   console.log('实战均分（中位线+强敌） paired mean diff (B-A) ' + signedPoints(competitiveStats.mean) +
     (competitiveStats.band !== null && competitiveStats.band !== undefined ? ' ± ' + (competitiveStats.band * 100).toFixed(1) + ' 分' : '') +
-    '（95% band，game 级差值，n=' + competitiveStats.games + '）');
+    '（95% band，game 级差值，n=' + competitiveStats.games + '）' + significanceText(competitiveStats));
   console.log('B 更好/持平/更差：' + stats.better + '/' + stats.tied + '/' + stats.worse + ' 局');
   if (warning) console.log('警告：' + warning);
   console.log('');

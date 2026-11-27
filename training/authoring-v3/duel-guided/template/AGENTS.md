@@ -2,12 +2,20 @@
 
 这是一场持续迭代的 1v1 将军棋比赛，不是一次性接口题。第一版能跑只是训练开始。
 
-统一循环：
+## 交卷硬门槛清单（`export` 达成 `ready:true` 所需全部证据）
+
+1. **迭代深度**：至少 **5 个行为不同**且各自实测 `>= 18` 局挑战的候选版本（仅改注释或纯噪声抖动不计行为不同）。
+2. **全量覆盖**：最终候选完成全部 **162 局**公开挑战（9 对手 × 3 种子 × 3 尺寸 × 交换先手 2 局），且 **0 技术故障**。
+3. **留出复核**：`export.mjs` 自动冻结最终候选并在候选派生种子上跑完 **54 局**留出，且 **0 技术故障**。
+4. **诚实测量**：`version`（18 局）与 `iteration`（54 局拉丁方）仅用于迭代筛选，**±5 分以内通常落在噪声带内**，不要对名义小幅波动过拟合；重要取舍请用 `compare.mjs` 看 paired 显著性，最终以 `full 162` 与 `holdout 54` 为准。
+
+## 统一循环
 
 ```bash
 node tools/check-bot.mjs --entry <作品>
 node tools/evaluate.mjs --entry <作品> --stage challenge --sweep version     # 18 局冒烟
 node tools/evaluate.mjs --entry <作品> --stage challenge --sweep iteration   # 54 局拉丁方
+node tools/evaluate.mjs --entry <作品> --stage challenge --sweep full        # 162 局全量
 node tools/evaluate.mjs --entry <作品> --stage challenge --focus <spec>      # 定向检验
 node tools/compare.mjs --entry <作品> --a best --b current
 node tools/feedback.mjs --entry <作品>
@@ -17,8 +25,15 @@ node tools/export.mjs --entry <作品>
 node tools/verify-export.mjs --entry <作品>
 ```
 
-测量口径：每批同 `(seed,size,opponent)` 交换先手 2 局。`version` 为 seed101/size18×9 对手=18 局；`iteration` 为 3×3 拉丁方 54 局；`full` 为 9×3×3×2=162 局；导出留出为候选派生种子的 54 局。
+## 视图与接口提醒（防踩坑）
 
-只写 `entries/<作品代号>/`。不修改引擎、规则、工具、陪练、清单或 manifest，不读取网络和其他作者目录，不做 git 操作。允许理解陪练思路，禁止克隆结构。每个有意义的版本都在 `strategy.md` 与迭代日志记录假设、改动、实测结果和下一假设。
+- **现代参赛 bot 视图**：`entries/<作品>/bot.js` 收到的是**二维数组**观察（`armies[r][c]`，`H = armies.length`，`W = armies[0].length`，**没有** `v.w`/`v.h`），返回五整数 `[pass, row, col, direction, split]`；断粮版额外提供二维布尔数组 `supplied_own_cells[r][c]`。
+- **内置旧陪练视图**：`bot-authoring/opponents/*.js` 使用旧协议一维平铺数组 + `v.w`/`v.h`，由引擎兼容层隔离运行。阅读陪练思路时**切勿照抄** `v.w`/`v.h` 或一维下标；`check-bot.mjs` 会对 0% 有效走步直接判 FAIL。
+- **并行耗时安全线**：单回合墙钟预算 500ms，但 `evaluate --jobs` 多进程并行时存在 CPU 竞争；请将 `check-bot.mjs` 单线程 `max` 控制在 **< 100ms（建议 < 50ms）**。
 
-`--focus` 只支持 `seed/size/tier/opponent` 四键，逗号组合，例如 `opponent=astra,size=14`。普通输局不是技术故障；抛错、超时、非法协议和无法加载才是故障并单列。
+## 纪律与禁令
+
+- 只写 `entries/<作品代号>/`。不修改引擎、规则、工具、陪练、清单或 manifest，不读取网络和其他作者目录，不做 git 操作。
+- 允许理解陪练思路，禁止克隆结构。每个有意义的版本都在 `strategy.md` 与迭代日志记录假设、改动、实测结果和下一假设。
+- **严禁利用确定性地图生成器逆向/枚举种子来绕过战争迷雾**（例如首回合从 `structures_in_fog` 反推未见城市兵力或地图布局）。此行为违反公平竞赛原则；正式评审与留出均使用独立种子，且禁止任何针对公开种子 `101/202/303` 的硬编码或种子反演。
+- `--focus` 只支持 `seed/size/tier/opponent` 四键，逗号组合，例如 `opponent=astra,size=14`。普通输局不是技术故障；抛错、超时、非法协议和无法加载才是故障并单列。

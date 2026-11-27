@@ -7,13 +7,15 @@ import {fileURLToPath, pathToFileURL} from 'node:url';
 
 const base = path.dirname(fileURLToPath(import.meta.url));
 const WS = path.join(base, '..', 'standard', 'workspace');
+const WS_SUP = path.join(base, '..', 'supply', 'workspace');
 let fails = 0;
 const check = (name, ok, detail = '') => { console.log((ok ? 'PASS ' : 'FAIL ') + name + (detail ? ' | ' + detail : '')); if (!ok) fails++; };
-const imp = async rel => import(pathToFileURL(path.join(WS, rel)).href);
+const imp = async (rel, ws = WS) => import(pathToFileURL(path.join(ws, rel)).href);
 const {noiseBand, plateauScan} = await imp('tools/lib/analysis.mjs');
 const standard = (await import(pathToFileURL(path.join(WS, 'engine/core/standard.cjs')).href)).default;
 const supply = (await import(pathToFileURL(path.join(WS, 'engine/core/supply.cjs')).href)).default;
-const {legacySource} = await imp('engine/shared.mjs');
+const {legacySource, modernSource} = await imp('engine/shared.mjs');
+const {batchMetrics} = await imp('tools/lib/batch.mjs');
 
 // 3.0.0 sudden death: reveal/no-income exactly at 1200.
 const s1199 = standard.createGame({seed: 1, size: 14, maxTurns: 1800});
@@ -64,7 +66,35 @@ supply.step(sp,[null,null]);
 check('supply connectivity controls production', sp.army[0] === 2 && sp.army[1] === 2 && sp.army[20] === 1,
   JSON.stringify([sp.army[0],sp.army[1],sp.army[20]]));
 const spObs = supply.observe(sp,0);
-check('supply observation exposes supplied_own_cells', Array.isArray(spObs.supplied_own_cells) && spObs.supplied_own_cells[0][0] === true);
+check('supply observation exposes supplied_own_cells', Array.isArray(spObs.supplied_own_cells) && spObs.supplied_own_cells[0][0] === true && spObs.supplied_own_cells[1][6] === false);
+
+// v1.1 regression: modernSource forwards supplied_own_cells in supply mode and omits in standard mode.
+const stdRuntime = (await import(pathToFileURL(path.join(WS, 'engine/engine/core-runtime.js')).href)).default;
+const supRuntime = (await import(pathToFileURL(path.join(WS_SUP, 'engine/engine/core-runtime.js')).href)).default;
+const probeCode = modernSource(`
+module.exports.act = obs => {
+  globalThis.__lastSupplied = obs.supplied_own_cells;
+  globalThis.__lastMaxTurns = obs.maxTurns;
+  return [1, 0, 0, 0, 0];
+};
+`);
+const supCtx = vm.createContext(Object.create(null));
+vm.runInContext(probeCode, supCtx, {timeout: 1000});
+const supView = supRuntime.viewFor(sp, 0);
+vm.runInContext('act(JSON.parse(__view))', Object.assign(supCtx, {__view: JSON.stringify(supView)}), {timeout: 1000});
+check('modernSource forwards accurate 2D supplied_own_cells in supply mode',
+  Array.isArray(supCtx.__lastSupplied) && supCtx.__lastSupplied.length === 14 &&
+  supCtx.__lastSupplied[0][0] === true && supCtx.__lastSupplied[0][1] === true && supCtx.__lastSupplied[1][6] === false &&
+  supCtx.__lastMaxTurns === 100,
+  JSON.stringify({g: supCtx.__lastSupplied?.[0]?.[0], adj: supCtx.__lastSupplied?.[0]?.[1], cut: supCtx.__lastSupplied?.[1]?.[6]}));
+
+const stdCtx = vm.createContext(Object.create(null));
+vm.runInContext(probeCode, stdCtx, {timeout: 1000});
+const stdState = stdRuntime.createGame({n: 2, size: 14, seed: 1, maxTurns: 100});
+vm.runInContext('act(JSON.parse(__view))', Object.assign(stdCtx, {__view: JSON.stringify(stdRuntime.viewFor(stdState, 0))}), {timeout: 1000});
+check('modernSource leaves supplied_own_cells undefined in standard mode',
+  stdCtx.__lastSupplied === undefined && stdCtx.__lastMaxTurns === 100,
+  String(stdCtx.__lastSupplied));
 
 // Legacy opponent compatibility: wrapper compiles and produces legal four-field/null actions.
 const roster = JSON.parse(fs.readFileSync(path.join(WS,'bot-authoring/训练对手清单.json'),'utf8'));
@@ -74,7 +104,6 @@ for (const op of roster.opponents) {
     const code = legacySource(fs.readFileSync(path.join(WS,op.path),'utf8'));
     const ctx = vm.createContext(Object.create(null));
     vm.runInContext(code,ctx,{timeout:1000});
-    const view = standard.createGame({seed:1,size:14,maxTurns:100});
     const raw = vm.runInContext('act(JSON.parse(__view))',Object.assign(ctx,{__view:JSON.stringify({
       h:14,w:14,turn:0,player:0,armies:Array(196).fill(0),owned:Array(196).fill(false),opponent:Array(196).fill(false),neutral:Array(196).fill(false),fog:Array(196).fill(true),mountains:Array(196).fill(false),structures_in_fog:Array(196).fill(false),castles:Array(196).fill(false),generals:Array(196).fill(false),visible:Array(196).fill(false),owners:Array(196).fill(-3),land:1,army:1,enemy_land:1,enemy_army:1,players:2,maxTurns:100,rulesVersion:'aob-generals-ffa-1.0.0',mode:'ffa',apiVersion:'aob-generals-bot/1'})}),{timeout:1000});
     if (raw === null || (Array.isArray(raw) && raw.length === 4 && raw.slice(0,3).every(Number.isInteger))) legacyOk++;
@@ -94,6 +123,16 @@ check('iteration Latin square covers 54 games and every seed-size cell',
   cells.size === 9 && Object.values(tierCoverage).every(x=>x[0]===3&&x[1]===3) &&
   policy.holdout.games === 54 && policy.challenge.minValidGames === 162, JSON.stringify(tierCoverage));
 
+// v1.1 regression: 2P batchMetrics must not count decisive 2-seat games as ties_or_shared.
+const metrics2p = batchMetrics([
+  {seats: ['current', 'astra'], ranks: [1, 2], winner: 0, reason: 'last-standing', alive: [0], requested_seed: 101},
+  {seats: ['astra', 'current'], ranks: [1, 2], winner: 0, reason: 'last-standing', alive: [0], requested_seed: 101},
+  {seats: ['current', 'astra'], ranks: [1, 1], winner: -1, reason: 'turn-limit', alive: [0, 1], requested_seed: 202},
+]);
+check('batchMetrics 2P ties_or_shared counts only actual ties',
+  metrics2p.ties_or_shared === 1 && metrics2p.wins === 1 && metrics2p.draws === 1 && metrics2p.losses === 1 && metrics2p.comparisons === 3,
+  JSON.stringify({ties: metrics2p.ties_or_shared, w: metrics2p.wins, d: metrics2p.draws, l: metrics2p.losses}));
+
 // CLI regressions that must fail before running games.
 const evaluateUnknown = spawnSync(process.execPath,[path.join(WS,'tools/evaluate.mjs'),'--entry','unit-test','--stage','challenge','--feedback'],{cwd:WS,encoding:'utf8',timeout:10000});
 const evalText=(evaluateUnknown.stdout||'')+(evaluateUnknown.stderr||'');
@@ -103,15 +142,94 @@ check('verify-export usage and --entry regressions',verifyUsages.every(r=>r.stat
 const compareRun=spawnSync(process.execPath,[path.join(WS,'tools/compare.mjs'),'--entry','unit-test'],{cwd:WS,encoding:'utf8',timeout:10000});
 check('compare regression fails cleanly without measured candidates',compareRun.status!==0&&((compareRun.stdout||'')+(compareRun.stderr||'')).length>0,'exit '+compareRun.status);
 
-// check-bot positive/negative protocol regression.
+// check-bot positive/negative protocol & 0%-effective-move & supply-view regressions.
 const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'duel-guided-unit-'));
-const good=path.join(tmp,'good.js'),bad=path.join(tmp,'bad.js');
-fs.writeFileSync(good,'module.exports.act=()=>[1,0,0,0,0];\n');
+const mover=path.join(tmp,'mover.js'),passer=path.join(tmp,'passer.js'),bad=path.join(tmp,'bad.js'),supProbe=path.join(tmp,'sup-probe.js');
+fs.writeFileSync(mover,`
+const D=[[-1,0],[1,0],[0,-1],[0,1]];
+module.exports.act=v=>{
+  const H=v.armies.length,W=v.armies[0].length;
+  for(let r=0;r<H;r++)for(let c=0;c<W;c++){
+    if(!v.owned_cells[r][c]||v.armies[r][c]<=1)continue;
+    for(let d=0;d<4;d++){const nr=r+D[d][0],nc=c+D[d][1];if(nr>=0&&nr<H&&nc>=0&&nc<W&&!v.mountains[nr][nc])return[0,r,c,d,0];}
+  }
+  return[1,0,0,0,0];
+};
+`);
+fs.writeFileSync(passer,'module.exports.act=()=>[1,0,0,0,0];\n');
 fs.writeFileSync(bad,'module.exports.act=()=>[0,0,0,-1,0];\n');
-const runBot=file=>spawnSync(process.execPath,[path.join(WS,'tools/check-bot.mjs'),'--bot',file,'--turns','5','--games','1','--size','14'],{cwd:WS,encoding:'utf8',timeout:20000});
-const goodRun=runBot(good),badRun=runBot(bad);
-check('check-bot accepts legal synchronous bot',goodRun.status===0&&(goodRun.stdout||'').includes('PASS check-bot'),'exit '+goodRun.status);
+fs.writeFileSync(supProbe,`
+const D=[[-1,0],[1,0],[0,-1],[0,1]];
+module.exports.act=v=>{
+  if(!Array.isArray(v.supplied_own_cells)||v.supplied_own_cells.length!==v.armies.length)throw new Error('missing supplied_own_cells');
+  const H=v.armies.length,W=v.armies[0].length;
+  for(let r=0;r<H;r++)for(let c=0;c<W;c++){
+    if(!v.owned_cells[r][c]||v.armies[r][c]<=1)continue;
+    for(let d=0;d<4;d++){const nr=r+D[d][0],nc=c+D[d][1];if(nr>=0&&nr<H&&nc>=0&&nc<W&&!v.mountains[nr][nc])return[0,r,c,d,0];}
+  }
+  return[1,0,0,0,0];
+};
+`);
+const runBot=(file,ws=WS)=>spawnSync(process.execPath,[path.join(ws,'tools/check-bot.mjs'),'--bot',file,'--turns','12','--games','1','--size','14'],{cwd:ws,encoding:'utf8',timeout:20000});
+const moverRun=runBot(mover),passerRun=runBot(passer),badRun=runBot(bad),supProbeRun=runBot(supProbe,WS_SUP);
+check('check-bot accepts moving synchronous bot',moverRun.status===0&&(moverRun.stdout||'').includes('PASS check-bot'),'exit '+moverRun.status);
+check('check-bot rejects 0% effective move rate bot',passerRun.status!==0&&(passerRun.stdout||'').includes('FAIL check-bot')&&(passerRun.stdout||'').includes('有效走步率为 0%'),'exit '+passerRun.status);
 check('check-bot rejects structured invalid direction',badRun.status!==0&&((badRun.stdout||'')+(badRun.stderr||'')).includes('action[3]'),'exit '+badRun.status);
+check('check-bot in supply workspace delivers supplied_own_cells to modern bot',supProbeRun.status===0&&(supProbeRun.stdout||'').includes('PASS check-bot'),'exit '+supProbeRun.status);
+
+// v1.1 regression: end-to-end evaluate (cache hit + losses index), feedback (2P comparisons & ties), and compare (tier mapping + paired_competitive + significance).
+const e2eWs = path.join(tmp, 'sup-ws-copy');
+fs.cpSync(WS_SUP, e2eWs, {recursive: true});
+const runTool = (tool, args) => spawnSync(process.execPath, [path.join(e2eWs, 'tools', tool), ...args], {cwd: e2eWs, encoding: 'utf8', timeout: 60000});
+const initRun = runTool('init.mjs', ['ucheck']);
+const botA = `
+const D=[[-1,0],[1,0],[0,-1],[0,1]];
+module.exports.act=v=>{
+  if(!Array.isArray(v.supplied_own_cells))throw new Error('no supplied_own_cells in match');
+  const H=v.armies.length,W=v.armies[0].length;
+  for(let r=0;r<H;r++)for(let c=0;c<W;c++){
+    if(!v.owned_cells[r][c]||v.armies[r][c]<=1||!v.supplied_own_cells[r][c])continue;
+    for(let d=0;d<4;d++){const nr=r+D[d][0],nc=c+D[d][1];if(nr>=0&&nr<H&&nc>=0&&nc<W&&!v.mountains[nr][nc]&&!v.owned_cells[nr][nc])return[0,r,c,d,0];}
+  }
+  return[1,0,0,0,0];
+};
+`;
+const botB = botA.replace('!v.owned_cells[nr][nc]', '!v.owned_cells[nr][nc]&&v.armies[r][c]>2');
+const botPath = path.join(e2eWs, 'entries/ucheck/bot.js');
+fs.writeFileSync(botPath, botA);
+const evalA1 = runTool('evaluate.mjs', ['--entry', 'ucheck', '--stage', 'challenge', '--focus', 'opponent=astra,seed=101,size=14', '--jobs', '1']);
+const evalA2 = runTool('evaluate.mjs', ['--entry', 'ucheck', '--stage', 'challenge', '--focus', 'opponent=astra,seed=101,size=14', '--jobs', '1']);
+const evalAOut = (evalA1.stdout || '') + '\n' + (evalA2.stdout || '');
+check('supply E2E evaluate delivers supplied_own_cells, reports cache reuse and losses index',
+  initRun.status === 0 && evalA1.status === 0 && evalA2.status === 0 &&
+  (evalA1.stdout || '').includes('[new]') && (evalA2.stdout || '').includes('[cache]') &&
+  evalAOut.includes('losses ('),
+  's1=' + evalA1.status + ' s2=' + evalA2.status);
+
+const fbRun = runTool('feedback.mjs', ['--entry', 'ucheck', '--json', '--write=false']);
+let fbJson = null;
+try { fbJson = JSON.parse(fbRun.stdout || '{}'); } catch {}
+check('feedback 2P comparisons equal games (not 3x) and decisive games have 0 ties_or_shared',
+  fbRun.status === 0 && fbJson?.stages?.challenge?.games === 2 &&
+  fbJson?.stages?.challenge?.comparisons === 2 &&
+  fbJson?.stages?.challenge?.by_map?.['101']?.comparisons === 2 &&
+  fbJson?.stages?.challenge?.ties_or_shared === 0,
+  JSON.stringify({g: fbJson?.stages?.challenge?.games, c: fbJson?.stages?.challenge?.comparisons, m: fbJson?.stages?.challenge?.by_map?.['101'], t: fbJson?.stages?.challenge?.ties_or_shared}));
+
+fs.writeFileSync(botPath, botB);
+const evalB = runTool('evaluate.mjs', ['--entry', 'ucheck', '--stage', 'challenge', '--focus', 'opponent=astra,seed=101,size=14', '--jobs', '1']);
+const cmpRun = runTool('compare.mjs', ['--entry', 'ucheck', '--a', 'prev', '--b', 'current', '--json']);
+let cmpJson = null;
+try { cmpJson = JSON.parse(cmpRun.stdout || '{}'); } catch {}
+check('compare 2P maps strong tier, populates paired_competitive, and emits significance field',
+  evalB.status === 0 && cmpRun.status === 0 &&
+  cmpJson?.paired?.games === 2 &&
+  cmpJson?.paired_competitive?.games === 2 &&
+  'significant' in (cmpJson?.paired || {}) &&
+  (cmpJson?.breakdown?.tier || []).some(t => t.key === 'strong' && t.games === 2),
+  JSON.stringify({p: cmpJson?.paired?.games, pc: cmpJson?.paired_competitive?.games, tiers: cmpJson?.breakdown?.tier?.map(t => t.key)}));
+
+fs.rmSync(tmp, {recursive: true, force: true});
 
 // Noise-band arithmetic remains game-level, not comparison-inflated.
 const band=noiseBand(0.5,162,0.5,162,1.96);
