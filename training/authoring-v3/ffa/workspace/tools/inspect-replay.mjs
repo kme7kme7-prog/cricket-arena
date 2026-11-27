@@ -156,7 +156,7 @@ function allStats(decoded, n) {
 function replayEvents(replay) {
   const events = [];
   for (const frame of replay.frames) {
-    for (const event of frame.events || []) events.push({...event});
+    for (const event of frame.events || []) events.push({...event, t: event.t ?? event.turn});
   }
   const firstEliminated = Array(replay.meta.n).fill(null);
   replay.frames.forEach((frame, index) => {
@@ -181,6 +181,8 @@ function eventText(replay, event) {
       ' 夺下 #' + event.target + ' ' + target + ' 主城（cell ' + event.cell + '）';
   }
   if (event.type === 'eliminated') return 't' + event.t + ' eliminated：#' + event.target + ' ' + target + ' 已被淘汰';
+  if (event.type === 'sudden-death') return 't' + event.t + ' sudden-death：' +
+    (event.phase === 'reveal-no-income' ? '全图可见并停止产兵' : '疲劳衰减开始');
   return 't' + event.t + ' ' + event.type + '：#' + event.target + ' ' + target;
 }
 

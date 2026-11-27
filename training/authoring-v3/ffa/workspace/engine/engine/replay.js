@@ -22,7 +22,12 @@ export function validateReplay(data) {
     if(d.owners.length!==n||d.armies.length!==n||d.generals.length!==n||d.cities.length!==n)throw new Error('回放帧尺寸不符');
     if(d.owners.some(x=>x<-2||x>=m.n)||d.generals.some(x=>x>1)||d.cities.some(x=>x>1)||d.armies.some(x=>x>10000000))throw new Error('回放帧数值不合法');
     if(!Array.isArray(f.eliminated)||f.eliminated.length!==m.n||f.eliminated.some(x=>typeof x!=='boolean'))throw new Error('淘汰状态不合法');
-    if(f.events!==undefined&&(!Array.isArray(f.events)||f.events.some(e=>!e||!['capture','forfeit','resign'].includes(e.type)||!int(e.t,0,i)||!int(e.target,0,m.n-1)||(e.type==='capture'&&!int(e.by,0,m.n-1)))))throw new Error('回放事件不合法');
+    if(f.events!==undefined&&(!Array.isArray(f.events)||f.events.some(e=>{
+      if(!e||!['capture','forfeit','resign','sudden-death'].includes(e.type))return true;
+      if(e.type==='sudden-death')return e.turn!==i||
+        (e.phase!=='reveal-no-income'||e.turn!==1200)&&(e.phase!=='attrition'||e.turn!==1400);
+      return !int(e.t,0,i)||!int(e.target,0,m.n-1)||(e.type==='capture'&&!int(e.by,0,m.n-1));
+    })))throw new Error('回放事件不合法');
   });
   return data;
 }

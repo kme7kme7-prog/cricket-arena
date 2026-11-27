@@ -50,7 +50,7 @@ export class BotSlot {
 }
 
 export class Match {
-  constructor(entries,{size=18,seed=1,maxTurns=1200,budget=BUDGET_MS,grid}={}) {
+  constructor(entries,{size=18,seed=1,maxTurns=BUDGET.maxTurns,budget=BUDGET_MS,grid}={}) {
     if(!Array.isArray(entries)||entries.length<2||entries.length>4)throw new Error('需要2–4位选手');
     if(!Number.isInteger(budget)||budget<1||budget>500)throw new Error('决策预算须为1–500ms');
     if(new Set(entries.map(e=>e.id)).size!==entries.length)throw new Error('同一作品不能重复入场');

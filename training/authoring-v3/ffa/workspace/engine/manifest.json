@@ -1,8 +1,8 @@
 {
-  "version": "cricket-arena/ffa-standard-1.0.0",
+  "version": "cricket-arena/ffa-standard-2.0.0",
   "upstream": "Show1 6f30e30c83495b11f724ddc4acc5ecdc4f4f9a6b",
   "base_sha256": "3a633900ab9820392180df20de9a588e83ad0339ede64da5cbdc2487e7958730",
-  "runtime_sha256": "660f70232d963e88f5c4682c50fc54e5aa887470fb006f7363c461ab3a2f559e",
+  "runtime_sha256": "bb08ae0ade94570888113fa11edf8659c6bbc728d1d4d369d669a123af0b4163",
   "runtime_files": [
     "budget.mjs",
     "child.mjs",
@@ -16,7 +16,7 @@
     "match.mjs",
     "shared.mjs"
   ],
-  "core_sha256": "1b5d7debef3ce563430655a76bd62cad4211bf9b7d1d6cd7575e9a615d3a8e0f",
+  "core_sha256": "f3006fa707d5589ab2f94a214b1abfc38be90e348e5281b925c02e8edaec0ec4",
   "sha256": {
     "README.md": "d8e48071ec4bf4fd19f769d2965593650d433bad14f0411f7661d4ea8d43b47d",
     "TASK.md": "a3403dd55d70db9f492939c4caa6016b4ae133bad356e7a8f692f288e8b11585",
@@ -27,10 +27,10 @@
     "engine/LICENSE-JAX.txt": "c616dbd4408af7175ffd6d0a395ec8336bb4472b3c53624fe8f39d3abd9f69e3",
     "engine/bot-worker.js": "642c7fa7aee71ac2b112db33d5168b6f1b721e3c1b02c05af796d9e226f65fa5",
     "engine/browser-worker.js": "3c559afc56b0fa92f81cbb6ad62f16485728efd1a485ac7b340892dda616ad99",
-    "engine/core-runtime.js": "1b5d7debef3ce563430655a76bd62cad4211bf9b7d1d6cd7575e9a615d3a8e0f",
+    "engine/core-runtime.js": "f3006fa707d5589ab2f94a214b1abfc38be90e348e5281b925c02e8edaec0ec4",
     "engine/core.js": "31024a14cb1d9df1f2e4efd3f744995bdf158706defdb3845d3043f5398d26e2",
-    "engine/replay.js": "25980e5f81c3c4caae47f49fc62b14ee01f5d246e4bf914660e5890b1c63bbf0",
-    "engine/runtime.js": "41b4de25727470bd9bbcb0770cb1f94171d7a7c9f8b520287c0ba1811748fbdf",
+    "engine/replay.js": "ff1d7d89cb5300729c760348dd2b2620219fa0fdcc2890b2f52d8c9dafc90acc",
+    "engine/runtime.js": "745f62fb3163e866e1a47049ad80ba66f0e23855f48b272791a42cdfaa39710e",
     "ffa.mjs": "0ecdd15d40a645c1afd45a105486abcf0cdbfdb7527e5901739b8c5465062dc7",
     "match.mjs": "0121d4cc2334600534412ee73f67aa660fca34238712e245d66047869eab72d2",
     "opponents/blitz.js": "7bf6fa1f877a7064f35867f8aae02f1a5bb551abb38d352b1fa5756b33e895d7",
@@ -38,7 +38,7 @@
     "opponents/locust.js": "68f7f2b58623df18e0ee2fee960d115ff80b5f17375d24fd4e74e1783a0775fb",
     "opponents/roster.json": "47421c77af53638832ac1283cb2762516377d06a15411e5a836de174c568e268",
     "package.json": "fbf980c498e320b02566767d6e130a43f56ea8a25f636480745e75fbb61ccfb8",
-    "shared.mjs": "827012cabc7902b688d727ff2ab6f7040f0e50a115de3cd8c16414c54462d640",
+    "shared.mjs": "4e5dd742da443b64eb30331b2574a11d6b6d3ce28662ba3e05507f522b68bfb7",
     "verify.mjs": "c9c7fc66fb5d699aba9b6878778e943897290ebe957b0c62fd8bafe1e1a358ae"
   }
 }

@@ -1,9 +1,10 @@
 /**
  * 蛐蛐游乐场 · 将军棋引擎（JS 版）
  *
- * AOB Generals FFA 1.0.0. 规则参照本地 strakam/generals-bots 2.6.0，
+ * AOB Generals FFA 1.0.0 兼容协议；正式规则 cricket-arena/ffa-standard-2.0.0。规则参照本地 strakam/generals-bots 2.6.0，
  * 固定 general_trade=false；地图生成独立。见 RULES.md 和 LICENSE-JAX.txt。
- * - 涨兵：将军/城市每 2 tick（偶数 tick）+1；全部领地每 50 tick +1
+ * - 涨兵：将军/城市每 2 tick（偶数 tick）+1；全部领地每 50 tick +1；1200 回合起停止
+ * - 决战时刻：1200 回合全图可见；1400 回合起每 10 回合疲劳衰减；1800 回合按兵力/领地/城市裁决
  * - 战斗：兵多者胜，目标格剩 |差值|；将军被占 → 全部领土转移、兵力减半(向上取整)、将军变城
  * - 出兵：split=半军(floor)，否则倾巢(留1)；1 兵格可"移动"但无兵可带
  * - 地图：可通行区域连通；城市由邻接空地的山雕刻；出生距离按可放置性逐级放宽
@@ -130,6 +131,11 @@
 
   // ---------------- 对局 ----------------
   const DIRS = [[-1, 0], [1, 0], [0, -1], [0, 1]]; // 上 下 左 右
+  const SUDDEN_DEATH_TURN = 1200;
+  const ATTRITION_START_TURN = 1400;
+  const ATTRITION_INTERVAL = 10;
+  const ATTRITION_PCT = 2;
+  const DEFAULT_MAX_TURNS = 1800;
 
   // Externally generated regular-1 maps use the official two-seat grid encoding.
   function mapFromGrid(grid, size, n) {
@@ -155,7 +161,7 @@
     return {owner, isCity, isGeneral, army, H: size, W: size};
   }
 
-  function createGame({ n=4, size=18, seed=1, maxTurns=1200, grid } = {}) {
+  function createGame({ n=4, size=18, seed=1, maxTurns=DEFAULT_MAX_TURNS, grid } = {}) {
     if (!Number.isInteger(n) || n<2 || n>4) throw new Error("参赛人数必须为2–4");
     if (!Number.isInteger(size) || size<8 || size>26) throw new Error("地图边长必须为8–26");
     if (!Number.isInteger(seed) || seed<0 || seed>0xffffffff) throw new Error("种子必须为0–4294967295整数");
@@ -177,7 +183,7 @@
       reason: null,
       seed,
       events: [],
-      maxTurns: maxTurns || 1200,
+      maxTurns: maxTurns || DEFAULT_MAX_TURNS,
     };
     for (let i = 0; !grid && i < H * W; i++) {
       if (state.isCity[i]) state.army[i] = 40 + Math.floor(rng() * 11);
@@ -196,11 +202,24 @@
     const order = orderMoves(state, safe);
     for (const p of order) applyMove(state, p, safe[p]);
     state.time++;
-    const alive = state.eliminated.map((v,i)=>v ? -1 : i).filter(i=>i>=0);
-    if (alive.length===1) state.winner=alive[0];
+    if (state.time === SUDDEN_DEATH_TURN)
+      state.events.push({type:"sudden-death", phase:"reveal-no-income", turn:SUDDEN_DEATH_TURN});
+    let alive = state.eliminated.map((v,i)=>v ? -1 : i).filter(i=>i>=0);
     if (state.winner < 0 && alive.length>0) income(state);
+    if (state.time === ATTRITION_START_TURN)
+      state.events.push({type:"sudden-death", phase:"attrition", turn:ATTRITION_START_TURN});
+    attrition(state);
+    alive = state.eliminated.map((v,i)=>v ? -1 : i).filter(i=>i>=0);
+    if (alive.length===1) state.winner=alive[0];
     state.done = state.winner>=0 || alive.length===0 || state.time>=state.maxTurns;
-    if (state.done) state.reason=state.winner>=0 ? "last-standing" : alive.length===0 ? "all-forfeit" : "turn-limit";
+    if (state.done) {
+      if (state.winner>=0) state.reason="last-standing";
+      else if (alive.length===0) state.reason="all-forfeit";
+      else {
+        state.reason="turn-limit";
+        state.winner=terminalWinner(state);
+      }
+    }
     return state;
   }
 
@@ -310,6 +329,7 @@
   }
 
   function income(state) {
+    if (state.time >= SUDDEN_DEATH_TURN) return;
     const { H, W, owner, army, isGeneral, isCity } = state;
     if (state.time % 2 === 0) {
       for (let i = 0; i < H * W; i++)
@@ -319,6 +339,39 @@
       for (let i = 0; i < H * W; i++)
         if (owner[i] >= 0) army[i]++;
     }
+  }
+
+  function attrition(state) {
+    if (state.time < ATTRITION_START_TURN || state.time % ATTRITION_INTERVAL !== 0) return;
+    const { H, W, owner, army, eliminated } = state;
+    for (let i = 0; i < H * W; i++) {
+      const seat = owner[i];
+      if (seat < 0 || eliminated[seat] || army[i] <= 1) continue;
+      const loss = Math.max(1, Math.floor((army[i] * ATTRITION_PCT) / 100));
+      army[i] = Math.max(1, army[i] - loss);
+    }
+  }
+
+  function terminalTotals(owners, armies, cities, seat) {
+    let totalArmy = 0, totalLand = 0, totalCities = 0;
+    for (let i = 0; i < owners.length; i++) {
+      if (owners[i] !== seat) continue;
+      totalArmy += armies[i];
+      totalLand++;
+      if (cities[i]) totalCities++;
+    }
+    return {totalArmy, totalLand, totalCities};
+  }
+
+  function compareTerminalTotals(a, b) {
+    return b.totalArmy - a.totalArmy || b.totalLand - a.totalLand || b.totalCities - a.totalCities;
+  }
+
+  function terminalWinner(state) {
+    const rows = state.eliminated.flatMap((out, seat) => out ? [] : [{seat, ...terminalTotals(state.owner, state.army, state.isCity, seat)}]);
+    rows.sort((a, b) => compareTerminalTotals(a, b) || a.seat - b.seat);
+    if (rows.length < 2 || compareTerminalTotals(rows[0], rows[1]) === 0) return -1;
+    return rows[0].seat;
   }
 
   // ---------------- 迷雾视野（给 bot 的 view，与竞技场字段一致） ----------------
@@ -335,11 +388,14 @@
           if (nr >= 0 && nr < H && nc >= 0 && nc < W) vis[nr * W + nc] = 1;
         }
     }
+    if (state.time >= SUDDEN_DEATH_TURN && !state.eliminated[p]) vis.fill(1);
 
     const view = {
       apiVersion: 'aob-generals-bot/1', rulesVersion: 'aob-generals-ffa-1.0.0',
-      mode: 'ffa', variantVersion: 'cricket-arena/ffa-standard-1.0.0', players: state.N, maxTurns: state.maxTurns,
-      rules: { generalTrade: false, fogRadius: 1, structureGrowthEvery: 2, landGrowthEvery: 50, diagonalMovement: false },
+      mode: 'ffa', variantVersion: 'cricket-arena/ffa-standard-2.0.0', players: state.N, maxTurns: state.maxTurns,
+      rules: { generalTrade: false, fogRadius: 1, structureGrowthEvery: 2, landGrowthEvery: 50, diagonalMovement: false,
+        suddenDeathTurn: SUDDEN_DEATH_TURN, attritionStartTurn: ATTRITION_START_TURN,
+        attritionInterval: ATTRITION_INTERVAL, attritionPct: ATTRITION_PCT },
       h: H, w: W, turn: state.time,
       armies: [], owned: [], opponent: [], neutral: [], fog: [],
       mountains: [], structures_in_fog: [], castles: [], generals: [],
@@ -416,7 +472,8 @@
     if(state.done || !Number.isInteger(p) || p<0 || p>=state.N) return;
     state.eliminated[p]=true;
   }
-  const GPEngine = { VERSION:"aob-generals-ffa-1.0.0", createGame, tick, viewFor, snapshot, terrainMeta, mulberry32, actionError, surrender, moveOrder, _bfsDist: bfsDist };
+  const GPEngine = { VERSION:"aob-generals-ffa-1.0.0", createGame, tick, viewFor, snapshot, terrainMeta, mulberry32, actionError, surrender, moveOrder, terminalTotals, compareTerminalTotals,
+    SUDDEN_DEATH_TURN, ATTRITION_START_TURN, ATTRITION_INTERVAL, ATTRITION_PCT, DEFAULT_MAX_TURNS, _bfsDist: bfsDist };
   if (typeof module !== "undefined" && module.exports) module.exports = GPEngine;
   else global.GPEngine = GPEngine;
 })(typeof window !== "undefined" ? window : globalThis);

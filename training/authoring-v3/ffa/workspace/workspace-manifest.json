@@ -1,17 +1,17 @@
 {
   "schema": "cricket-arena/authoring-workspace/3",
-  "rules": "cricket-arena/ffa-standard-1.0.0",
+  "rules": "cricket-arena/ffa-standard-2.0.0",
   "node": ">=22",
-  "core_sha256": "1b5d7debef3ce563430655a76bd62cad4211bf9b7d1d6cd7575e9a615d3a8e0f",
-  "runtime_sha256": "660f70232d963e88f5c4682c50fc54e5aa887470fb006f7363c461ab3a2f559e",
+  "core_sha256": "f3006fa707d5589ab2f94a214b1abfc38be90e348e5281b925c02e8edaec0ec4",
+  "runtime_sha256": "bb08ae0ade94570888113fa11edf8659c6bbc728d1d4d369d669a123af0b4163",
   "runtime_hashes": {
     "budget.mjs": "0570875dd5ef75b267c5de7b907d27eac7bb4f67629ea5eccec415f210bf8ded",
     "child.mjs": "3b916f0f0ee3009e93beb8b23d359d39d98e74957e3080f3632c89dd2032f02f",
     "ffa.mjs": "0ecdd15d40a645c1afd45a105486abcf0cdbfdb7527e5901739b8c5465062dc7",
     "match.mjs": "0121d4cc2334600534412ee73f67aa660fca34238712e245d66047869eab72d2",
-    "shared.mjs": "827012cabc7902b688d727ff2ab6f7040f0e50a115de3cd8c16414c54462d640",
+    "shared.mjs": "4e5dd742da443b64eb30331b2574a11d6b6d3ce28662ba3e05507f522b68bfb7",
     "streams.mjs": "5b9729ee8fc3022c85f8526b201b963ab4998557a5674bbcde604a87ca23e523",
-    "manifest.json": "689a47f62d50ecb90bf857d10be1000aba67ba725b06b32ce9167a52b20e0042"
+    "manifest.json": "0e99d5cae2fdb8683e0d5f739ba8d691fc9eb55bb6534d3144f056046f61235a"
   },
   "opponents": [
     {
@@ -170,7 +170,7 @@
     },
     {
       "path": "engine/engine/core-runtime.js",
-      "sha256": "1b5d7debef3ce563430655a76bd62cad4211bf9b7d1d6cd7575e9a615d3a8e0f"
+      "sha256": "f3006fa707d5589ab2f94a214b1abfc38be90e348e5281b925c02e8edaec0ec4"
     },
     {
       "path": "engine/engine/core.js",
@@ -178,11 +178,11 @@
     },
     {
       "path": "engine/engine/replay.js",
-      "sha256": "25980e5f81c3c4caae47f49fc62b14ee01f5d246e4bf914660e5890b1c63bbf0"
+      "sha256": "ff1d7d89cb5300729c760348dd2b2620219fa0fdcc2890b2f52d8c9dafc90acc"
     },
     {
       "path": "engine/engine/runtime.js",
-      "sha256": "41b4de25727470bd9bbcb0770cb1f94171d7a7c9f8b520287c0ba1811748fbdf"
+      "sha256": "745f62fb3163e866e1a47049ad80ba66f0e23855f48b272791a42cdfaa39710e"
     },
     {
       "path": "engine/ffa.mjs",
@@ -190,7 +190,7 @@
     },
     {
       "path": "engine/manifest.json",
-      "sha256": "689a47f62d50ecb90bf857d10be1000aba67ba725b06b32ce9167a52b20e0042"
+      "sha256": "0e99d5cae2fdb8683e0d5f739ba8d691fc9eb55bb6534d3144f056046f61235a"
     },
     {
       "path": "engine/match.mjs",
@@ -214,7 +214,7 @@
     },
     {
       "path": "engine/shared.mjs",
-      "sha256": "827012cabc7902b688d727ff2ab6f7040f0e50a115de3cd8c16414c54462d640"
+      "sha256": "4e5dd742da443b64eb30331b2574a11d6b6d3ce28662ba3e05507f522b68bfb7"
     },
     {
       "path": "engine/streams.mjs",
@@ -262,7 +262,7 @@
     },
     {
       "path": "tools/inspect-replay.mjs",
-      "sha256": "e3de535cfcfd1561b08844fbc44d3eb03d69ece19e37718bd6e58d44a02d1da7"
+      "sha256": "3683f65eae59dace42710de9e41ad10381129566354a763935f81ab206b96c8d"
     },
     {
       "path": "tools/lib/analysis.mjs",
@@ -334,7 +334,7 @@
     },
     {
       "path": "tools/verify-entry.mjs",
-      "sha256": "db7625fe5c22c3957bd03a2b248d7d1d197ab72d65a7c31f3c5a246deca7ae64"
+      "sha256": "36c21530b54a8379def7e803617b0fd0cec486d7a21ee393480a8d41fc14821e"
     },
     {
       "path": "tools/verify-export.mjs",

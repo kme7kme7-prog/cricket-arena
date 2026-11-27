@@ -1,5 +1,6 @@
 import E from './engine/core.js';
-export const VARIANT = 'cricket-arena/ffa-standard-1.0.0';
+import {decodeFrame} from './engine/replay.js';
+export const VARIANT = 'cricket-arena/ffa-standard-2.0.0';
 export function mapSeed(seed, size) {
   const floor = Math.max(4, Math.floor(size * 0.6));
   for (let attempt = 0; attempt < 24; attempt++) {
@@ -51,6 +52,16 @@ export function ranks(replay) {
     });
   }
   if (replay.meta.reason === 'all-forfeit') return null;
-  return elimination.map(turn => 1 + elimination.filter(other => other > turn).length);
+  const final = decodeFrame(replay.frames.at(-1), replay.meta);
+  const survivors = elimination.flatMap((turn, seat) => turn === Infinity && !final.eliminated[seat] ? [seat] : []);
+  const totals = new Map(survivors.map(seat => [seat, E.terminalTotals(final.owners, final.armies, final.cities, seat)]));
+  return elimination.map((turn, seat) => {
+    if (totals.has(seat)) {
+      const mine = totals.get(seat);
+      return 1 + survivors.filter(other => other !== seat && E.compareTerminalTotals(totals.get(other), mine) < 0).length;
+    }
+    return 1 + survivors.length + elimination.filter((other, otherSeat) =>
+      otherSeat !== seat && Number.isFinite(other) && other > turn).length;
+  });
 }
 

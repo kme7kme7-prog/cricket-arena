@@ -51,8 +51,8 @@ try {
     if (!fs.existsSync(snapshot)) { record(false, '候选缺少 snapshot.json', item.sha.slice(0, 12)); continue; }
     const data = readJson(snapshot);
     record(data.sha256 === item.sha, '冻结快照记录同一源码', item.sha.slice(0, 12));
-    record(data.runtime?.rules === 'cricket-arena/ffa-standard-1.0.0', '冻结快照规则版本', data.runtime?.rules ?? 'missing');
-    record(data.runtime?.core_sha256 === '1b5d7debef3ce563430655a76bd62cad4211bf9b7d1d6cd7575e9a615d3a8e0f',
+    record(data.runtime?.rules === 'cricket-arena/ffa-standard-2.0.0', '冻结快照规则版本', data.runtime?.rules ?? 'missing');
+    record(data.runtime?.core_sha256 === 'f3006fa707d5589ab2f94a214b1abfc38be90e348e5281b925c02e8edaec0ec4',
       '冻结快照核心 SHA', data.runtime?.core_sha256 ?? 'missing');
   }
 
