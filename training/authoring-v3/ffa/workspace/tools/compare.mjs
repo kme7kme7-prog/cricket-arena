@@ -183,6 +183,27 @@ function overview(item) {
     seeds: item.seeds, sizes: item.sizes, tiers: item.tiers};
 }
 
+function sameNumbers(a, b) {
+  const left = [...(a || [])].sort((x, y) => x - y).join(',');
+  const right = [...(b || [])].sort((x, y) => x - y).join(',');
+  return left === right;
+}
+
+function sameStrings(a, b) {
+  const left = [...(a || [])].sort().join(',');
+  const right = [...(b || [])].sort().join(',');
+  return left === right;
+}
+
+function differentMeasurementScope(a, b) {
+  return a.games !== b.games || scopeOf(a) !== scopeOf(b) ||
+    !sameNumbers(a.seeds, b.seeds) || !sameNumbers(a.sizes, b.sizes) || !sameStrings(a.tiers, b.tiers);
+}
+
+function emptyPaired() {
+  return {games: 0, mean: null, se: null, band: null, method: 'paired', better: 0, tied: 0, worse: 0};
+}
+
 function usage() {
   console.error('用法: node tools/compare.mjs --entry <name> [--a <sha|prefix|best|prev>] [--b <sha|prefix|current>] [--json]');
 }
@@ -236,8 +257,10 @@ try {
     return {key, diff: b.rate - a.rate, seed: a.seed, size: a.size, seat: a.seat,
       opponents: a.opponents, tier: a.tier, a, b};
   });
-  const stats = pairedStats(rows.map(row => row.diff), Z) ||
-    {games: 0, mean: null, se: null, band: null, method: 'paired', better: 0, tied: 0, worse: 0};
+  const stats = pairedStats(rows.map(row => row.diff), Z) || emptyPaired();
+  const competitiveRows = rows.filter(row => row.tier === 'midline' || row.tier === 'strong');
+  const competitiveStats = pairedStats(competitiveRows.map(row => row.diff), Z) || emptyPaired();
+  const scopeMismatch = differentMeasurementScope(aItem, bItem);
   const union = new Set([...aData.byKey.keys(), ...bData.byKey.keys()]);
   const denominator = Math.max(1, Math.min(aData.uniqueGames, bData.uniqueGames));
   const overlapRate = rows.length / denominator;
@@ -276,6 +299,7 @@ try {
       union_overlap_rate: unionOverlapRate,
       reliable,
       warning,
+      mixed_scope_warning: scopeMismatch,
     },
     paired: {
       orientation: 'B-A',
@@ -289,6 +313,19 @@ try {
       tied: stats.tied,
       worse: stats.worse,
     },
+    paired_competitive: {
+      label: '实战均分（中位线+强敌）',
+      orientation: 'B-A',
+      unit: 'game-score-rate',
+      z: Z,
+      games: competitiveStats.games,
+      mean: competitiveStats.mean,
+      se: competitiveStats.se,
+      band: competitiveStats.band,
+      better: competitiveStats.better,
+      tied: competitiveStats.tied,
+      worse: competitiveStats.worse,
+    },
     breakdown: groups,
     top_diffs: top,
   };
@@ -300,11 +337,17 @@ try {
 
   console.log('A ' + aSha + '  ' + pct(aItem.rate) + '（' + aItem.games + ' 局，' + scopeText(scopeOf(aItem)) + '）');
   console.log('B ' + bSha + '  ' + pct(bItem.rate) + '（' + bItem.games + ' 局，' + scopeText(scopeOf(bItem)) + '）');
+  if (scopeMismatch) {
+    console.log('注意：以下 paired diff 仅基于 n=' + rows.length + ' 局精确重叠；上方双方总分口径不同，不可直接相减');
+  }
   console.log('配对键 seed|size|sorted_opponents|seat；配对 ' + rows.length + ' 局，重叠率 ' + pct(overlapRate) +
     '（按较少一方 ' + denominator + ' 局；占并集 ' + pct(unionOverlapRate) + '）');
   console.log('paired mean diff (B-A) ' + signedPoints(stats.mean) +
     (stats.band !== null && stats.band !== undefined ? ' ± ' + (stats.band * 100).toFixed(1) + ' 分' : '') +
     '（95% band，game 级差值，n=' + rows.length + '）');
+  console.log('实战均分（中位线+强敌） paired mean diff (B-A) ' + signedPoints(competitiveStats.mean) +
+    (competitiveStats.band !== null && competitiveStats.band !== undefined ? ' ± ' + (competitiveStats.band * 100).toFixed(1) + ' 分' : '') +
+    '（95% band，game 级差值，n=' + competitiveStats.games + '）');
   console.log('B 更好/持平/更差：' + stats.better + '/' + stats.tied + '/' + stats.worse + ' 局');
   if (warning) console.log('警告：' + warning);
   console.log('');

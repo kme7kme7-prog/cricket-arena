@@ -4,6 +4,7 @@ import {parsePair,runStage,faultSummary} from './lib/batch.mjs';
 import {sourceLedger,coverageCheck} from './lib/analysis.mjs';
 import {entryDir,hash,readCandidate} from './lib/common.mjs';
 import {timeLine} from './lib/timing.mjs';
+import {summarizeRows} from './lib/scores.mjs';
 
 // --sweep version : the fixed iteration boards (one seed, one size, three tiers).
 //                   Cheap enough to run after every change, and always the same
@@ -117,6 +118,37 @@ function plan(args, cfg) {
 
 const pct = value => value === null || value === undefined ? '-' : (value * 100).toFixed(1) + '%';
 
+const compactTierName = {rookie: '入门', midline: '中位线', strong: '强敌', mixed: '混合'};
+
+function compactBucketLine(label, bucket) {
+  return '  ' + label.padEnd(14) + ' ' + pct(bucket?.rate).padStart(6) +
+    '  ' + String(bucket?.games ?? 0).padStart(3) + ' 局 / ' +
+    String(bucket?.comparisons ?? 0).padStart(4) + ' 次比较';
+}
+
+function printCompactSummary(completed, sweep) {
+  const rows = completed.map(item => ({report: item.report}));
+  const score = summarizeRows(rows);
+  const games = completed.flatMap(item => item.report.games || []);
+  const turnLimit = games.filter(game => game.reason === 'turn-limit').length;
+  const faults = completed.reduce((sum, item) => sum + (item.report.faults || []).length, 0);
+  const warning = sweep === 'version'
+    ? '（12 局固定板仅作崩溃/灾难冒烟，切勿按此数字排序版本）'
+    : '';
+  console.log('');
+  console.log('== 本次紧凑汇总' + warning + ' ==');
+  console.log('  口径              得分率      样本');
+  console.log(compactBucketLine('总体', score));
+  for (const tier of ['rookie', 'midline', 'strong']) {
+    console.log(compactBucketLine(compactTierName[tier], score.byTier[tier]));
+  }
+  console.log(compactBucketLine('实战均分（中强）', score.competitive));
+  for (const size of ['14', '18', '22']) {
+    if (score.bySize[size]?.games) console.log(compactBucketLine('size ' + size, score.bySize[size]));
+  }
+  console.log('  技术故障 ' + faults + '；1800 到顶 ' + turnLimit + ' 局');
+}
+
 async function main() {
   checkWorkspace();
   const args = parsePair(process.argv.slice(2));
@@ -143,6 +175,7 @@ async function main() {
   }
 
   let total = 0, faults = 0, done = 0;
+  const completed = [];
   const started = Date.now();
   async function one(job) {
     const report = await runStage({entry: args.entry, stage: args.stage, seed: job.seed, size: job.size,
@@ -150,6 +183,7 @@ async function main() {
     total += report.games.length;
     faults += report.faults.length;
     done++;
+    completed.push({job, report});
     const label = (job.tier || 'batch').padEnd(8);
     const faultDetails = report.fault_details?.length ? report.fault_details : report.faults;
     const faultNote = report.faults.length
@@ -172,6 +206,7 @@ async function main() {
   await Promise.all(Array.from({length: Math.min(concurrency, batchesPlan.length)}, worker));
   if (batchesPlan.length > 1) {
     console.log('（ sweep 用时 ' + ((Date.now() - started) / 1000).toFixed(0) + ' 秒）');
+    printCompactSummary(completed, args.sweep);
   }
 
   const dir = entryDir(args.entry);

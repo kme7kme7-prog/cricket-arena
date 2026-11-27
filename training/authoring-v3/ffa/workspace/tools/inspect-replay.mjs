@@ -38,7 +38,8 @@ const intArg = (value, name) => {
 function usage() {
   return [
     '用法:',
-    '  node tools/inspect-replay.mjs --replay <path/to/game.json.gz> [--seat <0..3>] [--turn <N> | --from <A> --to <B>] [--radius <R>] [--events] [--json]',
+    '  node tools/inspect-replay.mjs --replay <path/to/game.json.gz> [--seat <0..3>] [--turn <N> | --from <A> --to <B>] [--radius <R>] [--every <N>] [--events] [--json]',
+    '  node tools/inspect-replay.mjs --replay <path/to/game.json.gz> --timeline [--every <N>] [--json]',
     '  node tools/inspect-replay.mjs --entry <name> --batch <batchIdOrDir> --game <gameId> [同上]',
   ].join('\n');
 }
@@ -137,15 +138,16 @@ function defaultSeat(meta) {
 }
 
 function statsOf(decoded, seat) {
-  let land = 0, army = 0, cities = 0, generalArmy = 0;
+  let land = 0, army = 0, cities = 0, generalArmy = 0, maxArmyStack = 0;
   for (let i = 0; i < decoded.owners.length; i++) {
     if (decoded.owners[i] !== seat) continue;
     land++;
     army += decoded.armies[i];
+    maxArmyStack = Math.max(maxArmyStack, decoded.armies[i]);
     if (decoded.cities[i]) cities++;
     if (decoded.generals[i]) generalArmy = decoded.armies[i];
   }
-  return {land, army, cities, generalArmy};
+  return {land, army, cities, generalArmy, maxArmyStack};
 }
 
 function allStats(decoded, n) {
@@ -201,6 +203,64 @@ function checkpoints(replay) {
     turn,
     seats: allStats(decodeFrame(replay.frames[turn], replay.meta), replay.meta.n),
   }));
+}
+
+function suddenPhase(turn) {
+  if (turn >= 1400) return 'attrition';
+  if (turn >= 1200) return 'reveal-no-income';
+  return 'normal';
+}
+
+function suddenPhaseText(turn) {
+  const phase = suddenPhase(turn);
+  if (phase === 'attrition') return '1400+ 疲劳衰减期';
+  if (phase === 'reveal-no-income') return '1200+ 决战期（全图可见、停止产兵）';
+  return '常规期';
+}
+
+function timelineTurns(replay, every, from = 0, to = replay.meta.turns) {
+  const turns = new Set([from, to]);
+  const start = Math.ceil(from / every) * every;
+  for (let turn = start; turn <= to; turn += every) turns.add(turn);
+  for (const event of replayEvents(replay)) {
+    if (!['capture', 'sudden-death'].includes(event.type)) continue;
+    if (event.t >= from && event.t <= to) turns.add(event.t);
+  }
+  return [...turns].filter(turn => turn >= 0 && turn < replay.frames.length).sort((a, b) => a - b);
+}
+
+function buildTimeline(replay, every, from = 0, to = replay.meta.turns) {
+  const events = replayEvents(replay).filter(event => event.t >= from && event.t <= to);
+  return {
+    every,
+    from,
+    to,
+    phase_note: 'normal=常规期；reveal-no-income=1200+ 全图可见并停止产兵；attrition=1400+ 疲劳衰减',
+    event_turns_included: 'capture 与 sudden-death 事件回合始终包含，即使它们不是 every 的整数倍',
+    events,
+    points: timelineTurns(replay, every, from, to).map(turn => ({
+      turn,
+      phase: suddenPhase(turn),
+      seats: allStats(decodeFrame(replay.frames[turn], replay.meta), replay.meta.n),
+    })),
+  };
+}
+
+function timelineStatText(item) {
+  const base = statText(item);
+  return item.eliminated ? base : base + ' 堆' + item.maxArmyStack;
+}
+
+function renderTimelineCurve(replay, timeline) {
+  const lines = ['资源时间线（地/兵/城/将/堆=土地/总兵/城市/主城守军/最大单格兵堆；每席一段）:'];
+  for (const point of timeline.points) {
+    lines.push('  t' + String(point.turn).padStart(4) + ' [' + suddenPhaseText(point.turn) + ']  ' +
+      point.seats.map(timelineStatText).join('  |  '));
+  }
+  lines.push('', '事件:');
+  if (!timeline.events.length) lines.push('  无');
+  else for (const event of timeline.events) lines.push('  ' + eventText(replay, event));
+  return lines;
 }
 
 function statText(item) {
@@ -406,12 +466,14 @@ function movesAt(replay, state, turn) {
   return replay.moves[turn].map((action, seat) => describeAction(action, state, seat, turn));
 }
 
-function movesRange(replay, from, to) {
+function movesRange(replay, from, to, every = 1) {
   const state = stateAt(replay, from);
   const rows = [];
+  const eventTurns = new Set(replayEvents(replay)
+    .filter(event => ['capture', 'sudden-death'].includes(event.type)).map(event => event.t));
   for (let turn = from; turn < Math.min(to, replay.moves.length); turn++) {
     const actions = replay.moves[turn].map((action, seat) => describeAction(action, state, seat, turn));
-    rows.push({turn, actions});
+    if (every === 1 || turn === from || turn % every === 0 || eventTurns.has(turn)) rows.push({turn, phase: suddenPhase(turn), actions});
     E.tick(state, replay.moves[turn]);
   }
   return rows;
@@ -473,7 +535,7 @@ function buildInspection(replay, file, options) {
   const range = detail
     ? (options.turn !== null ? {from: target, to: target} : {from: options.from, to: options.to})
     : {from: Math.max(0, target - 1), to: target};
-  const moves = !detail ? [] : options.turn !== null ? movesAt(replay, state, target) : movesRange(replay, range.from, range.to);
+  const moves = !detail ? [] : options.turn !== null ? movesAt(replay, state, target) : movesRange(replay, range.from, range.to, options.every ?? 1);
   const events = detail ? eventsBetween(replay, range.from, range.to) : replayEvents(replay);
   const resourceBefore = !detail ? Math.max(0, target - 1) : options.turn !== null ? Math.max(0, target - 1) : range.from;
   const resources = resourceSummary(replay, resourceBefore, target);
@@ -488,6 +550,15 @@ function buildInspection(replay, file, options) {
     from: options.turn !== null ? null : range.from,
     to: options.turn !== null ? null : range.to,
     radius: options.radius,
+    every: options.every ?? 1,
+    phase: suddenPhase(target),
+    phase_text: suddenPhaseText(target),
+    sudden_death: {
+      active: target >= 1200,
+      reveal_no_income: target >= 1200,
+      attrition: target >= 1400,
+      note: suddenPhaseText(target),
+    },
     modernView,
     moves,
     events,
@@ -504,16 +575,35 @@ function buildInspection(replay, file, options) {
   };
 }
 
+function buildTimelineInspection(replay, file, every, from, to) {
+  return {
+    schema: 'cricket-arena/ffa-replay-timeline/1',
+    mode: 'timeline',
+    file,
+    meta: metaSummary(replay.meta),
+    timeline: buildTimeline(replay, every, from, to),
+    summary: {
+      curve_note: '每个 point.seats 元素含 land/army/cities/generalArmy/maxArmyStack；capture 与 sudden-death 事件回合始终包含',
+      sudden_death_phases: {
+        normal: '0–1199 常规期',
+        'reveal-no-income': '1200–1399 全图可见并停止产兵',
+        attrition: '1400+ 疲劳衰减',
+      },
+    },
+  };
+}
+
 function renderDetail(result, replay, eventsOnly) {
   const meta = replay.meta;
   const lines = renderMeta(replay, result.file);
   lines.push('观察席位: #' + result.seat + ' ' + result.seat_name +
-    '；冻结核心重放与回放帧一致（turn ' + result.turn + '）');
+    '；冻结核心重放与回放帧一致（turn ' + result.turn + '）；阶段：' + result.phase_text);
   if (eventsOnly) {
     lines.push('', ...renderTimeline(replay));
     return lines.join('\n');
   }
-  if (result.mode === 'range') lines.push('区间: turn ' + result.from + ' → ' + result.to + '；棋盘展示终点 turn ' + result.to);
+  if (result.mode === 'range') lines.push('区间: turn ' + result.from + ' → ' + result.to + '；棋盘展示终点 turn ' + result.to +
+    (result.every > 1 ? '；动作每 ' + result.every + ' 回合抽样（capture/sudden-death 事件回合始终保留）' : ''));
   else lines.push('回合: turn ' + result.turn + '；动作表示 turn ' + result.turn + ' → ' + (result.turn + 1) + ' 的指令');
   lines.push('', '棋盘（0G042=席位0主城42兵；0C/NC=城市；#####=山；?????=迷雾；' +
     (result.radius !== null && result.radius !== undefined ? 'radius ' + result.radius + ' 局部窗口' : '整图') + '）:');
@@ -533,6 +623,14 @@ function renderDetail(result, replay, eventsOnly) {
   lines.push('', '资源变化（' + result.summary.resource_comparison + '）:');
   for (const item of result.resources) lines.push('  ' + deltaText(item));
   lines.push('', '席位说明: ' + Array.from({length: meta.n}, (_, seat) => '#' + seat + ' ' + seatName(meta, seat)).join('；'));
+  return lines.join('\n');
+}
+
+function renderTimelineInspection(replay, result) {
+  const lines = renderMeta(replay, result.file);
+  lines.push('时间线: turn ' + result.timeline.from + ' → ' + result.timeline.to +
+    '，every ' + result.timeline.every + '；capture/sudden-death 事件回合始终包含');
+  lines.push('', ...renderTimelineCurve(replay, result.timeline));
   return lines.join('\n');
 }
 
@@ -557,6 +655,8 @@ try {
   const from = args.from === undefined ? null : intArg(args.from, '--from');
   const to = args.to === undefined ? null : intArg(args.to, '--to');
   const radius = args.radius === undefined ? null : intArg(args.radius, '--radius');
+  const timelineMode = boolArg(args.timeline);
+  const every = args.every === undefined ? (timelineMode ? 25 : 1) : intArg(args.every, '--every');
   const seat = args.seat === undefined ? defaultSeat(meta) : intArg(args.seat, '--seat');
   if (seat < 0 || seat >= meta.n) throw new Error('--seat 必须在 0..' + (meta.n - 1) + ' 之间');
   for (const [name, value] of [['--turn', turn], ['--from', from], ['--to', to]]) {
@@ -564,14 +664,19 @@ try {
   }
   if (from !== null && to <= from) throw new Error('--to 必须大于 --from');
   if (radius !== null && radius < 1) throw new Error('--radius 必须为正整数');
+  if (!Number.isInteger(every) || every < 1 || every > 500) throw new Error('--every 必须为 1..500 的整数');
+  if (timelineMode && turn !== null) throw new Error('--timeline 不能与 --turn 同用；可用 --from/--to 限定时间线范围');
 
   const detail = turn !== null || from !== null;
   const eventsOnly = boolArg(args.events);
-  const options = {seat, turn, from, to, radius};
-  const result = buildInspection(replay, file, options);
+  const result = timelineMode
+    ? buildTimelineInspection(replay, file, every, from ?? 0, to ?? meta.turns)
+    : buildInspection(replay, file, {seat, turn, from, to, radius, every});
   if (boolArg(args.json)) {
     const clean = JSON.parse(JSON.stringify(result, (key, value) => value === undefined ? undefined : value));
     console.log(JSON.stringify(clean, null, 2));
+  } else if (timelineMode) {
+    console.log(renderTimelineInspection(replay, result));
   } else if (detail) {
     console.log(renderDetail(result, replay, eventsOnly));
   } else {

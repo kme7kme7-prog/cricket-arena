@@ -42,7 +42,9 @@ const writeOutput = args.write === undefined ? true : boolArg(args.write);
 
 function aggregate(rows) {
   const out = {reports: rows.length, games: 0, faults: 0, points: 0, comparisons: 0, sole_wins: 0,
-    ties_or_shared: 0, alive_at_cap: 0, by_group: {}, by_map: {}, by_seat: {}, by_source: {}, sizes: {}, ends: {}};
+    ties_or_shared: 0, alive_at_cap: 0, sudden_death_games: 0, attrition_games: 0,
+    turn_limit: 0, adjudicated_win: 0, adjudicated_loss: 0, true_tie: 0,
+    by_group: {}, by_map: {}, by_seat: {}, by_source: {}, sizes: {}, ends: {}};
   for (const row of rows) {
     const report = row.report, sourceSha = report.source_sha256;
     const src = out.by_source[sourceSha] ??= {games: 0, faults: 0, points: 0, comparisons: 0, reports: 0};
@@ -53,8 +55,16 @@ function aggregate(rows) {
       src.games++;
       out.ends[game.reason] = (out.ends[game.reason] ?? 0) + 1;
       out.sizes[game.size] = (out.sizes[game.size] ?? 0) + 1;
+      if ((game.turns ?? 0) >= 1200) out.sudden_death_games++;
+      if ((game.turns ?? 0) >= 1400) out.attrition_games++;
       const seat = game.seats.indexOf('current');
       if (seat < 0) continue;
+      if (game.reason === 'turn-limit') {
+        out.turn_limit++;
+        if (game.winner === seat) out.adjudicated_win++;
+        else if (game.winner >= 0) out.adjudicated_loss++;
+        else out.true_tie++;
+      }
       let score = 0;
       for (let i = 0; i < game.ranks.length; i++) {
         if (i === seat) continue;
@@ -154,6 +164,8 @@ function markdown(out) {
     lines.push('- 批次 ' + data.reports + '，有效局 ' + data.games + '，技术故障 ' + data.faults,
       '- 两两比较得分 ' + data.points + ' / ' + data.comparisons + '（每局与另外三席各比一次）',
       '- 独胜 ' + data.sole_wins + '，并列/共享 ' + data.ties_or_shared + '，到顶仍存活 ' + data.alive_at_cap,
+      '- 2.0.0 决战期：进入 1200+ ' + data.sudden_death_games + ' 局，1400+ 疲劳 ' + data.attrition_games +
+        ' 局；1800 裁决胜/负/真并列 ' + data.adjudicated_win + '/' + data.adjudicated_loss + '/' + data.true_tie,
       '- 地图尺寸 ' + JSON.stringify(data.sizes) + '，席位 ' + Object.keys(data.by_seat).join('、'), '');
     for (const [key, value] of Object.entries(data.by_source)) {
       lines.push('- 源码 ' + key + '：' + value.games + ' 局，得分率 ' + pct(value.rate) + '，故障 ' + value.faults);
@@ -174,10 +186,12 @@ function markdown(out) {
   const scan = out.scan;
   lines.push('## 能否继续提升', '',
     '- 连续无实质提升 ' + scan.streak + ' / ' + scan.need + ' 次（噪声带 ' + scan.z + 'σ 二项区间）',
-    '- 历史最好 ' + (scan.best ? scan.best.sha256.slice(0, 12) + ' 得分率 ' + pct(scan.best.rate) +
+    '- 统计确认基准（noise-confirmed benchmark） ' + (scan.best ? scan.best.sha256.slice(0, 12) + ' 得分率 ' + pct(scan.best.rate) +
       '（' + scan.best.comparisons + ' 次比较，' + ({full: '全量', medium: '分层', narrow: '窄板'}[scan.best.scope] ?? '?') +
-      '测量' + (scan.best.scope === 'narrow' && scan.best.dominant_scope !== 'narrow' ? '；窄板极值不作基准' : '') + '）' : '尚无'), '');
-  lines.push('规则：108 局完整覆盖、5 个行为不同的实测版本和 24 局留出，是主持端信任结果所需的证据；' +
+      '测量' + (scan.best.scope === 'narrow' && scan.best.dominant_scope !== 'narrow' ? '；窄板极值不作基准' : '') + '）' : '尚无'),
+    '- 最高实测名义分（nominal best） ' + (scan.nominalBest ? scan.nominalBest.sha256.slice(0, 12) + ' 得分率 ' + pct(scan.nominalBest.rate) +
+      '（' + scan.nominalBest.comparisons + ' 次比较；未要求超出噪声带）' : '尚无'), '');
+  lines.push('规则：108 局完整覆盖、5 个行为不同的实测版本和 ' + out.cfg.holdout.games + ' 局留出，是主持端信任结果所需的证据；' +
     '提升或 plateau 会以 improved / plateau / inconclusive 报告，不再是必须证明的交付条件。', '',
     '并列或共享第一一律不计为独胜。技术故障不进入名次。作者自诊断不等于正式成绩，主持端会独立重跑。', '');
   return lines.join('\n');

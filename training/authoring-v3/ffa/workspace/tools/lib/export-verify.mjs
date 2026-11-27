@@ -54,6 +54,29 @@ export function verifyExport(dir = HERE) {
       check(JSON.stringify(readiness.missing) === JSON.stringify(manifest.missing),
         'readiness.json missing evidence mismatch');
     } catch (error) { errors.push('readiness.json unreadable: ' + error.message); }
+
+    // Holdout size is policy-driven. The portable package does not embed the
+    // policy file, so verify internal consistency against readiness/evidence
+    // instead of hard-coding 24 or 36 here.
+    try {
+      const needed = receipt.evidence?.holdout?.needed;
+      if (Number.isInteger(needed)) {
+        check(receipt.holdout?.games === needed || receipt.ready !== true,
+          'ready package holdout games differ from policy-driven evidence need');
+      }
+      const commit = receipt.holdout_commit;
+      if (commit && !commit.error) {
+        if (Number.isInteger(commit.games)) check(commit.games === receipt.holdout?.games,
+          'holdout commit/receipt game count mismatch');
+        if (Number.isInteger(commit.matrix?.games) && Number.isInteger(needed)) {
+          check(commit.matrix.games === needed, 'holdout matrix/evidence game count mismatch');
+        }
+        if (commit.zero_faults !== undefined) {
+          check(commit.zero_faults === ((receipt.holdout?.faults ?? 0) === 0),
+            'holdout zero-fault check inconsistent');
+        }
+      }
+    } catch (error) { errors.push('holdout evidence unreadable: ' + error.message); }
   }
 
   const bot = fs.readFileSync(path.join(dir, 'bot.js'));

@@ -1,5 +1,26 @@
 import {roster, TIERS} from './common.mjs';
 
+// Game-level normal noise band for a score rate. The three pairwise comparisons
+// inside one game are not independent measurements, so the denominator is the
+// number of games rather than the number of pairwise comparisons.
+export function rateNoiseBand(rate, games, z = 1.96) {
+  if (rate === null || rate === undefined || !Number.isFinite(rate) || !games) return null;
+  return z * Math.sqrt((rate * (1 - rate)) / Math.max(1, games));
+}
+
+function attachNoiseBands(summary, z = 1.96) {
+  const attach = bucket => {
+    if (!bucket) return;
+    bucket.noise_band_95 = rateNoiseBand(bucket.rate, bucket.games, z);
+  };
+  attach(summary);
+  attach(summary.competitive);
+  for (const bucket of Object.values(summary.byTier || {})) attach(bucket);
+  for (const table of [summary.bySize, summary.bySeed, summary.byOpponent]) {
+    for (const bucket of Object.values(table || {})) attach(bucket);
+  }
+}
+
 // Shared score aggregation for user-facing status. It uses only recorded valid
 // games; faults are counted separately and are never converted into wins or losses.
 export function summarizeRows(rows) {
@@ -66,5 +87,6 @@ export function summarizeRows(rows) {
       bucket.rate = bucket.comparisons ? bucket.points / bucket.comparisons : null;
     }
   }
+  attachNoiseBands(out);
   return out;
 }

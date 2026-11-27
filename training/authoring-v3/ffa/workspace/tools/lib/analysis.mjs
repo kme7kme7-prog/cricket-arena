@@ -217,9 +217,18 @@ function scopeTables() {
   return {full: [], medium: [], narrow: []};
 }
 
-function bestSnapshot(item, scope, dominant) {
+function bestSnapshot(item, scope, dominant, benchmarkKind = 'noise-confirmed-benchmark') {
   return item ? {sha256: item.sha256, rate: item.rate, comparisons: item.comparisons,
-    games: item.games, scope, dominant_scope: dominant} : null;
+    games: item.games, scope, dominant_scope: dominant, benchmark_kind: benchmarkKind} : null;
+}
+
+function nominalBest(items, scope, dominant) {
+  const eligible = items.filter(item => scopeOf(item) === scope && item.comparisons > 0);
+  if (!eligible.length) return null;
+  const best = eligible.slice().sort((a, b) =>
+    (b.rate - a.rate) || (b.games - a.games) || (b.comparisons - a.comparisons) ||
+    (items.indexOf(b) - items.indexOf(a)))[0];
+  return bestSnapshot(best, scope, dominant, 'nominal-best');
 }
 
 function compareSources(best, item, z) {
@@ -241,7 +250,8 @@ export function plateauScan(sources, cfg) {
   const trajectoriesByScope = scopeTables();
   const streakByScope = {full: 0, medium: 0, narrow: 0};
   const empty = {streak: 0, need, z, measured: measured.length, minGames, best: null,
-    bestByScope: {full: null, medium: null, narrow: null}, trajectoriesByScope,
+    bestByScope: {full: null, medium: null, narrow: null},
+    nominalBest: null, nominalBestByScope: {full: null, medium: null, narrow: null}, trajectoriesByScope,
     streakByScope, dominant_scope: null, iterations: []};
   if (!measured.length) return {...empty, measured: 0, note: '还没有达到 ' + minGames + ' 局挑战的版本。'};
 
@@ -292,8 +302,14 @@ export function plateauScan(sources, cfg) {
     medium: bestSnapshot(bestItems.medium, 'medium', dominant),
     narrow: bestSnapshot(bestItems.narrow, 'narrow', dominant),
   };
+  const nominalBestByScope = {
+    full: nominalBest(measured, 'full', dominant),
+    medium: nominalBest(measured, 'medium', dominant),
+    narrow: nominalBest(measured, 'narrow', dominant),
+  };
   return {streak: streakByScope[dominant], need, z, minGames, measured: measured.length,
     best: bestSnapshot(bestItems[dominant], dominant, dominant), bestByScope,
+    nominalBest: nominalBestByScope[dominant], nominalBestByScope,
     trajectoriesByScope, streakByScope, dominant_scope: dominant, iterations};
 }
 
@@ -366,6 +382,21 @@ export function improvementEvidence(distinct, cfg, candidate) {
     plateauEstablished, scan};
 }
 
+function readHoldoutCommit(file) {
+  if (!file || !fs.existsSync(file)) return null;
+  try { return JSON.parse(fs.readFileSync(file, 'utf8')); }
+  catch (error) { return {error: error.message}; }
+}
+
+function validHoldoutCommit(commit, candidate, cfg) {
+  return !!commit && !commit.error &&
+    commit.schema === 'cricket-arena/authoring-holdout/3' &&
+    commit.source_sha256 === candidate &&
+    commit.matrix?.games === cfg.holdout.games &&
+    commit.games === cfg.holdout.games &&
+    commit.zero_faults === true;
+}
+
 // Readiness is the light evidence floor the host needs in order to trust the
 // measurement: complete coverage of the final bytes, enough behaviourally
 // distinct measured attempts to show the author iterated, a clean holdout, and
@@ -405,9 +436,11 @@ export function evaluateReadiness(dir, cfg, {candidate, entryName = '<作品>'} 
   const holdoutGames = holdoutRows.flatMap(row => row.report.games || []);
   const holdoutFaults = holdoutRows.flatMap(row => row.report.faults || []);
   const commitFile = candidate ? path.join(dir, 'evaluations', 'holdout', candidate, 'commit.json') : null;
-  const committed = !!(commitFile && fs.existsSync(commitFile));
+  const commit = readHoldoutCommit(commitFile);
+  const committed = validHoldoutCommit(commit, candidate, cfg);
   if (!committed) {
-    missing.push({code: 'holdout', message: '最终候选还没有有效的 24 局留出承诺。',
+    const invalid = commit ? '（检测到无效或旧版 commit.json，不能复用）' : '';
+    missing.push({code: 'holdout', message: '最终候选还没有有效的 ' + cfg.holdout.games + ' 局留出承诺' + invalid + '。',
       fix: exportFix + '（export 会自动冻结并补跑留出）'});
   } else if (holdoutGames.length < cfg.holdout.games) {
     missing.push({code: 'holdout-games', message: '留出有效局 ' + holdoutGames.length + '/' + cfg.holdout.games + '。',

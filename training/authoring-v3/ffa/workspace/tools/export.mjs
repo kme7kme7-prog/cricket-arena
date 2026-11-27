@@ -79,14 +79,14 @@ function evidenceText(readiness) {
   return 'inconclusive（既没有超出噪声带的提升，也还没有形成 plateau 证据；这不阻止 ready）';
 }
 
-function hostChecklist() {
+function hostChecklist(cfg = policy()) {
   return [
     '核对 export manifest / receipt 中的 ready、forced 和 missing；forced:true 只能按实验包复核，不能当作 ready 交付。',
     '看强敌档得分率、中位线得分率和总体得分率；评审只看最终 bot 的实际强度。',
     '看版本轨迹：是否至少有 5 个行为不同的认真版本，每版是否有足够实测，而不是改名或空格凑数。',
     '读 iteration-log.jsonl 与 strategy.md：每个重要版本是否记录 假设 → 改动 → 结果 → 下一个假设。',
     '核对最终候选完整 sweep、种子/尺寸/陪练/席位覆盖、技术故障与恢复记录。',
-    '核对留出承诺：24 局有效、无技术故障、候选 SHA 与包内 bot.js 一致。',
+    '核对留出承诺：' + cfg.holdout.games + ' 局有效、无技术故障、候选 SHA 与包内 bot.js 一致。',
     '抽看 representative replays，确认 bot 的行为与 strategy.md 的解释一致。',
   ];
 }
@@ -105,6 +105,16 @@ function zipTarget(out, entryName, sha) {
   let file = path.join(out, base + '.zip');
   for (let n = 2; fs.existsSync(file); n++) file = path.join(out, base + '-r' + n + '.zip');
   return file;
+}
+
+function ensureNarrativeFilesConsistent(dir, temp) {
+  for (const name of ['strategy.md', 'iteration-log.jsonl']) {
+    const current = path.join(dir, name);
+    const packed = path.join(temp, name);
+    if (!fs.existsSync(current) || !fs.existsSync(packed) || hash(fs.readFileSync(current)) !== hash(fs.readFileSync(packed))) {
+      throw new Error(name + ' 在导出期间发生变化；已中止打包，请保持 entry 内文件不变后重试');
+    }
+  }
 }
 
 function writePackage({entryName, dir, sha, cfg, readiness, missing, forced, testing, frozen, beginCompression}) {
@@ -147,7 +157,7 @@ function writePackage({entryName, dir, sha, cfg, readiness, missing, forced, tes
   const competitiveness = {
     challenge: summarizeRows(challengeReports),
     holdout: summarizeRows(holdoutRows),
-    note: '得分率是作者本机公开练习的两两比较得分，主持端会独立重跑；holdout 只打中位线陪练且每种候选种子不同，不能跨作品直接比较。',
+    note: '得分率是作者本机公开练习的两两比较得分，主持端会独立重跑；v1.4 holdout 用候选派生种子覆盖 3 尺寸 × 3 档位 × 4 席 rotate，不能跨作品直接比较。',
   };
 
   const iteration = [];
@@ -168,7 +178,10 @@ function writePackage({entryName, dir, sha, cfg, readiness, missing, forced, tes
       '，地图 ' + JSON.stringify([...new Set(challenge.map(g => g.size))].sort()) +
       '，陪练 ' + (readiness.coverage.checks.find(c => c.key === 'opponents')?.have ?? 0) + ' 个',
     '- 留出有效局: ' + holdout.length + '，技术故障 ' + holdoutFaults.length,
-    '- 历史最好得分率: ' + pct(readiness.scan.best?.rate) + '（' + (readiness.scan.best?.comparisons ?? 0) + ' 次比较）',
+    '- 统计确认基准（noise-confirmed benchmark）: ' + (readiness.scan.best?.sha256?.slice(0, 12) ?? '-') +
+      ' 得分率 ' + pct(readiness.scan.best?.rate) + '（' + (readiness.scan.best?.comparisons ?? 0) + ' 次比较）',
+    '- 最高实测名义分（nominal best）: ' + (readiness.scan.nominalBest?.sha256?.slice(0, 12) ?? '-') +
+      ' 得分率 ' + pct(readiness.scan.nominalBest?.rate) + '（' + (readiness.scan.nominalBest?.comparisons ?? 0) + ' 次比较；未经噪声确认，不与上行混同）',
     '- 连续无实质提升: ' + readiness.scan.streak + ' / ' + readiness.plateauNeed + ' 次，噪声带 ' + readiness.scan.z + 'σ 二项区间',
     '- 改进证据: ' + evidenceText(readiness),
     '',
@@ -178,7 +191,8 @@ function writePackage({entryName, dir, sha, cfg, readiness, missing, forced, tes
       pct(competitiveness.challenge.byTier.midline?.rate) + ' / ' + pct(competitiveness.challenge.byTier.strong?.rate),
     '- size14/18/22: ' + pct(competitiveness.challenge.bySize['14']?.rate) + ' / ' +
       pct(competitiveness.challenge.bySize['18']?.rate) + ' / ' + pct(competitiveness.challenge.bySize['22']?.rate),
-    '- 留出（中位线）: ' + pct(competitiveness.holdout.rate) + '（' + competitiveness.holdout.games + ' 局）',
+    '- 留出总体: ' + pct(competitiveness.holdout.rate) + '（' + competitiveness.holdout.games + ' 局，95% 噪声带 ±' +
+      (competitiveness.holdout.noise_band_95 === null || competitiveness.holdout.noise_band_95 === undefined ? '-' : (competitiveness.holdout.noise_band_95 * 100).toFixed(1)) + ' 分）',
     '- 逐陪练: ' + Object.entries(competitiveness.challenge.byOpponent).sort((a, b) => a[0] < b[0] ? -1 : 1)
       .map(([id, b]) => id + ' ' + pct(b.rate)).join('，'),
     '',
@@ -213,6 +227,7 @@ function writePackage({entryName, dir, sha, cfg, readiness, missing, forced, tes
       plateau_streak: readiness.scan.streak,
       plateau_guidance: readiness.scan.need,
       best: readiness.scan.best,
+      nominal_best: readiness.scan.nominalBest,
     },
     iteration: readiness.iteration,
     version_trajectory: readiness.scan.iterations,
@@ -323,7 +338,10 @@ function writePackage({entryName, dir, sha, cfg, readiness, missing, forced, tes
 
   // Verify before exposing it as export/. If verification fails, the partial
   // hidden directory is left in place for inspection rather than recursively
-  // deleting evidence inside this repository.
+  // deleting evidence inside this repository. The narrative files were copied
+  // after the feedback refresh; this final hash comparison catches edits made
+  // while reports and replays were being assembled.
+  ensureNarrativeFilesConsistent(dir, temp);
   const preVerification = verifyExport(temp);
   const archived = archiveExisting(finalExport);
   fs.renameSync(temp, finalExport);
@@ -397,6 +415,7 @@ async function main() {
   const args = parseArgs(process.argv.slice(2));
   const progress = createProgress();
   progress.begin(1, '冻结与校验');
+  console.error('[1/6] 提醒：导出期间请勿修改 entry 内文件；bot.js、strategy.md 与 iteration-log.jsonl 会在打包前做一致性核对。');
   checkWorkspace();
   const entryName = args.entry;
   const dir = entryDir(entryName);
@@ -421,19 +440,19 @@ async function main() {
   const cfg = policy();
   progress.begin(2, '预检挑战证据');
 
-  // Cheap precheck before paying for a 24-game holdout: when the candidate is
+  // Cheap precheck before paying for the holdout: when the candidate is
   // obviously not final (challenge coverage or iteration depth incomplete),
   // running the holdout just measures bytes that will be replaced. --force
   // still gets the full treatment because host-review experiments want it.
   const pre = evaluateReadiness(dir, cfg, {candidate: sha, entryName});
   const nonHoldoutGaps = pre.missing.filter(item => !item.code.startsWith('holdout'));
   const skipHoldout = nonHoldoutGaps.length > 0 && !args.force;
-  progress.begin(3, '执行/复用 24 局留出复核');
+  progress.begin(3, '执行/复用 ' + cfg.holdout.games + ' 局留出复核');
 
   let holdoutAction = null;
   if (skipHoldout) {
     holdoutAction = {candidate: sha, skipped: true, reused: false,
-      note: '其它证据未齐，留出不跑：对还会更换的字节测量 24 局留出没有证明力。'};
+      note: '其它证据未齐，留出不跑：对还会更换的字节测量 ' + cfg.holdout.games + ' 局留出没有证明力。'};
   } else {
     try {
       holdoutAction = await ensureHoldout({entry: entryName, candidate: sha, requireCurrent: false});
@@ -509,6 +528,7 @@ async function main() {
   } catch { /* feedback is a courtesy snapshot, never a packaging blocker */ }
 
   progress.begin(5, '整理报告与代表回放');
+  console.error('[5/6] 打包前重新读取并核对最新 strategy.md 与 iteration-log.jsonl。');
   const pkg = writePackage({entryName, dir, sha, cfg, readiness, missing, forced, testing, frozen,
     beginCompression: () => progress.begin(6, '压缩 submission.zip 与写 latest.json')});
   progress.finish();
@@ -525,6 +545,7 @@ async function main() {
   console.log('候选 ' + sha);
   console.log('冻结：' + (freezeInfo.reused ? '复用已有快照' : freezeInfo.created ? '新建快照' : '快照已存在'));
   if (holdoutAction.error) console.log('留出：未完成（' + holdoutAction.error + '）');
+  else if (holdoutAction.skipped) console.log('留出：跳过（' + holdoutAction.note + '）');
   else console.log('留出：' + (holdoutAction.reused ? '复用有效承诺' : '新跑完成') + '，seed ' + holdoutAction.seed +
     '，有效局 ' + holdoutAction.games + '，故障 ' + (holdoutAction.faults ?? 0));
   console.log('交付准备：ready:' + boolText(readiness.ready) + ' forced:' + boolText(forced));
@@ -542,6 +563,7 @@ async function main() {
   console.log('ZIP SHA-256：' + pkg.zip_sha256);
   console.log('校验：PASS export: source, reports, runtime, replays（' + pkg.verification.files + ' 个文件，' +
     pkg.verification.reports + ' 份报告，' + pkg.verification.replays + ' 份代表回放）');
+  console.log('双校验命令：node tools/verify-export.mjs --entry ' + entryName);
   console.log('');
   printChecklist();
 }

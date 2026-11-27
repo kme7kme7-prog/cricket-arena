@@ -183,11 +183,19 @@ function describeGame(game, replay, context = {}) {
   if (seat < 0) return null;
   const rivals = game.seats.filter((_, i) => i !== seat);
   const size = game.size;
+  const aliveAtEnd = Array.isArray(game.alive) ? game.alive.includes(seat) : null;
   const facts = {id: game.id, batch: context.batch ?? null, replayFile: context.file ?? null,
     replayCommand: inspectCommand(context.file), seat, seats: game.seats, rivals, size,
     seed: game.requested_seed, turns: game.turns, reason: game.reason, winner: game.winner,
     ranks: game.ranks, won: game.winner === seat,
-    aliveAtEnd: Array.isArray(game.alive) ? game.alive.includes(seat) : null,
+    aliveAtEnd,
+    enteredSuddenDeath: (game.turns ?? 0) >= 1200,
+    enteredAttrition: (game.turns ?? 0) >= 1400,
+    turnLimitOutcome: game.reason === 'turn-limit'
+      ? (!aliveAtEnd ? 'eliminated-before-limit' : game.winner === seat ? 'adjudicated-win' : game.winner >= 0 ? 'adjudicated-loss' : 'true-tie')
+      : null,
+    suddenDeathDecapWins: 0,
+    suddenDeathDecapLosses: 0,
     points: game.ranks.reduce((sum, other, i) => i === seat ? sum : sum +
       (game.ranks[seat] < other ? 1 : game.ranks[seat] === other ? 0.5 : 0), 0)};
 
@@ -237,6 +245,8 @@ function describeGame(game, replay, context = {}) {
     });
     const myDeath = captures.find(event => event.target === seat);
     facts.captures = captures;
+    facts.suddenDeathDecapWins = captures.filter(event => event.by === seat && (event.t ?? 0) >= 1200).length;
+    facts.suddenDeathDecapLosses = captures.filter(event => event.target === seat && (event.t ?? 0) >= 1200).length;
     facts.diedAt = myDeath ? myDeath.t : eliminationTurns[seat];
     facts.killedBy = myDeath && myDeath.by !== undefined ? game.seats[myDeath.by] ?? null : null;
     facts.killedBySeat = myDeath?.by ?? null;
@@ -247,7 +257,7 @@ function describeGame(game, replay, context = {}) {
       facts.outcomeCause = facts.death.cause;
     } else if (game.reason === 'turn-limit' && facts.aliveAtEnd) {
       facts.endgame = classifyTurnLimit({decodedFinal: finalDecoded, seat, n});
-      facts.outcomeCause = facts.endgame?.cause ?? null;
+      facts.outcomeCause = facts.won ? 'won' : (facts.endgame?.cause ?? null);
     } else {
       facts.outcomeCause = facts.won ? 'won' : null;
     }
@@ -265,7 +275,8 @@ function describeGame(game, replay, context = {}) {
     // measurement that would have caught that contradiction in minutes.
     if (Array.isArray(replay.moves) && replay.moves.length) {
       const fp = {moves: 0, split: 0, attack: 0, reinforce: 0, attackSize: 0,
-        fromGeneral: 0, generalLeftBehind: 0, fracSum: 0};
+        fromGeneral: 0, generalLeftBehind: 0, fracSum: 0,
+        earlyFromGeneral: 0, earlyGeneralLeftBehind: 0, earlyGeneralLeftBehindSamples: []};
       const width = size;
       const limit = Math.min(replay.moves.length, replay.frames.length - 1);
       for (let t = 0; t < limit; t++) {
@@ -290,6 +301,11 @@ function describeGame(game, replay, context = {}) {
         if (decoded.generals[src]) {
           fp.fromGeneral++;
           fp.generalLeftBehind += army - toMove;
+          if (t < 400) {
+            fp.earlyFromGeneral++;
+            fp.earlyGeneralLeftBehind += army - toMove;
+            fp.earlyGeneralLeftBehindSamples.push(army - toMove);
+          }
         }
       }
       facts.fingerprint = fp;
@@ -349,6 +365,17 @@ function addReviewPick(map, game, reason) {
 // Build the machine-readable diagnosis once; narrate() is only a rendering of
 // this object, so console, Markdown and JSON cannot drift apart.
 export function analyzeGames(games, cfg) {
+  const endgame = {
+    sudden_death_games: 0,
+    attrition_games: 0,
+    sudden_death_decap_wins: 0,
+    sudden_death_decap_losses: 0,
+    turn_limit: 0,
+    adjudicated_win: 0,
+    adjudicated_loss: 0,
+    true_tie: 0,
+    eliminated_before_limit: 0,
+  };
   const byTier = new Map();
   const elimination = {
     buckets: {'[0,200)': 0, '[200,800)': 0, '[800+)': 0, survived: 0},
@@ -360,6 +387,17 @@ export function analyzeGames(games, cfg) {
   const causeCounts = Object.fromEntries([...OUTCOME_KEYS, 'won'].map(key => [key, 0]));
 
   for (const game of games) {
+    if (game.enteredSuddenDeath) endgame.sudden_death_games++;
+    if (game.enteredAttrition) endgame.attrition_games++;
+    endgame.sudden_death_decap_wins += game.suddenDeathDecapWins ?? 0;
+    endgame.sudden_death_decap_losses += game.suddenDeathDecapLosses ?? 0;
+    if (game.reason === 'turn-limit') {
+      endgame.turn_limit++;
+      if (game.turnLimitOutcome === 'adjudicated-win') endgame.adjudicated_win++;
+      else if (game.turnLimitOutcome === 'adjudicated-loss') endgame.adjudicated_loss++;
+      else if (game.turnLimitOutcome === 'true-tie') endgame.true_tie++;
+      else if (game.turnLimitOutcome === 'eliminated-before-limit') endgame.eliminated_before_limit++;
+    }
     const tiers = [...new Set(game.rivals.map(tierOf).filter(Boolean))];
     const tier = tiers.length === 1 ? tiers[0] : 'mixed';
     const bucket = byTier.get(tier) || {games: 0, points: 0, wins: 0, unconverted: 0, diedEarly: 0, survived: 0};
@@ -410,7 +448,7 @@ export function analyzeGames(games, cfg) {
         bucket.decapitations++;
         if (game.diedAt !== null && game.diedAt !== undefined) bucket.diedAt.push(game.diedAt);
         bucket.outcomeDistribution[game.death?.cause ?? 'unknown-decap']++;
-      } else if (game.reason === 'turn-limit' && game.aliveAtEnd) {
+      } else if (game.reason === 'turn-limit' && game.aliveAtEnd && !game.won) {
         bucket.outcomeDistribution[game.endgame?.cause ?? 'cap-not-leading']++;
       } else if (game.diedAt !== null && game.diedAt !== undefined) {
         bucket.outcomeDistribution['other-decap']++;
@@ -449,20 +487,35 @@ export function analyzeGames(games, cfg) {
 
   const fpGames = games.filter(game => game.fingerprint && game.fingerprint.moves > 0);
   const fingerprint = {games: fpGames.length, moves: 0, split: 0, attack: 0, reinforce: 0,
-    attackSize: 0, fromGeneral: 0, generalLeftBehind: 0, fracSum: 0};
-  for (const game of fpGames) for (const key of Object.keys(fingerprint)) {
-    if (key !== 'games') fingerprint[key] += game.fingerprint[key];
+    attackSize: 0, fromGeneral: 0, generalLeftBehind: 0, fracSum: 0,
+    earlyFromGeneral: 0, earlyGeneralLeftBehind: 0, earlyGeneralLeftBehindSamples: []};
+  for (const game of fpGames) {
+    const src = game.fingerprint;
+    for (const key of ['moves', 'split', 'attack', 'reinforce', 'attackSize', 'fromGeneral',
+      'generalLeftBehind', 'fracSum', 'earlyFromGeneral', 'earlyGeneralLeftBehind']) {
+      fingerprint[key] += src[key] ?? 0;
+    }
+    fingerprint.earlyGeneralLeftBehindSamples.push(...(src.earlyGeneralLeftBehindSamples || []));
   }
   fingerprint.splitRate = fingerprint.moves ? fingerprint.split / fingerprint.moves : null;
   fingerprint.meanAttackSize = fingerprint.attack ? fingerprint.attackSize / fingerprint.attack : null;
   fingerprint.meanMovedFraction = fingerprint.moves ? fingerprint.fracSum / fingerprint.moves : null;
   fingerprint.meanGeneralLeftBehind = fingerprint.fromGeneral ? fingerprint.generalLeftBehind / fingerprint.fromGeneral : null;
+  fingerprint.meanEarlyGeneralLeftBehind = fingerprint.earlyFromGeneral
+    ? fingerprint.earlyGeneralLeftBehind / fingerprint.earlyFromGeneral : null;
+  const earlySamples = fingerprint.earlyGeneralLeftBehindSamples.slice().sort((a, b) => a - b);
+  fingerprint.medianEarlyGeneralLeftBehind = earlySamples.length
+    ? (earlySamples.length % 2
+      ? earlySamples[(earlySamples.length - 1) / 2]
+      : (earlySamples[earlySamples.length / 2 - 1] + earlySamples[earlySamples.length / 2]) / 2)
+    : null;
 
   return {
     schema: 'cricket-arena/ffa-diagnosis/2',
     games: games.length,
     tiers,
     elimination,
+    endgame,
     causeCounts,
     rivals,
     fingerprint,
@@ -500,6 +553,16 @@ export function narrate(games, cfg, analysis = analyzeGames(games, cfg)) {
     ' 局；400 回合前淘汰 ' + analysis.elimination.before400 + ' 局，最早淘汰回合 ' +
     (analysis.elimination.earliest ?? '无') + (analysis.elimination.unknown ? '；另有 ' + analysis.elimination.unknown + ' 局缺少淘汰证据' : ''));
 
+  const endgame = analysis.endgame;
+  lines.push('', '2.0.0 决战期统计：',
+    '  进入 1200+ 决战期 ' + endgame.sudden_death_games + '/' + analysis.games +
+    ' 局（全图可见且停止产兵），进入 1400+ 疲劳衰减 ' + endgame.attrition_games + ' 局；' +
+    '决战期斩首胜 ' + endgame.sudden_death_decap_wins + ' / 斩首负 ' + endgame.sudden_death_decap_losses,
+    '  1800 终局 ' + endgame.turn_limit + ' 局：裁决唯一胜 ' + endgame.adjudicated_win +
+    '，裁决落败 ' + endgame.adjudicated_loss + '，真并列平局 ' + endgame.true_tie +
+    (endgame.eliminated_before_limit ? '，到顶前已淘汰 ' + endgame.eliminated_before_limit : '') +
+    '（按兵力/领地/城市顺序裁决；有明确 winner 的 1800 局不是平局）');
+
   if (analysis.rivals.length) {
     lines.push('', '按陪练（从最打不过开始；得分率只算与这一位的两两比较）：');
     for (const rival of analysis.rivals) {
@@ -518,16 +581,20 @@ export function narrate(games, cfg, analysis = analyzeGames(games, cfg)) {
   const fp = analysis.fingerprint;
   if (fp.games) {
     const lines2 = ['', '行为指纹（' + fp.games + ' 局实测动作，不按 strategy.md 的说法）：'];
-    lines2.push('  每局平均有效动作 ' + (fp.moves / fp.games).toFixed(0) +
-      '，半军使用率 ' + pct(fp.splitRate) +
-      '，进攻/增援比 ' + (fp.reinforce ? (fp.attack / fp.reinforce).toFixed(2) : '∞'));
+    lines2.push('  每局平均有效动作（协议上实际改变棋盘的非空移动） ' + (fp.moves / fp.games).toFixed(0) +
+      '，半军使用率（split=1 的移动占比） ' + pct(fp.splitRate) +
+      '，进攻/增援比（向敌方/中立格出兵 ÷ 向己方格调兵） ' + (fp.reinforce ? (fp.attack / fp.reinforce).toFixed(2) : '∞'));
     if (fp.attack) {
       lines2.push('  进攻平均每次派出 ' + fp.meanAttackSize.toFixed(1) + ' 兵' +
-        '，移动平均派出源头兵力的 ' + pct(fp.meanMovedFraction));
+        '，移动平均派出源头兵力比例（派出兵力 ÷ 移动前源头兵力） ' + pct(fp.meanMovedFraction));
     }
     if (fp.fromGeneral) {
-      lines2.push('  从主城出动 ' + fp.fromGeneral + ' 次，平均只留下 ' +
-        fp.meanGeneralLeftBehind.toFixed(1) + ' 兵守将');
+      const early = fp.earlyFromGeneral
+        ? '；早期 0–400 回合留守中位数 ' + (fp.medianEarlyGeneralLeftBehind ?? 0).toFixed(1) +
+          ' / 均值 ' + fp.meanEarlyGeneralLeftBehind.toFixed(1) + '（' + fp.earlyFromGeneral + ' 次）'
+        : '；早期 0–400 回合没有从主城出动样本';
+      lines2.push('  从主城出动 ' + fp.fromGeneral + ' 次，全场平均只留下 ' +
+        fp.meanGeneralLeftBehind.toFixed(1) + ' 兵守将' + early);
     }
     lines.push(...lines2);
   }
@@ -592,11 +659,15 @@ export function narrate(games, cfg, analysis = analyzeGames(games, cfg)) {
   }
   const capped = games.filter(game => game.reason === 'turn-limit');
   if (capped.length) {
-    const capLeading = games.filter(game => game.endgame?.cause === 'cap-leading-unharvested');
-    const capOther = games.filter(game => game.endgame?.cause === 'cap-not-leading');
-    findings.push(capped.length + '/' + games.length + ' 局打到 1,800 回合上限：其中 ' +
-      capLeading.length + ' 局为领先到上限未收割，' + capOther.length +
-      ' 局为非领先打满上限（领先按土地与总兵力均不低于最高存活对手 95% 判定）。');
+    const capLeading = games.filter(game => game.endgame?.cause === 'cap-leading-unharvested' && !game.won);
+    const capOther = games.filter(game => game.endgame?.cause === 'cap-not-leading' && !game.won);
+    findings.push(capped.length + '/' + games.length + ' 局打到 1,800 回合上限：裁决唯一胜 ' +
+      analysis.endgame.adjudicated_win + '，裁决落败 ' + analysis.endgame.adjudicated_loss +
+      '，真并列平局 ' + analysis.endgame.true_tie +
+      (analysis.endgame.eliminated_before_limit ? '，到顶前已淘汰 ' + analysis.endgame.eliminated_before_limit : '') +
+      '；非胜局中 ' + capLeading.length +
+      ' 局为领先到上限未收割，' + capOther.length +
+      ' 局为非领先打满上限（领先按土地与总兵力均不低于最高存活对手 95% 判定；有 winner 的裁决局不按平局处理）。');
   }
   if (!findings.length) findings.push('这一批没有明显的崩盘特征；问题更可能在策略细节，继续对比版本间得分率。');
 

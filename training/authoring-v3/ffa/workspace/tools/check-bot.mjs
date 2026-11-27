@@ -63,9 +63,12 @@ parentPort.on('message', msg => {
 
 function parseArgs(argv) {
   const args = {turns: 250, seed: 101, size: 14, games: 2, json: false};
+  const explicit = {seed: false, size: false, games: false};
   for (let i = 0; i < argv.length; i++) {
     if (!argv[i].startsWith('--')) continue;
     const raw = argv[i].slice(2);
+    const key = raw.includes('=') ? raw.slice(0, raw.indexOf('=')) : raw;
+    if (key in explicit) explicit[key] = true;
     if (raw.includes('=')) {
       const at = raw.indexOf('=');
       args[raw.slice(0, at)] = raw.slice(at + 1);
@@ -74,6 +77,7 @@ function parseArgs(argv) {
     if (argv[i + 1] && !argv[i + 1].startsWith('--')) args[raw] = argv[++i];
     else args[raw] = true;
   }
+  args.explicit = explicit;
   const hasEntry = typeof args.entry === 'string' && args.entry.length > 0;
   const hasBot = typeof args.bot === 'string' && args.bot.length > 0;
   if (!hasEntry && !hasBot) throw new Error('需要 --entry <name> 或 --bot <path> 之一');
@@ -286,10 +290,17 @@ function makeStats() {
     turnsRun: 0, timings: [], warningCounts: {}, warningExamples: []};
 }
 
-async function runGame(code, args, gameIndex, stats) {
-  const requestedSeed = (args.seed + gameIndex) >>> 0;
-  const terrainSeed = mapSeed(requestedSeed, args.size);
-  const state = E.createGame({n: 4, size: args.size, seed: terrainSeed, maxTurns: args.turns});
+function gamePlans(args) {
+  const customized = args.explicit.seed || args.explicit.size || args.explicit.games;
+  if (!customized) return [{seed: 101, size: 14}, {seed: 202, size: 18}];
+  return Array.from({length: args.games}, (_, index) => ({seed: (args.seed + index) >>> 0, size: args.size}));
+}
+
+async function runGame(code, args, gameIndex, stats, plan) {
+  const requestedSeed = plan.seed >>> 0;
+  const size = plan.size;
+  const terrainSeed = mapSeed(requestedSeed, size);
+  const state = E.createGame({n: 4, size, seed: terrainSeed, maxTurns: args.turns});
   const generals = generalPositions(state);
   const probes = [];
   for (let seat = 0; seat < 4; seat++) {
@@ -300,7 +311,7 @@ async function runGame(code, args, gameIndex, stats) {
     const bad = ready.findIndex(item => !item.ok);
     if (bad >= 0) {
       const view = modernView(E.viewFor(state, bad));
-      throw probeFailure({phase: 'init', game: gameIndex + 1, seed: requestedSeed, size: args.size,
+      throw probeFailure({phase: 'init', game: gameIndex + 1, seed: requestedSeed, size,
         turn: 1, seat: bad, rawAction: null, message: 'bot initialization failed: ' + ready[bad].error.message,
         stack: ready[bad].error.stack, state, view, generals});
     }
@@ -313,7 +324,7 @@ async function runGame(code, args, gameIndex, stats) {
       for (let seat = 0; seat < 4; seat++) {
         if (state.eliminated[seat]) continue;
         const response = responses[seat];
-        const base = {phase: 'act', game: gameIndex + 1, seed: requestedSeed, size: args.size,
+        const base = {phase: 'act', game: gameIndex + 1, seed: requestedSeed, size,
           turn: state.time + 1, seat, state, view: views[seat], generals};
         if (response.error) {
           throw probeFailure({...base, rawAction: null, message: 'bot act() threw or timed out: ' + response.error.message,
@@ -340,7 +351,7 @@ async function runGame(code, args, gameIndex, stats) {
       E.tick(state, actions);
       stats.turnsRun++;
     }
-    return {game: gameIndex + 1, seed: requestedSeed, terrainSeed, turns: state.time,
+    return {game: gameIndex + 1, seed: requestedSeed, size, terrainSeed, turns: state.time,
       winner: state.winner, reason: state.reason};
   } finally {
     await Promise.all(probes.map(probe => probe.dispose()));
@@ -386,6 +397,11 @@ function summarize(stats, games) {
     },
     warning_counts: stats.warningCounts,
     warning_examples: stats.warningExamples,
+    metric_notes: {
+      effective_move_rate: '实际改变棋盘的有效走步占比；被引擎忽略的空走不计入分子',
+      noop_move_rate: '协议合法但被引擎忽略的走步占比（非己方源头、兵力不足、出界或撞山）',
+      split_rate: '有效走步中 split=1（派出一半）的占比',
+    },
     game_results: games,
   };
 }
@@ -397,9 +413,11 @@ function printPass(summary) {
   console.log('PASS check-bot');
   console.log('games: ' + summary.games + '，turns run: ' + summary.turns_run + '，act calls: ' + summary.calls);
   console.log('valid action rate: ' + pct(summary.valid_action_rate) +
-    '，effective move rate: ' + pct(summary.effective_move_rate) +
-    '，noop move rate: ' + pct(summary.noop_move_rate) +
-    '，split rate: ' + pct(summary.split_rate));
+    '，effective move rate（实际改变棋盘的有效走步占比）: ' + pct(summary.effective_move_rate) +
+    '，noop move rate（协议合法但被引擎忽略）: ' + pct(summary.noop_move_rate) +
+    '，split rate（有效走步中 split=1 占比）: ' + pct(summary.split_rate));
+  console.log('game results: ' + summary.game_results.map(game =>
+    '#' + game.game + ' seed ' + game.seed + ' size ' + game.size + ' turns ' + game.turns).join('；'));
   console.log('act timing avg/p95/max: ' + ms(summary.timing_ms.avg) + ' / ' +
     ms(summary.timing_ms.p95) + ' / ' + ms(summary.timing_ms.max));
   const warnings = Object.entries(summary.warning_counts);
@@ -434,9 +452,10 @@ async function main() {
   const stats = makeStats();
   const games = [];
   const started = performance.now();
+  const plans = gamePlans(args);
   try {
-    for (let game = 0; game < args.games; game++) {
-      games.push(await runGame(bot.text, args, game, stats));
+    for (let game = 0; game < plans.length; game++) {
+      games.push(await runGame(bot.text, args, game, stats, plans[game]));
     }
   } catch (error) {
     if (!error.probe) throw error;

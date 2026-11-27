@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import {checkWorkspace,entryDir,policy,readCandidate} from './lib/common.mjs';
 import {batches} from './lib/store.mjs';
-import {evaluateReadiness,SCOPE_LABEL} from './lib/analysis.mjs';
+import {evaluateReadiness,SCOPE_LABEL,scopeOf} from './lib/analysis.mjs';
 import {summarizeRows} from './lib/scores.mjs';
 import {collect,narrate} from './lib/diagnose.mjs';
 import {timeLine,timeStatus} from './lib/timing.mjs';
@@ -49,6 +49,18 @@ function rowsFor(dir, stage, sha) {
 function scoreLine(label, data) {
   if (!data.games) return label + ' -';
   return label + ' ' + pct(data.rate) + '（' + data.games + ' 局，' + data.comparisons + ' 次比较）';
+}
+
+function nominalRankInScope(sources, sha, minGames) {
+  const item = sources.find(row => row.sha256 === sha);
+  if (!item || !item.comparisons || item.games < minGames) return null;
+  const scope = scopeOf(item);
+  const group = sources.filter(row => row.comparisons > 0 && row.games >= minGames && scopeOf(row) === scope)
+    .slice().sort((a, b) => (b.rate - a.rate) || (b.games - a.games) || (b.comparisons - a.comparisons));
+  const rank = group.findIndex(row => row.sha256 === sha) + 1;
+  if (!rank) return null;
+  return {sha256: sha, scope, scope_label: SCOPE_LABEL[scope] ?? scope, rank, total: group.length,
+    best_sha256: group[0].sha256, best_rate: group[0].rate};
 }
 
 function methodText(item) {
@@ -116,14 +128,14 @@ function compactDiagnosis(lines) {
   return out.length ? out : lines.slice(0, 3);
 }
 
-function buildNextSteps({entryName, selected, currentSha, practice, readiness}) {
+function buildNextSteps({entryName, selected, currentSha, practice, challenge, readiness}) {
   const steps = [];
   const exportCommand = 'node tools/export.mjs --entry ' + entryName +
     (selected === currentSha ? '' : ' --candidate ' + selected);
   const versionCommand = 'node tools/evaluate.mjs --entry ' + entryName + ' --stage challenge --sweep version';
   const fullCommand = 'node tools/evaluate.mjs --entry ' + entryName + ' --stage challenge --sweep full';
 
-  if (!practice.games) steps.push('node tools/evaluate.mjs --entry ' + entryName + ' --stage practice');
+  if (!practice.games && !challenge.games) steps.push('node tools/evaluate.mjs --entry ' + entryName + ' --stage practice');
   if (!readiness.chosen || readiness.chosen.games < readiness.iteration.minGames) {
     steps.push('node tools/evaluate.mjs --entry ' + entryName + ' --stage challenge --sweep iteration（36 局分层测量，迭代决策的推荐信号）');
   }
@@ -164,7 +176,8 @@ try {
   const games = collect(dir, 'challenge', selected, batches);
   const diagnosisLines = narrate(games, cfg);
   const diagnosis = compactDiagnosis(diagnosisLines);
-  const nextSteps = buildNextSteps({entryName: entry, selected, currentSha: current.sha256, practice, readiness});
+  const nextSteps = buildNextSteps({entryName: entry, selected, currentSha: current.sha256, practice, challenge, readiness});
+  const currentNominal = nominalRankInScope(readiness.sources, current.sha256, readiness.iteration.minGames);
 
   const json = {
     schema: 'cricket-arena/authoring-status/2',
@@ -180,8 +193,10 @@ try {
       plateau_guidance: readiness.scan.need,
       noise_sigma: readiness.scan.z,
       best: readiness.scan.best,
+      nominal_best: readiness.scan.nominalBest,
       dominant_scope: readiness.scan.dominant_scope,
       best_by_scope: readiness.scan.bestByScope,
+      nominal_best_by_scope: readiness.scan.nominalBestByScope,
       streak_by_scope: readiness.scan.streakByScope,
       improvement: readiness.improvement,
       trajectory: readiness.scan.iterations,
@@ -192,6 +207,7 @@ try {
       coverage: readiness.coverage.checks.map(({key, label, have, need}) => ({key, label, have, need})),
       holdout: readiness.holdout,
       challenge_faults: readiness.chosen?.faults ?? 0,
+      current_bot_nominal: currentNominal,
       missing: readiness.missing,
     },
     diagnosis,
@@ -231,11 +247,15 @@ try {
     ' 次（主导口径 ' + scopeText(readiness.scan.dominant_scope) + '，噪声带 ' + readiness.scan.z +
     'σ；unpaired 按 game 计，paired 按 game 级差值计，只作证据不作硬性交卷证明）');
   if (readiness.scan.best) {
-    console.log('主导 benchmark ' + readiness.scan.best.sha256.slice(0, 12) + ' 得分率 ' + pct(readiness.scan.best.rate) +
+    console.log('统计确认基准（noise-confirmed benchmark） ' + readiness.scan.best.sha256.slice(0, 12) + ' 得分率 ' + pct(readiness.scan.best.rate) +
       '（' + readiness.scan.best.comparisons + ' 次比较，' + scopeText(readiness.scan.best.scope) + '测量）' +
       (readiness.scan.best.scope === 'narrow' ? '——目前最高口径仍只是窄板，不能当作全量基准' : ''));
   } else {
-    console.log('主导 benchmark -');
+    console.log('统计确认基准（noise-confirmed benchmark） -');
+  }
+  if (readiness.scan.nominalBest) {
+    console.log('最高实测名义分（nominal best） ' + readiness.scan.nominalBest.sha256.slice(0, 12) + ' 得分率 ' + pct(readiness.scan.nominalBest.rate) +
+      '（' + readiness.scan.nominalBest.comparisons + ' 次比较；未要求超出噪声带，不能与此上行混同）');
   }
   console.log('改进证据：' + improvementText(readiness));
   if (readiness.improvement.state === 'plateau') {
@@ -260,6 +280,12 @@ try {
     '留出  ' + bar(readiness.holdout.games, readiness.holdout.needed) + ' ' + readiness.holdout.games + '/' + readiness.holdout.needed +
     '，故障 ' + readiness.holdout.faults);
   console.log('最终候选挑战故障 ' + (readiness.chosen?.faults ?? 0) + '；留出故障 ' + readiness.holdout.faults);
+  if (currentNominal) {
+    console.log('当前 bot.js = ' + currentNominal.sha256 + '（在 ' + currentNominal.scope_label +
+      ' 组名义排名第 ' + currentNominal.rank + ' / 最高为 ' + currentNominal.best_sha256 + ' ' + pct(currentNominal.best_rate) + '）');
+  } else {
+    console.log('当前 bot.js = ' + current.sha256 + '（还没有达到名义排名所需的 ' + readiness.iteration.minGames + ' 局挑战测量）');
+  }
   console.log(readiness.ready ? '证据状态：ready（可以导出给主持端复核；这不代表强度已经够高）' :
     '证据状态：incomplete（还差 ' + readiness.missing.length + ' 项证据；这不是实力结论）');
   if (!readiness.ready) {
