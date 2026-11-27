@@ -20,10 +20,10 @@ const GAME = path.join(__dirname, '..');
 const ROSTER_FILE = path.join(__dirname, 'roster.json');
 const WORKER = path.join(__dirname, 'worker.mjs');
 
-const RULES_VERSION = 'maze-tanks-1.0.0';
+const RULES_VERSION = 'maze-tanks-1.1.0';
 const MODES = {
-  duel: {id: 'duel', name: '1v1 对决', players: 2, rounds: 7, rules: 'cricket-arena/maze-tanks-1.0.0/duel'},
-  ffa: {id: 'ffa', name: '四人乱斗', players: 4, rounds: 7, rules: 'cricket-arena/maze-tanks-1.0.0/ffa'},
+  duel: {id: 'duel', name: '1v1 对决', players: 2, rounds: 7, rules: 'cricket-arena/maze-tanks-1.1.0/duel'},
+  ffa: {id: 'ffa', name: '四人乱斗', players: 4, rounds: 7, rules: 'cricket-arena/maze-tanks-1.1.0/ffa'},
 };
 const KEEP_REPLAYS = 600;   // 最近这么多局保留回放（每局约 8 KB）
 const KEEP_MATCHES = 5000;  // 摘要上限
@@ -52,10 +52,21 @@ class MazeStore {
     this.dir = dir;
     this.file = path.join(dir, 'maze-matches.json');
     this.matches = [];
+    // 旧规则版本的对局原样留在文件里（不删历史），但不进榜单、不进列表：
+    // 回放在新引擎下无法重算，混进 Elo 也不公平。
+    this.legacy = [];
     try {
       const data = JSON.parse(fs.readFileSync(this.file, 'utf8'));
-      if (Array.isArray(data.matches)) this.matches = data.matches;
+      if (Array.isArray(data.matches)) {
+        for (const m of data.matches) (m.rulesVersion === RULES_VERSION ? this.matches : this.legacy).push(m);
+      }
     } catch { /* 第一次启动：没有文件 */ }
+    // 早于「打法指纹」的对局：有回放就当场补算（只数事件，结果确定）
+    for (const m of this.matches) {
+      if (!m.replay || m.seats.every((s) => s.fight)) continue;
+      const f = fightStats(m.replay, m.seats.length);
+      m.seats.forEach((s, i) => { s.fight = f[i]; });
+    }
     this.saveTimer = null;
   }
 
@@ -72,7 +83,7 @@ class MazeStore {
       this.saveTimer = null;
       fs.mkdirSync(this.dir, {recursive: true});
       const tmp = this.file + '.tmp';
-      fs.writeFileSync(tmp, JSON.stringify({format: 'maze-arena-store', version: 1, matches: this.matches}));
+      fs.writeFileSync(tmp, JSON.stringify({format: 'maze-arena-store', version: 1, matches: this.matches.concat(this.legacy)}));
       fs.renameSync(tmp, this.file);
     }, 300);
   }
@@ -88,7 +99,7 @@ class MazeStore {
 function duelStandings(list) {
   const table = new Map();
   const row = (id, name) => {
-    if (!table.has(id)) table.set(id, {id, name, rating: 1500, played: 0, wins: 0, draws: 0, losses: 0, roundsWon: 0, roundsPlayed: 0, ms: 0, calls: 0, history: []});
+    if (!table.has(id)) table.set(id, {id, name, rating: 1500, played: 0, wins: 0, draws: 0, losses: 0, roundsWon: 0, roundsPlayed: 0, ms: 0, calls: 0, history: [], kills: 0, bounceKills: 0, selfKills: 0, deaths: 0});
     return table.get(id);
   };
   for (const m of [...list].reverse()) { // store 是新的在前
@@ -105,6 +116,7 @@ function duelStandings(list) {
       r.roundsWon += m.scores[seat];
       r.roundsPlayed += m.roundResults.length;
       r.ms += m.seats[seat].avgMs * m.seats[seat].calls; r.calls += m.seats[seat].calls;
+      addFight(r, m.seats[seat].fight);
       r.history.push(Math.round(r.rating));
       if (r.history.length > 40) r.history.shift();
     }
@@ -116,6 +128,7 @@ function duelStandings(list) {
     roundRate: r.roundsPlayed ? r.roundsWon / r.roundsPlayed : 0,
     avgMs: r.calls ? r.ms / r.calls : 0,
     history: r.history,
+    ...fightView(r),
   })).sort((x, y) => y.rating - x.rating);
 }
 
@@ -129,12 +142,13 @@ function ffaStandings(list) {
     m.seats.forEach((seat, i) => {
       const better = m.scores.filter((s) => s > m.scores[i]).length;
       const pts = Math.max(0, 3 - better);
-      if (!table.has(seat.bot)) table.set(seat.bot, {id: seat.bot, name: seat.name, seats: 0, points: 0, firsts: 0, roundsWon: 0, roundsPlayed: 0, ms: 0, calls: 0});
+      if (!table.has(seat.bot)) table.set(seat.bot, {id: seat.bot, name: seat.name, seats: 0, points: 0, firsts: 0, roundsWon: 0, roundsPlayed: 0, ms: 0, calls: 0, kills: 0, bounceKills: 0, selfKills: 0, deaths: 0});
       const r = table.get(seat.bot);
       r.seats++; r.points += pts;
       if (better === 0 && m.winner === i) r.firsts++;
       r.roundsWon += m.scores[i]; r.roundsPlayed += m.roundResults.length;
       r.ms += seat.avgMs * seat.calls; r.calls += seat.calls;
+      addFight(r, seat.fight);
     });
     void order;
   }
@@ -144,6 +158,7 @@ function ffaStandings(list) {
     firsts: r.firsts,
     roundRate: r.roundsPlayed ? r.roundsWon / r.roundsPlayed : 0,
     avgMs: r.calls ? r.ms / r.calls : 0,
+    ...fightView({...r, played: r.seats}),
   })).sort((x, y) => y.avgPoints - x.avgPoints);
 }
 
@@ -200,6 +215,13 @@ class Scheduler {
         console.error('[maze] match failed:', msg.error.split('\n')[0]);
         return;
       }
+      if (msg.result.rulesVersion !== RULES_VERSION) {
+        // engine/rules.js 改了版本号但这里没跟上：拒收，免得新旧规则混进同一张榜
+        this.failed++;
+        this.lastError = `engine rules ${msg.result.rulesVersion} != platform ${RULES_VERSION}`;
+        console.error('[maze]', this.lastError);
+        return;
+      }
       const entry = toEntry(msg.job, msg.result, msg.replay);
       this.store.add(entry);
       this.done++;
@@ -214,8 +236,41 @@ class Scheduler {
   }
 }
 
+/**
+ * 每个席位的「打法指纹」：击杀、其中靠反弹打中的、自爆、阵亡。
+ * 只从回放事件里数，不额外跑模拟。榜单拿它说明「怎么赢的」，不只是「赢了多少」。
+ */
+function fightStats(replay, n) {
+  const out = Array.from({length: n}, () => ({kills: 0, bounceKills: 0, selfKills: 0, deaths: 0}));
+  if (!replay) return out;
+  for (const e of replay.events) {
+    if (e.type !== 'kill') continue;
+    out[e.victim].deaths++;
+    if (e.killer === e.victim) out[e.victim].selfKills++;
+    else {
+      out[e.killer].kills++;
+      if (e.weapon === 'bullet' && e.bounces > 0) out[e.killer].bounceKills++;
+    }
+  }
+  return out;
+}
+
+function addFight(r, f) {
+  if (!f) return;
+  r.kills += f.kills; r.bounceKills += f.bounceKills; r.selfKills += f.selfKills; r.deaths += f.deaths;
+}
+
+function fightView(r) {
+  return {
+    killsPerMatch: r.played ? r.kills / r.played : 0,
+    bounceShare: r.kills ? r.bounceKills / r.kills : 0,
+    selfShare: r.deaths ? r.selfKills / r.deaths : 0,
+  };
+}
+
 function toEntry(job, result, replay) {
   const roster = loadRoster();
+  const fight = fightStats(replay, job.bots.length);
   return {
     id: sha256(JSON.stringify([job.mode, job.seed, job.bots, result.finalHash])).slice(0, 14),
     mode: job.mode,
@@ -227,7 +282,7 @@ function toEntry(job, result, replay) {
     seats: job.bots.map((id, i) => {
       const st = result.botStats[i];
       const b = roster.find((x) => x.id === id);
-      return {bot: id, name: job.names[i], sha256: b ? b.sha256.slice(0, 16) : '', avgMs: st.avgMs, maxMs: st.maxMs, calls: st.calls, timeouts: st.timeouts, errors: st.errors, disabled: st.disabled};
+      return {bot: id, name: job.names[i], sha256: b ? b.sha256.slice(0, 16) : '', avgMs: st.avgMs, maxMs: st.maxMs, calls: st.calls, timeouts: st.timeouts, errors: st.errors, disabled: st.disabled, fight: fight[i]};
     }),
     scores: result.scores,
     winner: result.winner,

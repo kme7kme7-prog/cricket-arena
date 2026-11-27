@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createMatch, step, getView, hashState, sanitizeAction, RULES, RULES_VERSION } from './engine/engine.js';
+import { createMatch, step, getView, hashState, sanitizeAction, RULES, RULES_VERSION, ACT } from './engine/engine.js';
 import { SIN, COS, ANG, detAtan2, headingOf } from './engine/detmath.js';
 import { buildWallRects, bfs, cellOf, cellOrbit } from './engine/maze.js';
 import { obbVsRect, obbVsObb } from './engine/physics.js';
@@ -51,8 +51,8 @@ function customState({ cols = 6, rows = 4, vWalls = [], hWalls = [], tanks }) {
   st.nextCrateTick = 1e9; // no crates in unit tests
   return st;
 }
-function addShot(st, { x, y, h, owner = 0, kind = 'bullet', speed = RULES.bulletSpeed, r = RULES.bulletRadius, ttl = RULES.bulletLife, safe = false }) {
-  const s = { id: st.nextId++, kind, owner, x, y, h, speed, r, ttl, age: 0, safe, target: -1 };
+function addShot(st, { x, y, h, owner = 0, kind = 'bullet', speed = RULES.bulletSpeed, r = RULES.bulletRadius, ttl = RULES.bulletLife, safe = false, bounces = -1 }) {
+  const s = { id: st.nextId++, kind, owner, x, y, h, speed, r, ttl, age: 0, safe, target: -1, bounces, wb: 0 };
   st.shots.push(s);
   return s;
 }
@@ -86,7 +86,10 @@ await test('same seed + same bots twice => byte-identical replay & result (2p/3p
   for (const files of combos) {
     const run = async () => runMatch({ config: { seed: 'det-' + files.length, players: files.length, rounds: 3 }, bots: await loadBots(files), limits: { enforce: false }, checkpointEvery: 100 });
     const a = await run(), b = await run();
-    const ja = JSON.stringify(a.replay), jb = JSON.stringify(b.replay);
+    // botTimeout events are wall-clock observations (with enforce:false the action
+    // is still used); a busy machine can log one in one run and not the other.
+    const sim = (r) => JSON.stringify({ ...r, events: r.events.filter((e) => e.type !== 'botTimeout') });
+    const ja = sim(a.replay), jb = sim(b.replay);
     assert(ja === jb, `${files.length}p replays differ`);
     const ra = { ...a.result, botStats: null }, rb = { ...b.result, botStats: null }; // botStats hold wall-clock timings
     assert(JSON.stringify(ra) === JSON.stringify(rb), 'results differ');
@@ -166,6 +169,51 @@ await test('bullet into a concave corner at 45 deg comes straight back', () => {
   for (let i = 0; i < 20; i++) step(st, [0, 0]);
   const cur = st.shots.find((q) => q.id === s.id);
   assert(cur && cur.h === ((2560 + 2048) & 4095), `heading ${cur && cur.h}`);
+});
+
+await test('bounce cap: a normal bullet survives rules.bulletBounces wall hits, the next one absorbs it', () => {
+  // a 2-cell-wide room (120 units): the classic wall-to-wall ping-pong
+  const st = customState({ cols: 2, rows: 4, tanks: [{ x: 30, y: 30 }, { x: 90, y: 210 }] });
+  const s = addShot(st, { x: 60, y: 120, h: 0, bounces: RULES.bulletBounces });
+  let bounces = 0, prevH = s.h, gone = -1, fizzled = false;
+  for (let i = 0; i < RULES.bulletLife && gone < 0; i++) {
+    step(st, [0, 0]);
+    if (st.events.some((e) => e.type === 'fizzle' && e.id === s.id)) fizzled = true;
+    const cur = st.shots.find((q) => q.id === s.id);
+    if (!cur) { gone = i; break; }
+    if (cur.h !== prevH) { bounces++; prevH = cur.h; }
+  }
+  assert(bounces === RULES.bulletBounces, `bounced ${bounces} times`);
+  assert(gone > 0 && gone < RULES.bulletLife - 1, `gone at tick ${gone}`);
+  assert(fizzled, 'no fizzle event');
+  // a bullet fired through the engine carries the budget and shows it to bots
+  const st2 = customState({ tanks: [{ x: 30, y: 30 }, { x: 330, y: 210 }] });
+  step(st2, [ACT.FIRE, 0]);
+  const v = getView(st2, 0).shots[0];
+  assert(v && v.bouncesLeft === RULES.bulletBounces, `bouncesLeft ${v && v.bouncesLeft}`);
+  return `${bounces} bounces, absorbed after ${gone} ticks (life ${RULES.bulletLife})`;
+});
+
+await test('last death in the post-round still gets a tail on its own map before the next round', () => {
+  const st = createMatch({ seed: 'tail', players: 2, rounds: 3 });
+  st.nextCrateTick = 1e9;
+  // kill seat 1 with a shell right next to it -> last man standing -> 'end' phase
+  const [a, b] = st.tanks;
+  addShot(st, { x: b.x - 20, y: b.y, h: 0, owner: 0 });
+  let t1 = -1, t0 = -1, endAt = -1, reason = null, maze0 = st.maze;
+  for (let i = 0; i < 400 && endAt < 0; i++) {
+    step(st, [0, 0]);
+    for (const e of st.events) {
+      if (e.type === 'kill' && e.victim === 1) { t1 = st.tick; addShot(st, { x: a.x - 20, y: a.y, h: 0, owner: 1 }); }
+      if (e.type === 'kill' && e.victim === 0) t0 = st.tick;
+      if (e.type === 'roundEnd') { endAt = st.tick; reason = e.reason; }
+    }
+    if (endAt < 0) assert(st.maze === maze0, 'map changed before the round ended');
+  }
+  assert(t1 > 0 && t0 > t1, `kills ${t1} ${t0}`);
+  assert(reason === 'draw', `reason ${reason}`);
+  assert(endAt - t0 === RULES.drawTailTicks, `round ended ${endAt - t0} ticks after the last death`);
+  return `last death at ${t0}, round ended ${endAt - t0} ticks later`;
 });
 
 await test('no tunnelling: shots never end a tick inside a wall or across a walled edge (fuzz)', () => {
@@ -278,6 +326,14 @@ await test('own bullet: no instant self-kill when firing, but a ricochet can kil
   let killer = null;
   for (let i = 0; i < 100 && killer === null; i++) for (const e of step(st, [0, 0])) if (e.type === 'kill') killer = e;
   assert(killer && killer.victim === 0 && killer.killer === 0, 'expected the owner to be killed by its own ricochet');
+  // firing while driving forward (or turning) must never run the tank into its own shell
+  for (const turn of [0, 4, 8]) for (let lag = 0; lag < 6; lag++) {
+    const s2 = customState({ cols: 10, rows: 3, tanks: [{ x: 40, y: 90, heading: 0 }, { x: 570, y: 30 }] });
+    for (let i = 0; i < lag; i++) step(s2, [1 | turn, 0]);
+    let dead = false;
+    for (let i = 0; i < 30; i++) for (const e of step(s2, [(i === 0 ? 16 : 0) | 1 | turn, 0])) if (e.type === 'kill') dead = true;
+    assert(!dead, `drove into its own shell (turn ${turn}, lag ${lag})`);
+  }
 });
 
 await test('gun limits: max 5 live bullets, cooldown between shots', () => {

@@ -37,6 +37,7 @@ export function createMatch(config) {
     roundTick: 0,
     phase: 'play',          // 'play' | 'end' (last man standing, grace period) | 'over'
     endTimer: 0,
+    allDead: false,         // everyone died: the round is decided (draw), only the tail is left
     scores: new Array(cfg.players).fill(0),
     roundResults: [],
     over: false,
@@ -60,6 +61,7 @@ function startRound(state) {
   state.roundTick = 0;
   state.phase = 'play';
   state.endTimer = 0;
+  state.allDead = false;
   const maze = generateMaze(state.rng, R, state.config.players);
   state.maze = maze;
   const spawns = chooseSpawns(state.rng, maze, state.config.players);
@@ -201,13 +203,21 @@ export function step(state, actions) {
     if (s.kind === 'missile') steerMissile(state, s);
     const victim = moveShot(state, s, s.speed, s.safe ? s.owner : -1, null);
     if (victim >= 0) {
-      kills.push({ victim, killer: s.owner, weapon: s.kind });
+      kills.push({ victim, killer: s.owner, weapon: s.kind, bounces: s.wb, shot: s.id });
+      onShotGone(state, s);
+      continue;
+    }
+    if (s.spent) {
+      state.events.push({ type: 'fizzle', id: s.id, x: s.x, y: s.y });
       onShotGone(state, s);
       continue;
     }
     if (s.safe) {
       const o = tanks[s.owner];
-      if (!o.alive || !circleHitsObb(s.x, s.y, s.r, o.x, o.y, COS[o.heading], SIN[o.heading], HL, HW)) s.safe = false;
+      // stay owner-safe until the shell is clear of the hull by more than one tank step;
+      // otherwise a tank driving forward right after firing runs into its own shell
+      // (it moves before shots do) the very tick the shell leaves the barrel.
+      if (!o.alive || !circleHitsObb(s.x, s.y, s.r + R.tankSpeed + 0.5, o.x, o.y, COS[o.heading], SIN[o.heading], HL, HW)) s.safe = false;
     }
     s.ttl--;
     if (s.ttl <= 0) {
@@ -341,7 +351,7 @@ export function step(state, actions) {
     if (!t.alive) continue;
     t.alive = false;
     t.vx = 0; t.vy = 0; t.burst = 0;
-    state.events.push({ type: 'kill', victim: k.victim, killer: k.killer, weapon: k.weapon, x: t.x, y: t.y });
+    state.events.push({ type: 'kill', victim: k.victim, killer: k.killer, weapon: k.weapon, bounces: k.bounces || 0, shot: k.shot || 0, x: t.x, y: t.y });
   }
 
   // 7. visuals
@@ -359,8 +369,10 @@ export function step(state, actions) {
   }
   if (state.phase === 'end') {
     state.endTimer--;
-    if (alive === 0) finishRound(state, null, 'draw');
-    else if (state.endTimer <= 0) finishRound(state, last, 'survivor');
+    // the last death still gets a short tail on its own map before the next round
+    // starts (it used to switch maps on the very tick of the final kill)
+    if (alive === 0 && !state.allDead) { state.allDead = true; state.endTimer = Math.min(state.endTimer, R.drawTailTicks); }
+    if (state.endTimer <= 0) finishRound(state, alive === 0 ? null : last, alive === 0 ? 'draw' : 'survivor');
   }
   return state.events;
 }
@@ -429,6 +441,11 @@ function moveShot(state, s, dist, immune, pts) {
     }
     s.x += dx * bestT; s.y += dy * bestT;
     if (pts) pts.push(s.x, s.y);
+    // bounce budget (normal bullets): the wall contact past the last allowed
+    // bounce absorbs the shot instead of reflecting it. -1 / absent = no limit.
+    if (s.bounces === 0) { s.spent = true; return -1; }
+    if (s.bounces > 0) s.bounces--;
+    s.wb++;
     // reflect + nudge out of the face we hit
     if (bestAxis === 1) { s.x -= (dx > 0 ? 1e-7 : -1e-7); s.h = (HALF - s.h) & ANG_MASK; }
     else if (bestAxis === 2) { s.y -= (dy > 0 ? 1e-7 : -1e-7); s.h = (-s.h) & ANG_MASK; }
@@ -441,9 +458,10 @@ function moveShot(state, s, dist, immune, pts) {
 
 /** Create a projectile at the tank centre and trace it out to the muzzle. */
 function launch(state, t, kind, h, speed, r, life, kills) {
-  const s = { id: state.nextId++, kind, owner: t.seat, x: t.x, y: t.y, h, speed, r, ttl: life, age: 0, safe: true, target: -1 };
+  const s = { id: state.nextId++, kind, owner: t.seat, x: t.x, y: t.y, h, speed, r, ttl: life, age: 0, safe: true, target: -1, bounces: kind === 'bullet' ? R.bulletBounces : -1, wb: 0 };
   const victim = moveShot(state, s, R.barrelLength, t.seat, null);
-  if (victim >= 0) { kills.push({ victim, killer: t.seat, weapon: kind }); return null; }
+  if (victim >= 0) { kills.push({ victim, killer: t.seat, weapon: kind, bounces: s.wb, shot: s.id }); return null; }
+  if (s.spent) { state.events.push({ type: 'fizzle', id: s.id, x: s.x, y: s.y }); return null; }
   state.shots.push(s);
   return s;
 }
@@ -460,19 +478,19 @@ function detonate(state, shell, out) {
   for (let k = 0; k < nP; k++) {
     const h = (((k * 4096) / nP | 0) + rngInt(state.rng, -40, 40)) & ANG_MASK;
     const sp = R.fragPieceSpeedMin + rngFloat(state.rng) * (R.fragPieceSpeedMax - R.fragPieceSpeedMin);
-    out.push({ id: state.nextId++, kind: 'piece', owner: shell.owner, x: shell.x, y: shell.y, h, speed: sp, r: R.fragPieceRadius, ttl: R.fragPieceLife, age: 0, safe: false, target: -1 });
+    out.push({ id: state.nextId++, kind: 'piece', owner: shell.owner, x: shell.x, y: shell.y, h, speed: sp, r: R.fragPieceRadius, ttl: R.fragPieceLife, age: 0, safe: false, target: -1, bounces: -1, wb: 0 });
   }
   state.events.push({ type: 'fragBoom', id: shell.id, x: shell.x, y: shell.y });
 }
 
 function fireLaser(state, t, kills) {
   const pts = [t.x, t.y];
-  const s = { x: t.x, y: t.y, h: t.heading, r: R.laserRadius };
+  const s = { x: t.x, y: t.y, h: t.heading, r: R.laserRadius, wb: 0 };
   // owner is immune for the first stretch (while the beam leaves the hull)
   const grace = R.barrelLength + 4;
   let victim = moveShot(state, s, grace, t.seat, pts);
   if (victim < 0) victim = moveShot(state, s, R.laserLength - grace, -1, pts);
-  if (victim >= 0) kills.push({ victim, killer: t.seat, weapon: 'laser' });
+  if (victim >= 0) kills.push({ victim, killer: t.seat, weapon: 'laser', bounces: s.wb });
   // collapse consecutive duplicate points
   const clean = [pts[0], pts[1]];
   for (let k = 2; k < pts.length; k += 2) {
@@ -616,7 +634,7 @@ export function getView(state, seat) {
     shots: state.shots.map((s) => ({
       id: s.id, kind: s.kind, owner: s.owner, x: s.x, y: s.y,
       vx: COS[s.h] * s.speed, vy: SIN[s.h] * s.speed, heading: s.h, speed: s.speed,
-      radius: s.r, ttl: s.ttl, age: s.age, ownerSafe: s.safe, target: s.target,
+      radius: s.r, ttl: s.ttl, age: s.age, ownerSafe: s.safe, target: s.target, bouncesLeft: s.bounces,
     })),
     mines: state.mines.map((m) => ({ id: m.id, owner: m.owner, x: m.x, y: m.y, radius: R.mineRadius, armed: m.armIn <= 0, armIn: m.armIn, ttl: m.ttl, ownerSafe: m.safe })),
     crates: state.crates.map((c) => ({ id: c.id, weapon: c.weapon, x: c.x, y: c.y, radius: R.crateRadius, cell: c.cell })),

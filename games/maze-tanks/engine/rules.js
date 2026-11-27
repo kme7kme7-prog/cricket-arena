@@ -5,7 +5,7 @@
 // Bump RULES_VERSION whenever anything here or in the simulation changes
 // behaviour: replays record it and refuse to replay under a different version.
 
-export const RULES_VERSION = 'maze-tanks-1.0.0';
+export const RULES_VERSION = 'maze-tanks-1.1.0';
 
 export const RULES = Object.freeze({
   tps: 50,
@@ -34,6 +34,7 @@ export const RULES = Object.freeze({
   bulletSpeed: 4.6,
   bulletRadius: 3.2,
   bulletLife: 500,           // ticks (10 s)
+  bulletBounces: 6,          // wall bounces a normal bullet survives; the next wall contact absorbs it
   maxBullets: 5,             // live normal bullets per tank
   fireCooldown: 8,           // ticks between any two shots of the same tank
 
@@ -80,6 +81,7 @@ export const RULES = Object.freeze({
   // --- round / match ---
   roundMaxTicks: 3000,       // 60 s; then the round is a draw
   postRoundTicks: 150,       // 3 s of play after the last-man-standing moment
+  drawTailTicks: 60,         // when nobody is left alive, the round still runs this long (1.2 s) before ending as a draw
   defaultRounds: 7,
   maxBouncesPerTick: 8,      // safety cap for projectile collision iterations
 });

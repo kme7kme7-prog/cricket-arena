@@ -116,7 +116,7 @@ maze-tanks/
 - 回合进行中，只剩 1 辆或 0 辆坦克存活时，进入 **3 秒（150 tick）收尾期**。收尾期内游戏照常进行，场上的子弹仍然能打死幸存者。
   - 收尾期结束时还剩 1 辆坦克：它得 **1 分**；
   - 全部阵亡（同归于尽，或幸存者被反弹回来的子弹打死）：本回合没人得分；
-  - 收尾期内所有坦克都死了，回合立即结束。
+  - 收尾期内所有坦克都死了：回合判平，再多跑 **1.2 秒（60 tick）** 才结束（让最后一次击毁留在它自己的地图上，不会在同一帧就切到下一张地图）。
 - 一个回合最长 **60 秒（3000 tick）**。到时间还有 2 辆或以上存活：平局，没人得分。
 - 打满 N 回合后，**总分最高者获胜**；最高分并列则整场平局（`winner = null`）。
 
@@ -147,12 +147,14 @@ maze-tanks/
 |---|---|
 | 半径 / 速度 | 3.2 / 4.6 单位/tick |
 | 寿命 | 500 tick（10 秒） |
+| 反弹次数上限 | **6 次**：第 7 次碰墙时子弹被墙吸收（事件 `fizzle`） |
 | 同时在场上限 | 每辆坦克 5 发 |
 | 开火冷却 | 两次开火（任何武器）至少间隔 8 tick |
 
 - 子弹从坦克中心出发，「飞」到炮口位置。如果炮管戳进了墙里，子弹会在这段路上就反弹，不会穿墙（这堵住了原版里贴墙射击可以穿墙的漏洞）。
 - 子弹碰到墙会**完美反弹**（入射角等于反射角，速度不变）。正好打进墙角时，会原路弹回。
-- **自己的子弹也能打死自己**。只有一个例外：刚射出的子弹在离开自己的车身之前不会伤到自己。
+- 子弹最多反弹 6 次（`rules.bulletBounces`），第 7 次碰墙就消失。没有这个上限时，垂直打在两堵平行墙之间的子弹会来回弹满 10 秒，画面难看，也白占 5 发的名额。只限普通子弹；加特林、破片、导弹、激光不受影响。
+- **自己的子弹也能打死自己**。只有一个例外：刚射出的子弹在离开自己的车身（外扩一个坦克步长）之前不会伤到自己——否则边开炮边前进的坦克会在子弹出膛那一刻撞上它。
 - 子弹碰到任何坦克，坦克立即被摧毁，子弹消失。子弹之间不会互相碰撞。
 
 ### 3.5 道具
@@ -284,7 +286,7 @@ node match.mjs bots/mybot.mjs bots/hunter.mjs --seed 1
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
-| `rulesVersion` | string | 规则版本号，当前为 `"maze-tanks-1.0.0"` |
+| `rulesVersion` | string | 规则版本号，当前为 `"maze-tanks-1.1.0"` |
 | `seat` | int | 你的席位号 |
 | `tick` | int | 整场比赛累计的 tick 数（从 0 开始，第一次调用时是 0） |
 | `round` | int | 当前回合（从 1 开始） |
@@ -337,6 +339,7 @@ node match.mjs bots/mybot.mjs bots/hunter.mjs --seed 1
 | `ttl` | int | 剩余寿命（tick），归零就消失（破片弹归零时爆炸） |
 | `age` | int | 已经飞了多少 tick |
 | `ownerSafe` | bool | `true` 表示还没离开发射者的车身，这期间不会伤到发射者 |
+| `bouncesLeft` | int | 普通子弹还能反弹几次（0 = 下一次碰墙就消失）；其他飞行物为 -1（不限） |
 | `target` | int | 只对导弹有意义：当前追踪目标的席位号，-1 表示没有目标（还在直飞阶段，或者没有可追的坦克） |
 
 ### 7.4 Mine（`mines[i]`）
@@ -547,13 +550,13 @@ node serve.mjs [端口]       # 默认 8080
 {
   "format": "maze-tanks-replay",
   "formatVersion": 1,
-  "rulesVersion": "maze-tanks-1.0.0",   // 规则版本不同时拒绝重放
+  "rulesVersion": "maze-tanks-1.1.0",   // 规则版本不同时拒绝重放
   "seed": 42,
   "config": { "players": 2, "rounds": 7, "seed": 42 },
   "bots": ["ricochet", "hunter"],        // 仅供显示
   "ticks": 2389,
   "actions": ["0g8...", "41a..."],       // 每个席位一个字符串，每个字符是一个 tick 的动作
-  "events": [ { "tick": 57, "type": "kill", "victim": 1, "killer": 0, "weapon": "bullet", "x": 312.4, "y": 88.1 }, ... ],
+  "events": [ { "tick": 57, "type": "kill", "victim": 1, "killer": 0, "weapon": "bullet", "bounces": 2, "shot": 31, "x": 312.4, "y": 88.1 }, ... ],
   "checkpoints": [[500, "9f3c..."], [1000, "..."]],   // [tick, 状态哈希]
   "result": { "scores": [6, 0], "winner": 0, "roundResults": [...], "finalHash": "1c0a..." }
 }
@@ -561,7 +564,8 @@ node serve.mjs [端口]       # 默认 8080
 
 - `actions`：字符取自 `0123456789abcdefghijklmnopqrstuv`，字符在其中的下标就是 5 位动作掩码（前进 1、后退 2、左转 4、右转 8、开火 16）。这里记录的是**实际生效**的动作：超时作废、阵亡后的 tick 都记为 `0`。
 - 重放时只用 `config` 和 `actions`：`createMatch(config)`，然后每个 tick 用 `actions` 推进一步，途中核对 `checkpoints`，最后核对 `finalHash`。`events` 和 `bots` 只是给人看的。
-- 事件类型：`roundStart`、`roundEnd`、`matchEnd`、`kill`、`pickup`、`crate`、`laser`、`fragBoom`、`mineBoom`，以及 runner 产生的 `botTimeout`、`botError`、`botDisabled`。
+- 事件类型：`roundStart`、`roundEnd`、`matchEnd`、`kill`、`pickup`、`crate`、`laser`、`fragBoom`、`mineBoom`、`fizzle`（子弹用完反弹次数被墙吸收），以及 runner 产生的 `botTimeout`、`botError`、`botDisabled`。
+- `kill` 事件带 `bounces`（这一枪撞墙反弹了几次后命中，地雷为 0）和 `shot`（飞行物 id）。观赛页用它画出致命一枪的完整弹道，榜单用它统计「反弹击杀」。
 - 大小：一场 7 回合大约 5–20KB（上面 seed 42 那场是 7.5KB，重放校验耗时 45ms）。
 
 ---
@@ -671,7 +675,8 @@ Node 下加载 bot 文件：`runner/node-loader.mjs` 的 `loadBot(file, seat)`�
 | 回合 60 秒超时判平 | 防止两个保守的 bot 永远躲着不打，所有比赛一定会结束 |
 | 3 秒收尾期 | 还原原版的经典场面：「赢了但被自己的子弹打死」 |
 | 子弹从车身中心出发 | 堵住原版贴墙射击能穿墙的漏洞（这类漏洞会被 bot 利用，有损公平） |
-| 刚射出的子弹离开车身前不伤自己 | 否则贴着墙开火会瞬间自杀；离开车身后正常判定，自杀仍然是重要的游戏元素 |
+| 刚射出的子弹离开车身前不伤自己 | 否则贴着墙开火会瞬间自杀；离开车身后正常判定，自杀仍然是重要的游戏元素。保护范围外扩一个坦克步长：1.0.0 里边前进边开火会撞上自己刚出膛的子弹（坦克先动、子弹后动），实测占 hunter 自爆的七成 |
+| 普通子弹最多反弹 6 次 | 1.0.0 里约 8% 的子弹飞行时间耗在两堵墙之间来回弹；1.0.0 里 7 次以上反弹的击杀约占普通子弹击杀的一成，多是长时间乱弹碰巧撞上；加上限后三组对阵（各 16 局）的胜负与 1.0.0 完全一致（都是强者 16 : 0），画面干净得多 |
 | 激光是瞬间判定 | 简单、确定，而且有观赏性（反弹折线） |
 | 导弹按迷宫路径追踪最近的坦克，前 3 秒不追发射者 | 还原原版「导弹可能反过来追你」的玩法，同时给发射者一个逃跑窗口 |
 | 地雷对所有人可见 | 这是完全信息游戏：bot 能看到一切，观众也能看到一切 |
@@ -724,5 +729,5 @@ PASS  CLI: match.mjs (replay + --verify + --isolate) and batch.mjs end to end  (
 PASS  each seat gets an isolated module instance (same file twice)  (1 ms)
 PASS  performance (informational)  — engine+views 136553 ticks/s on one core (= 2731x real time)  (1500 ms)
 
-25/25 passed in 8.9 s  (rules maze-tanks-1.0.0, node v24.21.0)
+27/27 passed  (rules maze-tanks-1.1.0)   # 1.1.0 新增：反弹上限、收尾补帧两项
 ```

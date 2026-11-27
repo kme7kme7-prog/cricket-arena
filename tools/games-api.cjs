@@ -49,9 +49,9 @@ const CATALOGUE = [
     blurb: '物理弹道，反弹击杀',
     href: '/maze/',
     modes: [
-      {id: 'duel', name: '1v1 对决', rules: 'cricket-arena/maze-tanks-1.0.0/duel',
+      {id: 'duel', name: '1v1 对决', rules: 'cricket-arena/maze-tanks-1.1.0/duel',
         endpoint: '/api/maze/duel/state'},
-      {id: 'ffa', name: '四人乱斗', rules: 'cricket-arena/maze-tanks-1.0.0/ffa',
+      {id: 'ffa', name: '四人乱斗', rules: 'cricket-arena/maze-tanks-1.1.0/ffa',
         endpoint: '/api/maze/ffa/state'},
     ],
   },
