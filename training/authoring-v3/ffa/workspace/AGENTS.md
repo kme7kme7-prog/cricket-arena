@@ -1,5 +1,7 @@
 # 工作区边界
 
+先读客观机制速查 [MECHANICS.md](MECHANICS.md)：它集中记录 `cricket-arena/ffa-standard-2.0.0` 的地图、动作、结算、斩将继承、决战时刻与预算事实。
+
 ## 这是一场比赛，不是一次性任务
 
 你的对手不是 starter，也不是陪练。正式比赛里，你的作品会和其他独立 AI 作者交付的作品同场排名；评审只看最终 bot 的实际强度。
@@ -12,7 +14,7 @@
 
 ```
 改 bot.js
-node tools/check-bot.mjs --entry <作品>                                      # 秒级协议/行为校验；先抓越界、非法方向、空走与单步耗时
+node tools/check-bot.mjs --entry <作品>                                      # 秒级协议/行为校验；默认 (101,14)+(202,18) 双配置
 node tools/evaluate.mjs --entry <作品> --stage challenge --sweep version     # 12 局固定板冒烟/灾难探测，不作强度定论
 node tools/evaluate.mjs --entry <作品> --stage challenge --sweep iteration   # 36 局 3×3 拉丁方，日常综合尺子
 node tools/evaluate.mjs --entry <作品> --stage challenge --focus <spec>      # 定向假设检验，例如 size=14,tier=strong 或 opponent=sol61
@@ -20,13 +22,15 @@ node tools/compare.mjs --entry <作品> --a best --b current                   #
 node tools/feedback.mjs --entry <作品>                                       # 淘汰桶、客观败因、逐对手死因、行为指纹
 node tools/status.mjs --entry <作品>                                         # 竞争力、scope 轨迹、交付准备、下一步
 node tools/inspect-replay.mjs --replay <path> --turn <N> --seat <S>          # 官方回放查看与席位视角重建
+node tools/inspect-replay.mjs --replay <path> --timeline --json --every 25   # 结构化资源时间线
 ```
 
 确认提升或定稿升级：
 
 ```
 node tools/evaluate.mjs --entry <作品> --stage challenge --sweep full        # 108 局全量
-node tools/export.mjs --entry <作品>                                         # [1/6]~[6/6] 进度；自动冻结并复用/补跑 24 局留出
+node tools/export.mjs --entry <作品>                                         # [1/6]~[6/6]；自动冻结并复用/补跑 36 局留出
+node tools/verify-export.mjs --entry <作品>                                  # 校验最新导出；位置参数 <zipOrDir> 仍兼容
 ```
 
 完整初始化主流程：
@@ -45,11 +49,25 @@ node tools/status.mjs --entry my-bot
 
 评测自动跨批次并行（`--jobs` 1–16），不要手写多进程。侧挂 harness 可探索但不计官方证据。
 
+`practice` 仅作初次连通性热身：确认能加载、能返回动作、能跑完；它不是交付门槛。开始 challenge 后不必再跑。
+
+导出期间不要并发修改 `entries/<作品代号>/`：`bot.js`、`strategy.md`、`iteration-log.jsonl` 与报告链会在打包前重新读取并核对，同时编辑可能破坏证据一致性。
+
+## `--focus` 速查
+
+支持且只支持 `seed`、`size`、`tier`、`opponent` 四个 key，写法是逗号分隔 `key=value`。不要再叠加 `--sweep/--tier/--opponents/--seed/--size`。
+
+- 单条件 `seed=101`、`size=14`、`tier=strong`、`opponent=sol61`：各 9 批 / 36 局。
+- 双条件如 `size=14,tier=strong`、`seed=101,size=14`、`seed=101,opponent=sol61`、`opponent=sol61,size=14`：各 3 批 / 12 局。
+- 三条件如 `seed=101,size=14,tier=strong` 或 `seed=101,size=14,opponent=sol61`：1 批 / 4 局。
+
+`opponent` 必须在固定陪练名单内，并使用它所在档的三人组；不会把另外两名陪练移出四人局。`focus` 的结果要和 `compare` 的同条件 paired diff、分桶 diff 一起读，不能替代 `iteration` 或 `full`。
+
 ## 时间预算与成本
 
 没有强制硬时间截断。默认 4 小时软预算只用于防死循环：后半程、剩 30 分钟、剩 15 分钟和超时后，`evaluate`/`feedback`/`status` 会给收敛提醒，但不限制操作。
 
-典型成本按局数估计：`check-bot` 秒级；`version` 12 局；`iteration` 36 局；`focus` 4–36 局；`full` 108 局；`export` 在证据齐全时主要冻结/整理/压缩，若补跑留出则额外 24 局，通常数分钟到十几分钟且每 15 秒输出心跳。
+典型成本按局数估计：`check-bot` 秒级；`version` 12 局；`iteration` 36 局；`focus` 4–36 局；`full` 108 局；`export` 在证据齐全时主要冻结/整理/压缩，若补跑留出则额外 36 局。v1.4 留出是 **3 尺寸 × 3 档 × 4 席 rotate = 9 批 36 局**，9 批并行约 1 分钟，含分档/分尺寸/逐对手与 95% 噪声带。
 
 ## 评分口径、Scope 与 Plateau
 
@@ -58,17 +76,26 @@ node tools/status.mjs --entry my-bot
 - paired 是同种子、同尺寸、同对手组、同席位逐局差值；unpaired 只说明重叠不足，结论弱。
 - **证据平台期 ≠ 强度满意**。plateau 只是版本轨迹证据，不代表已经够强。微小调参若行为差异不足阈值会标为 `near-duplicate` 且不推进 plateau streak；动作流完全一致是 `duplicate`。真到平台期应换结构性假设，并用 `--focus` + `compare` 验证。
 
+`status` 与导出包 `iteration-summary.md` 区分两个概念：
+
+- **统计确认基准（noise-confirmed benchmark）**：只有超出 95% 噪声带的提升才推进，是 plateau streak 的基准。
+- **最高实测名义分（nominal best）**：同 scope 名义得分最高的版本，不要求噪声确认。
+
+新候选名义分更高但未超噪声带时，`nominalBest` 指向新候选而 `benchmark` 保持原确认基准；这不是互相矛盾。
+
 ## 陪练源码的可执行边界
 
-允许：阅读陪练源码来理解问题维度、机制名词与策略概念；合上源码后，用自己的数据结构、自己的控制流和自己的参数从零实现。
+允许吸收概念，禁止克隆结构。
 
-禁止：复制陪练函数体、核心控制流骨架、评分段落或调参表，再做重命名、改注释、调几个常数或格式变换。交付的是独立作品，克隆陪练按作弊处理。判断标准：合上书能自己写出来的是理解，照着抄的是克隆。
+**允许的例子**：读到“陪练会估计攻城回本周期”后，合上源码，用自己的二维网格缓存、自己的增量更新和自己的参数写一个完全不同的经济评估；或理解“主城被斩会滚雪球”后，自行设计防线风险指标。
+
+**禁止的例子**：复制陪练的函数体后改变量名；保留其主循环/评分分支骨架只调几个常数；照搬同一段城市评分、扩张优先级或调参表再改注释和格式。判断标准：合上书能自己写出来的是理解，照着抄的是克隆。交付的是独立作品，克隆陪练按作弊处理。
 
 ## 证据，而不是形式主义圈数
 
 - 最终候选 **108 局有效挑战**（9 陪练 × 3 种子 × 3 尺寸，四席轮换）让测量不被单图、单席位或单对手带偏。
 - **5 个行为不同的实测版本**，每版至少 12 局挑战，是主持端判断你认真迭代过的证据下限。只改注释、空格或变量名而动作流相同，不算新版本。
-- **24 局留出**验证最终字节在未参与日常固定板调参的排列上仍稳定。
+- **36 局全口径并行留出**验证最终字节在未参与日常固定板调参的排列上仍稳定。
 - 改进或 plateau 用噪声带统计并报告为 `improved` / `plateau` / `inconclusive`；这是证据，不是必须证明的交付条件。
 
 每个有意义的版本都在 `strategy.md` 和/或 `iteration-log.jsonl` 记录：假设 → 改动 → 结果 → 下一个假设。主持端复核会读这些记录。

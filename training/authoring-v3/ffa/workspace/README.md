@@ -1,6 +1,6 @@
-# 将军棋四人参赛工作区 v3（guided v1.3）
+# 将军棋四人参赛工作区 v3（guided v1.4）
 
-规则 `cricket-arena/ffa-standard-1.0.0`。自包含，只需要 Node.js 22 或更新版本。无网络、账号、API key、npm 或项目根目录依赖，整个目录移动到其他目录或其他电脑后仍可运行。
+规则 `cricket-arena/ffa-standard-2.0.0`。先读客观机制速查 [MECHANICS.md](MECHANICS.md)。自包含，只需要 Node.js 22 或更新版本；无网络、账号、API key、npm 或项目根目录依赖，整个目录移动到其他目录或其他电脑后仍可运行。
 
 把 `开始任务.md` 交给任何 AI 软件即可。作者只写 `entries/<作品代号>/`。
 
@@ -23,22 +23,32 @@ node tools/export.mjs --entry my-bot
 
 统一语义：
 
-- `check-bot`：秒级结构化协议校验，抓越界、非法方向、非 canonical wait、空走/无效移动与单步耗时。改完代码先跑。
+- `check-bot`：秒级结构化协议校验，抓越界、非法方向、非 canonical wait、空走/无效移动与单步耗时。未显式传 `--seed/--size/--games` 时默认跑双配置 `(seed 101, size 14)` 与 `(seed 202, size 18)`。改完代码先跑。
 - `--sweep version`：固定板 12 局，只作冒烟/灾难探测，不作强度定论。
 - `--sweep iteration`：36 局 **3×3 拉丁方**，三档的 seed-size 配对错开，整体覆盖全部 9 个 `(seed,size)` 格子；这是日常综合尺子。
 - `--focus <spec>`：定向假设检验，例如 `size=14`、`tier=strong`、`size=14,tier=strong`、`opponent=sol61`。
 - `compare`：同种子、同尺寸、同对手组、同席位逐局 paired A/B，并输出分桶 diff；`--a/--b` 可写 sha 前缀、`best`、`prev`、`current`。
 - `feedback`：淘汰回合桶、客观败因分类、逐对手死因、行为指纹与下一步建议；`latest.md` 严格只诊断当前目标候选。
-- `inspect-replay`：官方回放查看与席位视角重建；也可 `--entry <name> --batch <batchIdOrDir> --game <gameId>` 定位。
+- `inspect-replay`：官方回放查看与席位视角重建；也可 `--entry <name> --batch <batchIdOrDir> --game <gameId>` 定位。时间线模式：`node tools/inspect-replay.mjs --replay <回放.json.gz> --timeline --json --every 25`，JSON 的 `timeline.points` 含逐点资源曲线，`capture` 与 `sudden-death` 事件回合即使不是 `every` 整数倍也会保留。
 - `--sweep full`：108 局全量，确认提升或定稿升级时运行。
-- `export`：分阶段 `[1/6]`~`[6/6]` 打印进度；自动冻结候选并复用/补跑 24 局留出，留出每 15 秒输出心跳。
+- `export`：分阶段 `[1/6]`~`[6/6]` 打印进度；自动冻结候选并复用/补跑 v1.4 的 36 局全口径并行留出，留出每 15 秒输出心跳。
 
 `export` 生成的 ready 包才是正常交付路径。证据不足时它会列出缺什么；`--force` 只用于主持复核实验，包会明确 `ready:false`、`forced:true`。`freeze` 与 `holdout` 是高级/内部命令，旧 `submit` 只是兼容入口。
 
-主持端收件：
+导出期间不要并发修改 `entries/<name>/`：`bot.js`、`strategy.md`、`iteration-log.jsonl` 和报告链会在打包前重复读取并做一致性核对；同时编辑可能让包内证据不一致。
 
-    node tools/verify-entry.mjs <带回的 entries/my-bot 目录>
-    node tools/verify-export.mjs <导出 ZIP 或 export 目录>
+主持端收件推荐按作品代号校验最新导出：
+
+```
+node tools/verify-export.mjs --entry my-bot
+```
+
+`--entry` 会读取 `entries/my-bot/submissions/latest.json` 指向的最新 ZIP 或导出目录。旧位置参数仍兼容：
+
+```
+node tools/verify-entry.mjs <带回的 entries/my-bot 目录>
+node tools/verify-export.mjs <导出 ZIP 或 export 目录>
+```
 
 ## 竞争现实
 
@@ -50,11 +60,28 @@ node tools/export.mjs --entry my-bot
 
 ## 阶段与测量
 
-- practice：600 回合快测，三名入门陪练，四席轮转，用来快速发现明显错误；可额外运行，不是主流程的必填仪式。
-- challenge：1,800 回合正式执行预算。`version` 12 局固定板只作冒烟；`iteration` 36 局拉丁方是日常迭代信号；`full` 108 局（9 陪练 × 3 种子 × 3 尺寸）是最终候选完整测量所需的核心证据。同一源码、同一种子、同一尺寸、同一陪练组重复执行会命中缓存。
-- holdout：只接受已冻结源码，从 policy 指定的公开诊断池抽一个未用种子，按 24 种排列跑完，结果不因成绩好坏重抽。`export` 会自动处理；改稿后旧留出保留在历史里，但不再对当前稿有效。
+- `practice`：600 回合初次连通性热身，三名入门陪练、四席轮转，只用于确认 bot 能加载、能返回动作、能跑完一局；它不是交付门槛。开始 challenge 后不必再跑 practice。
+- `challenge`：1,800 回合正式执行预算。`version` 12 局固定板只作冒烟；`iteration` 36 局拉丁方是日常迭代信号；`full` 108 局（9 陪练 × 3 种子 × 3 尺寸）是最终候选完整测量所需的核心证据。同一源码、同一种子、同一尺寸、同一陪练组重复执行会命中缓存。
+- `holdout`：v1.4 使用 **36 局全口径并行留出**：3 尺寸 × 3 档 × 4 席 rotate，9 批并行约 1 分钟；摘要有分档、分尺寸、逐对手与 95% 噪声带。留出只接受已冻结源码，从候选 SHA 派生的公开诊断池种子运行，结果不因成绩好坏重抽。`export` 会自动处理；改稿后旧留出保留在历史里，但不再对当前稿有效。
 
 评测跨批次自动并行，`--jobs N` 可指定 1–16。不要手写多进程拆批跑。
+
+## `--focus` 速查
+
+`--focus` 是逗号分隔的 `key=value`，支持且只支持 `seed`、`size`、`tier`、`opponent`。不能同时再传 `--sweep`、`--tier`、`--opponents`、`--seed` 或 `--size`；过滤条件都写进 `--focus`。
+
+批次数公式：`所选档数 × 所选种子数 × 所选尺寸数`；每批 rotate 4 局。未指定的维度取全集（3 档、3 种子或 3 尺寸）。`opponent` 会把档位维缩到该对手所属档。
+
+| 过滤强度 | 例子 | 批次 / 局数 |
+|---|---|---:|
+| 只固定一个维度 | `seed=101`、`size=14`、`tier=strong`、`opponent=sol61` | 9 批 / 36 局 |
+| 固定两个独立维度 | `seed=101,size=14`、`seed=101,tier=strong`、`seed=101,opponent=sol61`、`size=14,tier=strong`、`opponent=sol61,size=14` | 3 批 / 12 局 |
+| 固定三个独立维度 | `seed=101,size=14,tier=strong`、`seed=101,size=14,opponent=sol61` | 1 批 / 4 局 |
+| `opponent` 与同档 `tier` 冗余同用 | `tier=strong,opponent=sol61`（sol61 属 strong） | 与单独 `opponent` 相同，9 批 / 36 局；若再固定 seed/size 则按上两行缩减 |
+
+合法种子为 101/202/303，尺寸为 14/18/22，档位为 `rookie`/`midline`/`strong`。`opponent` 必须在固定陪练名单内；它只选择该对手所在档的三人组，不会把另外两名陪练移出四人局。`opponent` 与冲突的 `tier` 同用会报错，与同档 `tier` 同用只是冗余，不会进一步缩小范围。
+
+`focus` 用于假设检验，不取代 `iteration` 综合尺子。两版比较时用 `node tools/compare.mjs --entry <作品> --a best --b current` 看同条件 paired diff；再把 focus 批次与 compare 的 tier/size/seed/opponent/seat 分桶对照，判断假设是否只在窄口径成立。
 
 ## 陪练：9 个，分三档
 
@@ -72,21 +99,28 @@ node tools/export.mjs --entry my-bot
 
 `status` 按 **全量 / 分层 / 窄板** 分组展示版本轨迹并维护独立最佳，每行标出 `paired(n局)` 或 `unpaired`、噪声带、`duplicate` / `near-duplicate`。全量存在时它是主导 benchmark；窄板极值不作基准。paired 用同条件逐局差值，unpaired 说明重叠不足。
 
+注意区分两个“最佳”：
+
+- **统计确认基准（noise-confirmed benchmark）**：版本轨迹中最后一个把前一确认基准提高到 95% 噪声带之外的版本；它是 plateau streak 与主导 scope 的判断基准。
+- **最高实测名义分（nominal best）**：同 scope 中实测分数最高的版本，不要求超出噪声带。它可能高于确认基准；这不矛盾，只表示“名义更高”还没有统计确认。
+
+导出包内的 `iteration-summary.md` 与 `status` 会并列展示这两个口径。不要用 nominal best 直接宣称噪声外提升，也不要因为二者 SHA 不同而误判工具矛盾。
+
 **证据平台期 ≠ 强度满意**。微小调参若行为差异不足阈值会标为 `near-duplicate`，不推进 plateau streak；动作流完全一致是 `duplicate`。真到平台期应换结构性假设，并用 `--focus` 加 `compare` 验证。
 
 ## 时间预算与成本
 
 没有强制硬时间截断。默认 4 小时软预算只是防死循环提醒：后半程、剩 30 分钟、剩 15 分钟和超时后，`evaluate`/`feedback`/`status` 会给收敛提示，但不限制操作。
 
-典型成本按局数估计，墙钟时间取决于 CPU、`act` 单步耗时与并行度：`check-bot` 秒级；`version` 12 局；`iteration` 36 局；`focus` 4–36 局；`full` 108 局；`export` 在证据齐全时主要做冻结、整理和压缩，若补跑留出则额外 24 局，通常数分钟到十几分钟。
+典型成本按局数估计，墙钟时间取决于 CPU、`act` 单步耗时与并行度：`check-bot` 秒级；`version` 12 局；`iteration` 36 局；`focus` 4–36 局；`full` 108 局；`export` 在证据齐全时主要做冻结、整理和压缩，若补跑留出则额外 36 局。v1.4 留出的 9 批并行约 1 分钟，并每 15 秒输出心跳。
 
 ## 证据与导出
 
-门槛数字全部写在 `bot-authoring/authoring-policy.json`。guided v1.3 中这些数字不是形式圈数，而是主持端信任结果所需的证据：
+门槛数字全部写在 `bot-authoring/authoring-policy.json`。guided v1.4 中这些数字不是形式圈数，而是主持端信任结果所需的证据：
 
 - 最终候选至少 108 场有效挑战（27 批 × 4 局），覆盖全部 9 个陪练、3 个档位、3 个种子、3 种地图尺寸和全部四席；
 - 至少 5 个**行为不同**的实测版本，每版至少 12 局挑战；
-- 最终候选完成一次 24 场有效留出；
+- 最终候选完成一次 **36 局全口径有效留出**（3 尺寸 × 3 档 × 4 席 rotate）；
 - 最终测量与留出没有技术故障。
 
 改进/plateau 仍用噪声带统计，并作为 `improved`、`plateau` 或 `inconclusive` 写入状态与导出材料；它们是帮助主持端理解版本轨迹的证据，不是必须证明的交付条件。正常输局、平局或低胜率不阻止导出。技术故障单列，不填动作、不判胜负，也不会被静默重跑成假成绩。

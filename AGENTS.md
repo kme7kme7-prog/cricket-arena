@@ -18,7 +18,7 @@ artifacts/                运行产物，不进版本库
 
 | 文件 | 为什么 |
 |---|---|
-| `training/authoring-v3/ffa/workspace/engine/engine/core-runtime.js` | 冻结核心，SHA `1b5d7deb…` |
+| `training/authoring-v3/ffa/workspace/engine/engine/core-runtime.js` | 冻结核心（`ffa-standard-2.0.0`），SHA `f3006fa7…`（自 1.0.0 `1b5d7deb…` 经拍板升级） |
 | `**/training/core/internal.js` 及 `node-kit/engines/duel/internal.js` | 冻结核心，SHA `0378eca6…` （全仓 15 份实测一致） |
 | `_kits/starter*.zip` | 已发布产物，哈希是对外承诺 |
 | `_rebuild/` | 恢复素材，是证据链 |
@@ -31,7 +31,7 @@ artifacts/                运行产物，不进版本库
 cd training/authoring-v3/ffa/workspace && node tools/check-workspace.mjs
 ```
 
-必须输出 `PASS workspace integrity`，`core 1b5d7deb…`，`files 61 · opponents 9`。
+必须输出 `PASS workspace integrity`，`rules cricket-arena/ffa-standard-2.0.0 · core f3006fa7…`，`files 66 · opponents 9`。
 不 PASS 就先排查，不要在坏基线上继续。
 
 ## 改完自己要验

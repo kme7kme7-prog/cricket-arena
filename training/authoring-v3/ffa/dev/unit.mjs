@@ -1,6 +1,7 @@
-// Fast, engine-free checks of the measurement maths. It lives outside the
-// shipped workspace with the acceptance harness: it verifies the noise band,
-// plateau evidence and readiness classification without playing 300 games.
+// Fast checks of the measurement maths plus targeted frozen-engine regression
+// probes. It lives outside the shipped workspace with the acceptance harness:
+// it verifies the noise band, plateau evidence, readiness classification and
+// sudden-death edge turns without playing hundreds of games.
 //
 //   node training/authoring-v3/ffa/dev/unit.mjs
 import fs from 'node:fs';
@@ -16,6 +17,8 @@ const {summarizeRows} = await import(
   pathToFileURL(path.join(WS, 'tools/lib/scores.mjs')).href);
 const {hash, TIERS, tierRoster} = await import(
   pathToFileURL(path.join(WS, 'tools/lib/common.mjs')).href);
+const {default: E} = await import(
+  pathToFileURL(path.join(WS, 'engine/engine/core.js')).href);
 
 let fails = 0;
 const check = (name, ok, detail = '') => {
@@ -185,6 +188,149 @@ check('scores compute competitive mean and rookie gap',
   close(summary.competitive.rate, 0.5) && close(summary.rookieGap, 0.5),
   'competitive ' + summary.competitive.rate + ', rookieGap ' + summary.rookieGap);
 
+// 2.0.0 sudden-death regression probes use the frozen engine directly but only
+// mutate throwaway in-memory states; no engine or tool file is touched.
+const nullActions4 = () => [null, null, null, null];
+const suddenEventCount = (state, phase) => state.events.filter(event =>
+  event.type === 'sudden-death' && event.phase === phase).length;
+
+function generalCell(state, seat) {
+  for (let i = 0; i < state.owner.length; i++) {
+    if (state.owner[i] === seat && state.isGeneral[i]) return i;
+  }
+  throw new Error('test state lacks general');
+}
+
+const s1197 = E.createGame({n: 4, size: 14, seed: 1});
+const g1197 = generalCell(s1197, 0);
+s1197.time = 1197;
+const before1198 = s1197.army[g1197];
+E.tick(s1197, nullActions4());
+check('2.0 sudden death keeps normal structure income at t=1198',
+  s1197.time === 1198 && s1197.army[g1197] === before1198 + 1,
+  'army ' + before1198 + ' -> ' + s1197.army[g1197]);
+
+const s1198 = E.createGame({n: 4, size: 14, seed: 1});
+s1198.time = 1198;
+E.tick(s1198, nullActions4());
+const fog1199 = E.viewFor(s1198, 0);
+check('2.0 sudden death still has fog at t=1199',
+  s1198.time === 1199 && fog1199.visible.some(visible => !visible),
+  'hidden cells ' + fog1199.visible.filter(visible => !visible).length);
+
+const s1199 = E.createGame({n: 4, size: 14, seed: 1});
+s1199.time = 1199;
+const before1200 = Array.from(s1199.army);
+E.tick(s1199, nullActions4());
+const revealView = E.viewFor(s1199, 0);
+check('2.0 sudden death at t=1200 reveals map, stops income, emits exactly one event',
+  s1199.time === 1200 && suddenEventCount(s1199, 'reveal-no-income') === 1 &&
+  revealView.visible.every(Boolean) && Array.from(s1199.army).every((army, i) => army === before1200[i]),
+  'events ' + JSON.stringify(s1199.events));
+
+function controlledState(size = 22) {
+  const state = E.createGame({n: 4, size, seed: 1});
+  state.owner.fill(-1);
+  state.army.fill(0);
+  state.isCity.fill(0);
+  state.isGeneral.fill(0);
+  state.eliminated = [false, true, false, true];
+  state.winner = -1;
+  state.done = false;
+  state.reason = null;
+  return state;
+}
+
+function put(state, seat, cell, army, city = false) {
+  state.owner[cell] = seat;
+  state.army[cell] = army;
+  state.isCity[cell] = city ? 1 : 0;
+}
+
+const attrition = controlledState();
+const attritionCells = [0, 1, 2, 3, 4];
+[2, 50, 51, 100, 101].forEach((army, i) => put(attrition, 0, attritionCells[i], army));
+put(attrition, 0, 5, 1);    // pre-existing floor garrison must not evaporate
+put(attrition, 1, 10, 100); // eliminated territory must not decay
+put(attrition, 2, 11, 1);   // second survivor keeps the game undecided
+attrition.time = 1399;
+E.tick(attrition, nullActions4());
+const after1400 = attritionCells.map(cell => attrition.army[cell]);
+check('2.0 attrition at t=1400 has exact 2 percent floor values and floor of one',
+  attrition.time === 1400 && suddenEventCount(attrition, 'attrition') === 1 &&
+  JSON.stringify(after1400) === JSON.stringify([1, 49, 50, 98, 99]) &&
+  attrition.army[5] === 1 && attrition.army[10] === 100,
+  JSON.stringify(after1400) + ', floor ' + attrition.army[5] + ', eliminated cell ' + attrition.army[10]);
+
+attrition.time = 1409;
+E.tick(attrition, nullActions4());
+const after1410 = attritionCells.map(cell => attrition.army[cell]);
+check('2.0 attrition repeats at t=1410 without repeating the attrition event',
+  attrition.time === 1410 && suddenEventCount(attrition, 'attrition') === 0 &&
+  JSON.stringify(after1410) === JSON.stringify([1, 48, 49, 97, 98]) &&
+  attrition.army[5] === 1 && attrition.army[10] === 100,
+  JSON.stringify(after1410) + ', events ' + JSON.stringify(attrition.events));
+
+function terminalFixture(tie = false) {
+  const state = controlledState();
+  state.eliminated = [false, false, false, true];
+  let cell = 20;
+  const grant = (seat, ones, zeros, cities) => {
+    const total = ones + zeros;
+    for (let k = 0; k < total; k++, cell++) {
+      put(state, seat, cell, k < ones ? 1 : 0, k < cities);
+    }
+  };
+  grant(0, 10, 5, 2);
+  grant(1, 10, tie ? 5 : 4, tie ? 2 : 3);
+  grant(2, 9, tie ? 5 : 91, 2);
+  state.time = 1799;
+  return state;
+}
+
+const decisive = terminalFixture(false);
+E.tick(decisive, nullActions4());
+check('2.0 turn-limit adjudicates lexicographically by army, land, then cities',
+  decisive.time === 1800 && decisive.done && decisive.reason === 'turn-limit' && decisive.winner === 0,
+  'winner ' + decisive.winner + ', reason ' + decisive.reason);
+
+const tied = terminalFixture(true);
+E.tick(tied, nullActions4());
+check('2.0 turn-limit exact three-metric tie in top totals leaves winner unset',
+  tied.time === 1800 && tied.done && tied.reason === 'turn-limit' && tied.winner === -1,
+  'winner ' + tied.winner + ', reason ' + tied.reason);
+
+check('v1.4 policy holdout matrix is 3 sizes x 3 tiers x 4 rotated seats = 36 games',
+  policy.holdout?.games === 36 && policy.holdout?.mode === 'rotate' &&
+  JSON.stringify(policy.holdout?.sizes) === JSON.stringify([14, 18, 22]) &&
+  JSON.stringify(policy.holdout?.tiers) === JSON.stringify(['rookie', 'midline', 'strong']) &&
+  policy.holdout.sizes.length * policy.holdout.tiers.length * 4 === policy.holdout.games,
+  JSON.stringify({games: policy.holdout?.games, sizes: policy.holdout?.sizes, tiers: policy.holdout?.tiers, mode: policy.holdout?.mode}));
+
+function fullSource(sha, rate) {
+  return {sha256: sha, games: 108, comparisons: 324, rate,
+    seeds: [101, 202, 303], sizes: [14, 18, 22], tiers: TIERS.slice(),
+    behavior: new Map(), outcomes: new Map()};
+}
+const confirmedSha = '6'.repeat(64), nominalSha = '7'.repeat(64);
+const benchScan = plateauScan([fullSource(confirmedSha, 0.50), fullSource(nominalSha, 0.55)], cfg);
+check('analysis separates noise-confirmed benchmark from higher nominal best',
+  benchScan.dominant_scope === 'full' && benchScan.best?.sha256 === confirmedSha &&
+  benchScan.nominalBest?.sha256 === nominalSha &&
+  benchScan.best?.benchmark_kind === 'noise-confirmed-benchmark' &&
+  benchScan.nominalBest?.benchmark_kind === 'nominal-best',
+  'benchmark ' + (benchScan.best?.sha256 || '').slice(0, 4) + ', nominal ' + (benchScan.nominalBest?.sha256 || '').slice(0, 4));
+
+const verifyExport = path.join(WS, 'tools/verify-export.mjs');
+const verifyUsages = [[], ['--unknown'], ['--entry']].map(argv => {
+  const result = spawnSync(process.execPath, [verifyExport, ...argv],
+    {cwd: WS, encoding: 'utf8', windowsHide: true, timeout: 10000});
+  return {argv, result, text: (result.stdout || '') + (result.stderr || '')};
+});
+check('verify-export missing or invalid arguments exit non-zero with --entry usage',
+  verifyUsages.every(item => item.result.status !== 0 && item.text.includes('用法') && item.text.includes('--entry')),
+  verifyUsages.map(item => '[' + item.argv.join(' ') + '] exit ' + item.result.status).join('; '));
+
 // Protocol checker regression: a legal synchronous bot passes; direction -1 is
 // a non-zero structured failure that names action[3], direction and -1.
 // Replay verifier regression: a minimal schema-valid replay verifies cleanly.
@@ -230,6 +376,17 @@ try {
   check('verify accepts a schema-valid replay',
     verified.status === 0 && verifyText.includes('"frames":1'),
     'exit ' + verified.status);
+
+  const timelineRun = spawnSync(process.execPath,
+    [path.join(WS, 'tools/inspect-replay.mjs'), '--replay', replayFile, '--timeline', '--json', '--every', '25'],
+    {cwd: WS, encoding: 'utf8', windowsHide: true, timeout: 10000});
+  let timelineJson = null;
+  try { timelineJson = JSON.parse(timelineRun.stdout || ''); } catch {}
+  check('inspect-replay --timeline --json emits structured timeline points',
+    timelineRun.status === 0 && timelineJson?.schema === 'cricket-arena/ffa-replay-timeline/1' &&
+    timelineJson?.mode === 'timeline' && Array.isArray(timelineJson?.timeline?.points) &&
+    timelineJson.timeline.points.length === 1 && Array.isArray(timelineJson.timeline.points[0]?.seats),
+    'exit ' + timelineRun.status + ', points ' + (timelineJson?.timeline?.points?.length ?? 'unparsed'));
 } finally {
   for (const file of tempFiles) {
     try { fs.unlinkSync(file); } catch {}
