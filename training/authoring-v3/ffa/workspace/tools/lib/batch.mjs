@@ -47,7 +47,8 @@ function markdown(report) {
   }
   if (report.faults.length) {
     lines.push('## 技术故障', '', '故障局不计胜负，也不会被静默重跑。确认是环境问题后可用 --retry 生成恢复记录。', '');
-    for (const fault of report.faults) lines.push('- ' + fault.id + '：' + fault.fault);
+    const details = report.fault_details?.length ? report.fault_details : report.faults;
+    for (const fault of details) lines.push('- ' + faultSummary(fault));
     lines.push('');
   }
   if (report.replays?.length) {
@@ -93,6 +94,39 @@ function tierOf(pool) {
   return null;
 }
 
+function customTierTag(pool) {
+  const tag = pool.slice().sort().join('_');
+  return /^[A-Za-z0-9._-]+$/.test(tag) && tag.length <= 80 ? 'custom-' + tag : 'custom-' + hash(tag).slice(0, 16);
+}
+
+function faultExtra(row) {
+  const out = {};
+  if (row.detail !== undefined) out.detail = row.detail;
+  if (row.faultDetails !== undefined) out.faultDetails = row.faultDetails;
+  if (row.fault_details !== undefined) out.fault_details = row.fault_details;
+  return out;
+}
+
+function detailText(value) {
+  if (value === undefined || value === null) return '';
+  if (typeof value === 'string') return value;
+  if (value instanceof Error) return value.message;
+  if (typeof value === 'object') {
+    if (typeof value.message === 'string') return value.message;
+    if (typeof value.error === 'string') return value.error;
+    if (typeof value.reason === 'string') return value.reason;
+    try { return JSON.stringify(value); } catch { return String(value); }
+  }
+  return String(value);
+}
+
+export function faultSummary(row, limit = 120) {
+  const detail = detailText(row?.detail) || detailText(row?.faultDetails) || detailText(row?.fault_details);
+  const base = (row?.id ? row.id + ' ' : '') + (row?.fault || 'missing');
+  const text = (base + (detail ? ': ' + detail.replace(/\s+/g, ' ') : '')).trim();
+  return text.length > limit ? text.slice(0, limit - 1) + '…' : text;
+}
+
 export async function runStage({entry, stage, seed, size, opponents, sourceSha, attempt = 0, mode}) {
   const cfg = policy();
   let candidate, bytes;
@@ -120,11 +154,11 @@ export async function runStage({entry, stage, seed, size, opponents, sourceSha, 
   const base = path.join(candidate.dir, 'evaluations', stage, candidate.sha256);
   const suffix = (attempt > 0 ? '-retry' + attempt : '') + (arrangement === 'all' && stage !== 'holdout' ? '-all24' : '');
   // The batch folder must stay a plain identifier: export-verify only accepts
-  // [A-Za-z0-9._-] in a batch id, and the opponent trio is already inside each
-  // report. A tier tag keeps the fixed iteration boards apart, because the same
-  // seed/size is played against all three tiers.
-  const tierTag = tierOf(pool);
-  const batch = path.join(base, 'seed-' + seed + '-size-' + size + (tierTag ? '-' + tierTag : '') + suffix);
+  // [A-Za-z0-9._-] in a batch id. Standard tiers keep their short tier tag;
+  // custom trios include the sorted opponent ids so two different --opponents
+  // measurements at the same seed/size can never reuse each other's cache.
+  const tierTag = tierOf(pool) ?? customTierTag(pool);
+  const batch = path.join(base, 'seed-' + seed + '-size-' + size + '-' + tierTag + suffix);
   const reportFile = path.join(batch, 'report.json');
   if (fs.existsSync(reportFile)) return {...readJson(reportFile), batchDir: batch};
 
@@ -179,7 +213,9 @@ export async function runStage({entry, stage, seed, size, opponents, sourceSha, 
     }
 
     const games = data.rows.filter(r => r.result).map(r => ({...r.result, requested_seed: seed, size, cap}));
-    const faults = data.rows.filter(r => !r.result).map(r => ({id: r.job.id, fault: r.fault || 'missing'}));
+    const faultRows = data.rows.filter(r => !r.result);
+    const faults = faultRows.map(r => ({id: r.job.id, fault: r.fault || 'missing'}));
+    const fault_details = faultRows.map(r => ({id: r.job.id, fault: r.fault || 'missing', ...faultExtra(r)}));
     const report = {
       schema: 'cricket-arena/authoring-report/3',
       stage, entry, seed, size, cap, mode: arrangement,
@@ -190,7 +226,7 @@ export async function runStage({entry, stage, seed, size, opponents, sourceSha, 
       policy_version: cfg.version,
       test_policy: cfg.__file !== path.join(root, 'bot-authoring/authoring-policy.json'),
       opponents: rows.map(({id, name, api, sha256}) => ({id, name, api, sha256})),
-      games, faults, replays, recoveries,
+      games, faults, fault_details, replays, recoveries,
     };
     report.metrics = batchMetrics(games);
     const feedback = {schema: 'cricket-arena/authoring-feedback/3', stage, seed, size,

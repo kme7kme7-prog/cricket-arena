@@ -1,7 +1,17 @@
 import path from 'node:path';
 import {spawnSync,spawn} from 'node:child_process';
+import {AsyncLocalStorage} from 'node:async_hooks';
 import fs from 'node:fs';
 import {root, hash, readJson} from './common.mjs';
+
+const invokeProgressContext = new AsyncLocalStorage();
+
+// Run a batch call with scoped progress options without changing batch.mjs.
+// AsyncLocalStorage keeps the scope attached to this async operation only, so
+// concurrent evaluations in the same process do not inherit another label.
+export function withInvokeProgress(options, fn) {
+  return invokeProgressContext.run(options || {}, fn);
+}
 
 export function invoke(args, expected = 0) {
   const env = {...process.env};
@@ -17,18 +27,42 @@ export function invoke(args, expected = 0) {
 // Async variants let one process run several batches concurrently. The event
 // loop stays single-threaded, so iteration-log appends in the parent can never
 // interleave the way multi-process manual parallelism corrupted them.
-export function invokeAsync(args, expected = 0) {
+export function invokeAsync(args, expected = 0, options = {}) {
+  if (expected && typeof expected === 'object') {
+    options = expected;
+    expected = 0;
+  }
+  const inherited = invokeProgressContext.getStore() || {};
+  const progress = {...inherited, ...options};
+  const heartbeatMs = progress.heartbeatMs ?? 15000;
+  const heartbeatEnabled = Number.isFinite(heartbeatMs) && heartbeatMs > 0 &&
+    (progress.label || typeof progress.onProgress === 'function');
   const env = {...process.env};
   delete env.NODE_OPTIONS;
   delete env.ARENA_PRACTICE_SEED;
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [path.join(root, 'engine/ffa.mjs'), ...args],
       {cwd: root, env, windowsHide: true});
-    let out = '', err = '';
+    let out = '', err = '', timer = null;
+    const started = performance.now();
+    if (heartbeatEnabled) {
+      timer = setInterval(() => {
+        const elapsedMs = performance.now() - started;
+        const event = {label: progress.label || 'host', elapsedMs};
+        if (typeof progress.onProgress === 'function') progress.onProgress(event);
+        else console.error('[' + event.label + '] running... ' + Math.floor(elapsedMs / 1000) + 's elapsed');
+      }, heartbeatMs);
+      timer.unref?.();
+    }
+    const stopHeartbeat = () => {
+      if (timer) clearInterval(timer);
+      timer = null;
+    };
     child.stdout.on('data', d => { out += d; });
     child.stderr.on('data', d => { err += d; });
-    child.on('error', reject);
+    child.on('error', error => { stopHeartbeat(); reject(error); });
     child.once('close', code => {
+      stopHeartbeat();
       if (code !== expected) reject(new Error((err || out || 'host failed').trim()));
       else resolve({status: code, stdout: out, stderr: err});
     });

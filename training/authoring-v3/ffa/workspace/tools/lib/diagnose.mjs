@@ -1,77 +1,219 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import {roster} from './common.mjs';
+import {roster, root} from './common.mjs';
+import {decodeFrame} from '../../engine/engine/replay.js';
 
 // Turn a batch of finished games into sentences an author can act on. "胜率
 // 43%" is a number; "对铁壁时你 58:12 领先领地，却在第 900 回合前没去打主城，
 // 最后被反推" is a diagnosis. Everything here is derived from recorded games:
 // nothing is invented when a signal is missing, the line is simply omitted.
 
-const TIER_LABEL = {rookie: '入门', midline: '中位线', strong: '强敌'};
+const TIER_LABEL = {rookie: '入门', midline: '中位线', strong: '强敌', mixed: '混合'};
+const CAUSE_LABEL = {
+  'sudden-decap': '突发斩将',
+  'economic-snowball': '经济差',
+  'midlate-capture': '中后期',
+  'cap-leading-unharvested': '领先打满',
+  'cap-not-leading': '非领先打满',
+  'other-decap': '其他斩将',
+  'unknown-decap': '未知斩将',
+};
+const OUTCOME_KEYS = ['sudden-decap', 'economic-snowball', 'midlate-capture',
+  'cap-leading-unharvested', 'cap-not-leading', 'other-decap', 'unknown-decap'];
 const nameOf = id => roster().opponents.find(item => item.id === id)?.name ?? id;
+const labelOf = id => {
+  const name = nameOf(id);
+  return name === id ? id : id + ' ' + name;
+};
 const tierOf = id => roster().opponents.find(item => item.id === id)?.tier ?? null;
 const pct = value => value === null || value === undefined ? '-' : (value * 100).toFixed(1) + '%';
+const clamp = (value, lo, hi) => Math.max(lo, Math.min(hi, value));
 
-// frames are snapshot() objects: owners/armies/generals/cities are base64
-// typed arrays, so counts have to be decoded rather than read as text.
-function decode(b64, Bytes) {
-  const buf = Buffer.from(b64 || '', 'base64');
-  const view = new Bytes(buf.buffer, buf.byteOffset, Math.floor(buf.length / Bytes.BYTES_PER_ELEMENT));
-  return view;
-}
-
-function boardOf(frame, size) {
-  const owners = decode(frame.o, Int8Array);
-  const armies = decode(frame.a, Uint32Array);
-  const generals = decode(frame.g, Uint8Array);
-  const cities = decode(frame.c, Uint8Array);
-  return {owners, armies, generals, cities, size, turn: frame.t};
-}
-
-function stats(frame, seat, size) {
-  const {owners, armies, generals, cities} = boardOf(frame, size);
-  let land = 0, army = 0, generalCells = [];
-  for (let i = 0; i < owners.length; i++) {
-    if (owners[i] !== seat) continue;
+function decodedStats(decoded, seat) {
+  let land = 0, army = 0, cities = 0, generalCells = [], generalArmy = 0;
+  for (let i = 0; i < decoded.owners.length; i++) {
+    if (decoded.owners[i] !== seat) continue;
     land++;
-    army += armies[i];
-    if (generals[i]) generalCells.push(i);
+    army += decoded.armies[i];
+    if (decoded.cities[i]) cities++;
+    if (decoded.generals[i]) {
+      generalCells.push(i);
+      generalArmy = decoded.armies[i];
+    }
   }
-  return {land, army, generalCells, cities: cities.reduce((n, c, i) => n + (c && owners[i] === seat ? 1 : 0), 0)};
+  return {land, army, cities, generalCells, generalArmy};
+}
+
+function seatStats(decoded, n) {
+  return Array.from({length: n}, (_, seat) => decodedStats(decoded, seat));
 }
 
 export function loadReplay(replayFile) {
-  return JSON.parse(zlib.gunzipSync(fs.readFileSync(replayFile)).toString('utf8'));
+  const bytes = fs.readFileSync(replayFile);
+  const plain = bytes.length >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b
+    ? zlib.gunzipSync(bytes)
+    : bytes;
+  return JSON.parse(plain.toString('utf8').replace(/^\uFEFF/, ''));
+}
+
+function pairPoints(game, rivalId) {
+  const rivalSeat = game.seats.indexOf(rivalId);
+  if (rivalSeat < 0) return 0;
+  const mine = game.ranks[game.seat], theirs = game.ranks[rivalSeat];
+  return mine < theirs ? 1 : mine === theirs ? 0.5 : 0;
+}
+
+function copyablePath(file) {
+  if (!file) return null;
+  const rel = path.relative(root, file);
+  const inside = rel && !rel.startsWith('..') && !path.isAbsolute(rel);
+  const shown = (inside ? rel : file).split(path.sep).join('/');
+  return /\s/.test(shown) ? '"' + shown + '"' : shown;
+}
+
+function inspectCommand(file) {
+  const shown = copyablePath(file);
+  return shown ? 'node tools/inspect-replay.mjs --replay ' + shown : null;
+}
+
+function firstGeneralCell(decoded, seat) {
+  for (let i = 0; i < decoded.owners.length; i++) {
+    if (decoded.owners[i] === seat && decoded.generals[i]) return i;
+  }
+  return null;
+}
+
+function clearlyBehind(mine, other) {
+  const landBehind = other.land >= Math.max(10, mine.land * 1.25);
+  const armyBehind = other.army >= Math.max(25, mine.army * 1.25);
+  const cityBehind = other.cities >= mine.cities + 1 && other.cities >= 2;
+  return (landBehind && armyBehind) || (landBehind && cityBehind) || (armyBehind && cityBehind && other.land >= mine.land);
+}
+
+// Classify a capture using only board facts. The bot's intentions are unknown;
+// the evidence is the defender's garrison curve and the two economies before the
+// capture, never a guessed internal state.
+function classifyDeath({replay, frameAt, seat, killerSeat, deathTurn}) {
+  const n = replay.meta?.n ?? 4;
+  const beforeIndex = Math.max(0, deathTurn - 1);
+  const before = frameAt(beforeIndex);
+  const initial = frameAt(0);
+  const generalCell = firstGeneralCell(initial, seat);
+  const allBefore = seatStats(before, n);
+  const mine = allBefore[seat] ?? {land: 0, army: 0, cities: 0, generalArmy: 0};
+  const killer = killerSeat !== null && killerSeat !== undefined
+    ? allBefore[killerSeat]
+    : {land: 0, army: 0, cities: 0, generalArmy: 0};
+
+  let generalArmyBefore = 0, generalPeak20 = 0, generalDrawdown20 = 0;
+  if (generalCell !== null && generalCell !== undefined) {
+    const start = Math.max(0, beforeIndex - 19);
+    const values = [];
+    for (let t = start; t <= beforeIndex; t++) values.push(frameAt(t).armies[generalCell] ?? 0);
+    generalArmyBefore = before.armies[generalCell] ?? 0;
+    generalPeak20 = values.length ? Math.max(...values) : generalArmyBefore;
+    generalDrawdown20 = Math.max(0, generalPeak20 - generalArmyBefore);
+  }
+
+  const checkpointTurns = [...new Set([
+    50, 100, 200, 400, 600, 800, 1000, 1200,
+    deathTurn - 100, deathTurn - 20, beforeIndex,
+  ].filter(t => Number.isInteger(t) && t >= 0 && t < deathTurn && t < replay.frames.length))].sort((a, b) => a - b);
+  const checkpoints = checkpointTurns.map(t => {
+    const stats = seatStats(frameAt(t), n);
+    const mineThen = stats[seat], killerThen = stats[killerSeat] ?? stats[seat];
+    return {turn: t, mine: mineThen, killer: killerThen, behind: clearlyBehind(mineThen, killerThen)};
+  });
+  const behindCheckpoints = checkpoints.filter(item => item.behind).length;
+  const lateStart = Math.max(80, deathTurn - 160);
+  const behindLate = checkpoints.some(item => item.behind && item.turn >= lateStart);
+
+  const lowGarrison = generalCell !== null && generalCell !== undefined && generalArmyBefore <= 10;
+  const heavyDrawdown = generalDrawdown20 >= Math.max(10, generalPeak20 * 0.5);
+  const economyNotCollapsed = mine.land >= 8 &&
+    (mine.land >= killer.land * 0.55 || mine.army >= killer.army * 0.45);
+  const sudden = lowGarrison && (heavyDrawdown || (generalArmyBefore <= 6 && economyNotCollapsed));
+  const economic = behindCheckpoints >= 2 && (behindLate || deathTurn < 250 || behindCheckpoints >= 3);
+
+  const cause = sudden ? 'sudden-decap' : economic ? 'economic-snowball' : 'midlate-capture';
+  return {
+    turn: deathTurn,
+    killerSeat: killerSeat ?? null,
+    cause,
+    causeLabel: CAUSE_LABEL[cause],
+    beforeTurn: beforeIndex,
+    generalArmyBefore,
+    generalPeak20,
+    generalDrawdown20,
+    economyNotCollapsed,
+    mineBefore: {land: mine.land, army: mine.army, cities: mine.cities},
+    killerBefore: {land: killer.land, army: killer.army, cities: killer.cities},
+    behindCheckpoints,
+    checkedCheckpoints: checkpoints.length,
+    checkpointTurns: checkpoints.map(item => item.turn),
+  };
+}
+
+function classifyTurnLimit({decodedFinal, seat, n}) {
+  const stats = seatStats(decodedFinal, n);
+  const mine = stats[seat];
+  const enemies = stats
+    .map((value, otherSeat) => ({...value, seat: otherSeat}))
+    .filter((value, otherSeat) => otherSeat !== seat && !decodedFinal.eliminated?.[otherSeat] && value.land > 0);
+  if (!mine.land || !enemies.length) return null;
+  const maxEnemyLand = Math.max(...enemies.map(item => item.land));
+  const maxEnemyArmy = Math.max(...enemies.map(item => item.army));
+  const leading = mine.land >= maxEnemyLand * 0.95 && mine.army >= maxEnemyArmy * 0.95;
+  const cause = leading ? 'cap-leading-unharvested' : 'cap-not-leading';
+  return {
+    cause,
+    causeLabel: CAUSE_LABEL[cause],
+    leading,
+    mine: {land: mine.land, army: mine.army, cities: mine.cities},
+    maxEnemyLand,
+    maxEnemyArmy,
+    definition: '领先按到顶时土地与总兵力均不低于最高存活对手的 95% 判定',
+  };
 }
 
 // One game -> the handful of facts that make it explainable.
-function describeGame(game, replay) {
+function describeGame(game, replay, context = {}) {
   const seat = game.seats.indexOf('current');
   if (seat < 0) return null;
   const rivals = game.seats.filter((_, i) => i !== seat);
   const size = game.size;
-  const facts = {id: game.id, seat, seats: game.seats, rivals, size, seed: game.requested_seed, turns: game.turns,
-    reason: game.reason, winner: game.winner, ranks: game.ranks, won: game.winner === seat,
+  const facts = {id: game.id, batch: context.batch ?? null, replayFile: context.file ?? null,
+    replayCommand: inspectCommand(context.file), seat, seats: game.seats, rivals, size,
+    seed: game.requested_seed, turns: game.turns, reason: game.reason, winner: game.winner,
+    ranks: game.ranks, won: game.winner === seat,
+    aliveAtEnd: Array.isArray(game.alive) ? game.alive.includes(seat) : null,
     points: game.ranks.reduce((sum, other, i) => i === seat ? sum : sum +
       (game.ranks[seat] < other ? 1 : game.ranks[seat] === other ? 0.5 : 0), 0)};
 
   if (replay?.frames?.length) {
-    const seat = game.seats.indexOf('current');
+    const cache = new Map();
+    const frameAt = t => {
+      const turn = clamp(t, 0, replay.frames.length - 1);
+      if (!cache.has(turn)) cache.set(turn, decodeFrame(replay.frames[turn], replay.meta));
+      return cache.get(turn);
+    };
+    const n = replay.meta?.n ?? game.seats.length;
+
     // If we were eliminated, the final frame shows us owning nothing. The
     // interesting board is the last frame we were still alive: that is where a
     // land lead that was never converted into a general attack is visible.
-    let lastAlive = replay.frames.at(-1);
+    let lastAliveIndex = replay.frames.length - 1;
     for (let i = replay.frames.length - 1; i >= 0; i--) {
-      const owner = decode(replay.frames[i].o, Int8Array);
-      if (owner.includes(seat)) { lastAlive = replay.frames[i]; break; }
+      if (frameAt(i).owners.includes(seat)) { lastAliveIndex = i; break; }
     }
-    const hover = stats(lastAlive, seat, size);
-    const last = replay.frames.at(-1);
-    const mine = stats(last, seat, size);
+    const lastAlive = frameAt(lastAliveIndex);
+    const hover = decodedStats(lastAlive, seat);
+    const finalDecoded = frameAt(replay.frames.length - 1);
+    const mine = decodedStats(finalDecoded, seat);
     const enemies = rivals.map(id => {
       const rivalSeat = game.seats.indexOf(id);
-      const other = stats(lastAlive, rivalSeat, size);
+      const other = decodedStats(lastAlive, rivalSeat);
       return {id, seat: rivalSeat, land: other.land, army: other.army, cities: other.cities,
         alive: !(lastAlive.eliminated?.[rivalSeat])};
     }).filter(e => e.alive);
@@ -80,15 +222,36 @@ function describeGame(game, replay) {
     facts.finalLand = mine.land;
     facts.general = hover.generalCells[0] ?? null;
     facts.enemies = enemies;
-    facts.aliveAtEnd = mine.land > 0;
-    // Capture events tell us who eliminated whom, and when. That is the turn the
-    // lead changed, which is the single most useful line for an author.
-    const captures = (replay.frames || []).flatMap(frame => (frame.events || [])
+    facts.aliveAtEnd = mine.land > 0 && !(finalDecoded.eliminated?.[seat]);
+
+    // Capture events tell us who eliminated whom, and when. Elimination turns
+    // are also read from the boolean frame flags so a non-capture ending never
+    // gets silently called survival.
+    const captures = replay.frames.flatMap(frame => (frame.events || [])
       .filter(event => event.type === 'capture')).map(event => ({...event}));
+    const eliminationTurns = Array(n).fill(null);
+    replay.frames.forEach((frame, index) => {
+      (frame.eliminated || []).forEach((out, i) => {
+        if (out && eliminationTurns[i] === null) eliminationTurns[i] = index;
+      });
+    });
     const myDeath = captures.find(event => event.target === seat);
     facts.captures = captures;
-    facts.diedAt = myDeath ? myDeath.t : null;
+    facts.diedAt = myDeath ? myDeath.t : eliminationTurns[seat];
     facts.killedBy = myDeath && myDeath.by !== undefined ? game.seats[myDeath.by] ?? null : null;
+    facts.killedBySeat = myDeath?.by ?? null;
+
+    if (facts.diedAt !== null && facts.diedAt !== undefined) {
+      facts.death = classifyDeath({replay, frameAt, seat, killerSeat: facts.killedBySeat, deathTurn: facts.diedAt});
+      facts.death.killerId = facts.killedBy;
+      facts.outcomeCause = facts.death.cause;
+    } else if (game.reason === 'turn-limit' && facts.aliveAtEnd) {
+      facts.endgame = classifyTurnLimit({decodedFinal: finalDecoded, seat, n});
+      facts.outcomeCause = facts.endgame?.cause ?? null;
+    } else {
+      facts.outcomeCause = facts.won ? 'won' : null;
+    }
+
     // A strong but unconverted position: more land than every survivor, yet no
     // enemy general was ever taken.
     const myKills = captures.filter(event => event.by === seat).length;
@@ -108,14 +271,12 @@ function describeGame(game, replay) {
       for (let t = 0; t < limit; t++) {
         const action = replay.moves[t]?.[seat];
         if (!action) continue;
-        const frame = replay.frames[t];
-        if (!frame) continue;
-        const armies = decode(frame.a, Uint32Array);
-        const owners = decode(frame.o, Int8Array);
-        const generalsNow = decode(frame.g, Uint8Array);
+        const decoded = frameAt(t);
         const [r, c, d, split] = action;
+        if (![r, c, d].every(Number.isInteger)) continue;
         const src = r * width + c;
-        const army = armies[src];
+        if (src < 0 || src >= decoded.owners.length) continue;
+        const army = decoded.armies[src];
         if (!army || army <= 1) continue;
         const toMove = split ? Math.floor(army / 2) : army - 1;
         if (toMove <= 0) continue;
@@ -124,9 +285,9 @@ function describeGame(game, replay) {
         fp.moves++;
         if (split) fp.split++;
         fp.fracSum += toMove / army;
-        if (dst >= 0 && dst < owners.length && owners[dst] === seat) fp.reinforce++;
+        if (dst >= 0 && dst < decoded.owners.length && decoded.owners[dst] === seat) fp.reinforce++;
         else { fp.attack++; fp.attackSize += toMove; }
-        if (generalsNow[src]) {
+        if (decoded.generals[src]) {
           fp.fromGeneral++;
           fp.generalLeftBehind += army - toMove;
         }
@@ -145,128 +306,267 @@ export function collect(dir, stage, sha, batchesFn) {
     for (const game of report.games || []) {
       const replayInfo = (report.replays || []).find(item => item.id === game.id);
       let replay = null;
+      let file = null;
       if (replayInfo) {
-        const file = path.join(path.dirname(row.file), ...replayInfo.file.split('/'));
+        file = path.join(path.dirname(row.file), ...replayInfo.file.split('/'));
         if (fs.existsSync(file)) replay = loadReplay(file);
+        else file = null;
       }
-      const described = describeGame(game, replay);
+      const described = describeGame(game, replay, {file, batch: row.batch});
       if (!described) continue;
-      // `id` was reused by describeGame for the game id; keep it and add tier.
       games.push({...described, entry: dir, tier: described.rivals.map(tierOf).filter(Boolean)});
     }
   }
   return games;
 }
 
-// Group facts into the sentences the author actually needs.
-export function narrate(games, cfg) {
-  const lines = [];
-  if (!games.length) return ['还没有可分析的挑战局。先跑 node tools/evaluate.mjs --entry <作品> --stage challenge --sweep version。'];
+function emptyOutcomeDistribution() {
+  return Object.fromEntries(OUTCOME_KEYS.map(key => [key, 0]));
+}
 
+function addReviewPick(map, game, reason) {
+  if (!game?.replayCommand) return;
+  const key = (game.batch || '') + '/' + game.id;
+  const old = map.get(key);
+  if (old) {
+    if (!old.reasons.includes(reason)) old.reasons.push(reason);
+    return;
+  }
+  map.set(key, {
+    id: game.id,
+    batch: game.batch,
+    seed: game.seed,
+    size: game.size,
+    turns: game.turns,
+    diedAt: game.diedAt ?? null,
+    outcomeCause: game.outcomeCause ?? null,
+    reasons: [reason],
+    replayFile: copyablePath(game.replayFile),
+    command: game.replayCommand,
+  });
+}
+
+// Build the machine-readable diagnosis once; narrate() is only a rendering of
+// this object, so console, Markdown and JSON cannot drift apart.
+export function analyzeGames(games, cfg) {
   const byTier = new Map();
+  const elimination = {
+    buckets: {'[0,200)': 0, '[200,800)': 0, '[800+)': 0, survived: 0},
+    before400: 0,
+    earliest: null,
+    deaths: 0,
+    unknown: 0,
+  };
+  const causeCounts = Object.fromEntries([...OUTCOME_KEYS, 'won'].map(key => [key, 0]));
+
   for (const game of games) {
     const tiers = [...new Set(game.rivals.map(tierOf).filter(Boolean))];
-    const tier = tiers[0] || 'unknown';
+    const tier = tiers.length === 1 ? tiers[0] : 'mixed';
     const bucket = byTier.get(tier) || {games: 0, points: 0, wins: 0, unconverted: 0, diedEarly: 0, survived: 0};
     bucket.games++;
     bucket.points += game.points;
     bucket.wins += game.won ? 1 : 0;
     if (game.unconverted) bucket.unconverted++;
     if (game.diedAt !== null && game.diedAt !== undefined && game.diedAt < 600) bucket.diedEarly++;
-    // "到顶存活" must mean still alive at the cap, not merely that the game
-    // later reached the cap; v1 mislabeled games where the author had already
-    // been eliminated.
     if (game.reason === 'turn-limit' && game.aliveAtEnd) bucket.survived++;
     byTier.set(tier, bucket);
+
+    if (game.diedAt !== null && game.diedAt !== undefined) {
+      elimination.deaths++;
+      elimination.before400 += game.diedAt < 400 ? 1 : 0;
+      elimination.earliest = elimination.earliest === null ? game.diedAt : Math.min(elimination.earliest, game.diedAt);
+      if (game.diedAt < 200) elimination.buckets['[0,200)']++;
+      else if (game.diedAt < 800) elimination.buckets['[200,800)']++;
+      else elimination.buckets['[800+)']++;
+    } else if (game.aliveAtEnd) {
+      elimination.buckets.survived++;
+    } else {
+      elimination.unknown++;
+    }
+    if (game.outcomeCause && causeCounts[game.outcomeCause] !== undefined) causeCounts[game.outcomeCause]++;
   }
 
-  lines.push('按档位：');
-  for (const tier of ['rookie', 'midline', 'strong']) {
-    const bucket = byTier.get(tier);
-    if (!bucket) continue;
-    lines.push('  ' + (TIER_LABEL[tier] || tier).padEnd(4) + ' ' + bucket.games + ' 局，得分率 ' +
-      pct(bucket.points / (bucket.games * 3)) + '，独胜 ' + bucket.wins + '，到顶存活 ' + bucket.survived +
-      (bucket.unconverted ? '，领地领先却没收割 ' + bucket.unconverted : ''));
-  }
+  const tiers = Object.fromEntries([...byTier.entries()].map(([tier, bucket]) => [tier, {
+    ...bucket,
+    rate: bucket.games ? bucket.points / (bucket.games * 3) : null,
+  }]));
 
-  // Per-rival: only the pairwise comparison against that one opponent counts,
-  // otherwise every rival in a batch shows the same number and nothing is
-  // actionable. Deaths are attributed to the rival that actually took the
-  // general, so the three rivals in a batch do not all show the same turn.
   const byRival = new Map();
   for (const game of games) {
     for (const id of game.rivals) {
       const rivalSeat = game.seats.indexOf(id);
-      const bucket = byRival.get(id) || {games: 0, points: 0, wins: 0, unconverted: 0,
-        diedAt: [], kills: 0, lostTo: 0, mate: 0};
+      const bucket = byRival.get(id) || {id, name: nameOf(id), label: labelOf(id), tier: tierOf(id),
+        games: 0, points: 0, wins: 0, unconverted: 0, diedAt: [], kills: 0, lostTo: 0,
+        decapitations: 0, outcomeDistribution: emptyOutcomeDistribution()};
       bucket.games++;
       const mine = game.ranks[game.seat], theirs = game.ranks[rivalSeat];
       bucket.points += mine < theirs ? 1 : mine === theirs ? 0.5 : 0;
       if (game.winner === game.seat) bucket.wins++;
       if (game.unconverted) bucket.unconverted++;
-      if (game.killedBy === id && game.diedAt) bucket.diedAt.push(game.diedAt);
       const captures = game.captures || [];
       if (captures.some(event => event.by === game.seat && event.target === rivalSeat)) bucket.kills++;
       if (captures.some(event => event.by === rivalSeat && event.target === game.seat)) bucket.lostTo++;
+      if (game.killedBy === id) {
+        bucket.decapitations++;
+        if (game.diedAt !== null && game.diedAt !== undefined) bucket.diedAt.push(game.diedAt);
+        bucket.outcomeDistribution[game.death?.cause ?? 'unknown-decap']++;
+      } else if (game.reason === 'turn-limit' && game.aliveAtEnd) {
+        bucket.outcomeDistribution[game.endgame?.cause ?? 'cap-not-leading']++;
+      } else if (game.diedAt !== null && game.diedAt !== undefined) {
+        bucket.outcomeDistribution['other-decap']++;
+      }
       byRival.set(id, bucket);
     }
   }
-  const rivals = [...byRival.entries()].map(([id, bucket]) => ({id, ...bucket,
-    rate: bucket.points / bucket.games})).sort((a, b) => a.rate - b.rate);
+  const rivals = [...byRival.values()].map(bucket => ({...bucket,
+    rate: bucket.games ? bucket.points / bucket.games : null,
+    diedAt: bucket.diedAt.sort((a, b) => a - b),
+  })).sort((a, b) => (a.rate ?? 0) - (b.rate ?? 0));
 
-  if (rivals.length) {
+  const reviewMap = new Map();
+  const deaths = games.filter(game => game.diedAt !== null && game.diedAt !== undefined)
+    .slice().sort((a, b) => a.diedAt - b.diedAt);
+  if (deaths.length) addReviewPick(reviewMap, deaths[0], '最早被斩首');
+  const strongLoss = games.filter(game => !game.won && game.rivals.some(id => tierOf(id) === 'strong'))
+    .sort((a, b) => (a.points - b.points) || ((a.diedAt ?? 9999) - (b.diedAt ?? 9999)))[0];
+  if (strongLoss) addReviewPick(reviewMap, strongLoss, '对强敌档失利');
+  const weakest = rivals[0];
+  if (weakest) {
+    const weakestLoss = games.filter(game => game.rivals.includes(weakest.id) && pairPoints(game, weakest.id) < 1)
+      .sort((a, b) => (pairPoints(a, weakest.id) - pairPoints(b, weakest.id)) ||
+        ((a.diedAt ?? 9999) - (b.diedAt ?? 9999)))[0];
+    if (weakestLoss) addReviewPick(reviewMap, weakestLoss, '对最弱项对手 ' + weakest.label + ' 失利');
+  }
+  const leadingCap = games.find(game => game.endgame?.cause === 'cap-leading-unharvested');
+  if (leadingCap) addReviewPick(reviewMap, leadingCap, '领先到上限未收割');
+  const economicDeath = games.find(game => game.death?.cause === 'economic-snowball');
+  if (economicDeath) addReviewPick(reviewMap, economicDeath, '经济落后滚雪球样例');
+  for (const game of games.slice().sort((a, b) => (a.points - b.points) || ((a.diedAt ?? 9999) - (b.diedAt ?? 9999)))) {
+    if (reviewMap.size >= 5) break;
+    addReviewPick(reviewMap, game, '低分关键局');
+  }
+  const reviewGames = [...reviewMap.values()].slice(0, 5);
+
+  const fpGames = games.filter(game => game.fingerprint && game.fingerprint.moves > 0);
+  const fingerprint = {games: fpGames.length, moves: 0, split: 0, attack: 0, reinforce: 0,
+    attackSize: 0, fromGeneral: 0, generalLeftBehind: 0, fracSum: 0};
+  for (const game of fpGames) for (const key of Object.keys(fingerprint)) {
+    if (key !== 'games') fingerprint[key] += game.fingerprint[key];
+  }
+  fingerprint.splitRate = fingerprint.moves ? fingerprint.split / fingerprint.moves : null;
+  fingerprint.meanAttackSize = fingerprint.attack ? fingerprint.attackSize / fingerprint.attack : null;
+  fingerprint.meanMovedFraction = fingerprint.moves ? fingerprint.fracSum / fingerprint.moves : null;
+  fingerprint.meanGeneralLeftBehind = fingerprint.fromGeneral ? fingerprint.generalLeftBehind / fingerprint.fromGeneral : null;
+
+  return {
+    schema: 'cricket-arena/ffa-diagnosis/2',
+    games: games.length,
+    tiers,
+    elimination,
+    causeCounts,
+    rivals,
+    fingerprint,
+    reviewGames,
+  };
+}
+
+function distributionText(distribution) {
+  const parts = [];
+  for (const key of OUTCOME_KEYS) {
+    const count = distribution?.[key] ?? 0;
+    if (count) parts.push((CAUSE_LABEL[key] ?? key) + ' ' + count);
+  }
+  return parts.length ? parts.join(' / ') : '无已归因败局';
+}
+
+// Group facts into the sentences the author actually needs.
+export function narrate(games, cfg, analysis = analyzeGames(games, cfg)) {
+  const lines = [];
+  if (!games.length) return ['还没有可分析的挑战局。先跑 node tools/evaluate.mjs --entry <作品> --stage challenge --sweep version。'];
+
+  lines.push('按档位：');
+  for (const tier of ['rookie', 'midline', 'strong', 'mixed']) {
+    const bucket = analysis.tiers[tier];
+    if (!bucket) continue;
+    lines.push('  ' + (TIER_LABEL[tier] || tier).padEnd(4) + ' ' + bucket.games + ' 局，得分率 ' +
+      pct(bucket.rate) + '，独胜 ' + bucket.wins + '，到顶存活 ' + bucket.survived +
+      (bucket.unconverted ? '，领地领先却没收割 ' + bucket.unconverted : ''));
+  }
+
+  const buckets = analysis.elimination.buckets;
+  lines.push('', '淘汰回合分布：',
+    '  [0,200) ' + buckets['[0,200)'] + ' 局，[200,800) ' + buckets['[200,800)'] +
+    ' 局，[800+) ' + buckets['[800+)'] + ' 局，survived ' + buckets.survived +
+    ' 局；400 回合前淘汰 ' + analysis.elimination.before400 + ' 局，最早淘汰回合 ' +
+    (analysis.elimination.earliest ?? '无') + (analysis.elimination.unknown ? '；另有 ' + analysis.elimination.unknown + ' 局缺少淘汰证据' : ''));
+
+  if (analysis.rivals.length) {
     lines.push('', '按陪练（从最打不过开始；得分率只算与这一位的两两比较）：');
-    for (const rival of rivals.slice(0, 5)) {
-      const bits = [nameOf(rival.id) + '(' + (TIER_LABEL[tierOf(rival.id)] || '?') + ')',
+    for (const rival of analysis.rivals) {
+      const bits = [rival.label + '(' + (TIER_LABEL[rival.tier] || '?') + ')',
         rival.games + ' 局', '对它得分率 ' + pct(rival.rate)];
       if (rival.kills) bits.push('你夺下它的主城 ' + rival.kills + ' 次');
-      if (rival.diedAt.length) bits.push('它第 ' + rival.diedAt.join('/') + ' 回合拿下你的主城');
+      bits.push('它对你斩将 ' + rival.decapitations + ' 次');
+      if (rival.diedAt.length) bits.push('回合 ' + rival.diedAt.join('/'));
+      bits.push('结局分布：' + distributionText(rival.outcomeDistribution));
       lines.push('  ' + bits.join('，'));
     }
   }
 
   // Behavior fingerprint aggregation: implementation-level truth that does
   // not depend on what the author claims the bot does.
-  const fpGames = games.filter(game => game.fingerprint && game.fingerprint.moves > 0);
-  if (fpGames.length) {
-    const total = {moves: 0, split: 0, attack: 0, reinforce: 0, attackSize: 0,
-      fromGeneral: 0, generalLeftBehind: 0, fracSum: 0};
-    for (const game of fpGames) {
-      for (const key of Object.keys(total)) total[key] += game.fingerprint[key];
+  const fp = analysis.fingerprint;
+  if (fp.games) {
+    const lines2 = ['', '行为指纹（' + fp.games + ' 局实测动作，不按 strategy.md 的说法）：'];
+    lines2.push('  每局平均有效动作 ' + (fp.moves / fp.games).toFixed(0) +
+      '，半军使用率 ' + pct(fp.splitRate) +
+      '，进攻/增援比 ' + (fp.reinforce ? (fp.attack / fp.reinforce).toFixed(2) : '∞'));
+    if (fp.attack) {
+      lines2.push('  进攻平均每次派出 ' + fp.meanAttackSize.toFixed(1) + ' 兵' +
+        '，移动平均派出源头兵力的 ' + pct(fp.meanMovedFraction));
     }
-    const attackMean = total.attack ? total.attackSize / total.attack : 0;
-    const lines2 = ['', '行为指纹（' + fpGames.length + ' 局实测动作，不按 strategy.md 的说法）：'];
-    lines2.push('  每局平均有效动作 ' + (total.moves / fpGames.length).toFixed(0) +
-      '，半军使用率 ' + pct(total.split / Math.max(1, total.moves)) +
-      '，进攻/增援比 ' + (total.reinforce ? (total.attack / total.reinforce).toFixed(2) : '∞'));
-    if (total.attack) {
-      lines2.push('  进攻平均每次派出 ' + attackMean.toFixed(1) + ' 兵' +
-        '，移动平均派出源头兵力的 ' + pct(total.fracSum / Math.max(1, total.moves)));
-    }
-    if (total.fromGeneral) {
-      lines2.push('  从主城出动 ' + total.fromGeneral + ' 次，平均只留下 ' +
-        (total.generalLeftBehind / total.fromGeneral).toFixed(1) + ' 兵守将');
+    if (fp.fromGeneral) {
+      lines2.push('  从主城出动 ' + fp.fromGeneral + ' 次，平均只留下 ' +
+        fp.meanGeneralLeftBehind.toFixed(1) + ' 兵守将');
     }
     lines.push(...lines2);
   }
 
   // The concrete diagnosis lines: exactly what went wrong, in plain words.
   const findings = [];
-  if (fpGames.length) {
-    const totalMoves = fpGames.reduce((sum, game) => sum + game.fingerprint.moves, 0);
-    const totalSplit = fpGames.reduce((sum, game) => sum + game.fingerprint.split, 0);
-    const totalFromGeneral = fpGames.reduce((sum, game) => sum + game.fingerprint.fromGeneral, 0);
-    const totalLeftBehind = fpGames.reduce((sum, game) => sum + game.fingerprint.generalLeftBehind, 0);
-    if (totalMoves > 200 && totalSplit / totalMoves < 0.01) {
-      findings.push('半军使用率只有 ' + pct(totalSplit / totalMoves) +
+  if (fp.games) {
+    if (fp.moves > 200 && fp.splitRate < 0.01) {
+      findings.push('半军使用率只有 ' + pct(fp.splitRate) +
         ' —— 几乎所有移动都是除留 1 兵外倾巢而出。如果策略里写了“控制派兵量”“留守”“分批推进”，那是实现没有兑现假设；想用半军必须用 split 字段。');
     }
-    if (totalFromGeneral > 50 && totalLeftBehind / totalFromGeneral < 2) {
-      findings.push('从主城出动 ' + totalFromGeneral + ' 次，平均只留 ' +
-        (totalLeftBehind / totalFromGeneral).toFixed(1) +
+    if (fp.fromGeneral > 50 && fp.meanGeneralLeftBehind < 2) {
+      findings.push('从主城出动 ' + fp.fromGeneral + ' 次，平均只留 ' +
+        fp.meanGeneralLeftBehind.toFixed(1) +
         ' 兵 —— 主城实际上不设防，与任何 reserve/留守设计直接矛盾。');
     }
   }
+
+  const deathGames = games.filter(game => game.death);
+  const suddenGames = deathGames.filter(game => game.death.cause === 'sudden-decap');
+  if (suddenGames.length) {
+    const sample = suddenGames.slice().sort((a, b) => a.death.turn - b.death.turn)[0];
+    findings.push(suddenGames.length + ' 局归因于突发斩将/守城被抽空：例如 ' + sample.id + ' 第 ' +
+      sample.death.turn + ' 回合前 20 回合主城兵力峰值 ' + sample.death.generalPeak20 +
+      '、被夺前只剩 ' + sample.death.generalArmyBefore + '；同期你还有 ' + sample.death.mineBefore.land +
+      ' 格土地和 ' + sample.death.mineBefore.army + ' 总兵，并非全面崩盘。');
+  }
+  const economicGames = deathGames.filter(game => game.death.cause === 'economic-snowball');
+  if (economicGames.length) {
+    const sample = economicGames[0];
+    findings.push(economicGames.length + ' 局归因于经济落后滚雪球：例如 ' + sample.id + ' 在 ' +
+      sample.death.checkedCheckpoints + ' 个关键检查点中有 ' + sample.death.behindCheckpoints +
+      ' 个土地/兵力/城市明显落后于击杀者，第 ' + sample.death.turn + ' 回合被收割。');
+  }
+  const midlateGames = deathGames.filter(game => game.death.cause === 'midlate-capture');
+  if (midlateGames.length) {
+    findings.push(midlateGames.length + ' 局属于中后期缠斗被夺将：没有同时满足“守军突降”或“持续经济大幅落后”的客观证据，更多是关键前线交换或方向选择输掉。');
+  }
+
   const strongGames = games.filter(game => game.rivals.some(id => tierOf(id) === 'strong'));
   const swallowed = strongGames.filter(game => game.unconverted);
   if (swallowed.length) {
@@ -280,7 +580,7 @@ export function narrate(games, cfg) {
   const early = games.filter(game => game.diedAt !== null && game.diedAt !== undefined && game.diedAt < 400);
   if (early.length) {
     findings.push(early.length + ' 局在 400 回合前被淘汰（最早第 ' +
-      Math.min(...early.map(g => g.diedAt)) + ' 回合）—— 开局扩张没有留驻将兵力，或第一波反推没有接住。');
+      Math.min(...early.map(g => g.diedAt)) + ' 回合）—— 开局扩张与主城出兵节奏没有给第一波反推留出缓冲。');
   }
   const noKills = strongGames.length && strongGames.every(game => (game.myKills ?? 0) === 0);
   if (noKills) {
@@ -292,31 +592,39 @@ export function narrate(games, cfg) {
   }
   const capped = games.filter(game => game.reason === 'turn-limit');
   if (capped.length) {
-    findings.push(capped.length + '/' + games.length + ' 局打到 1,800 回合上限仍未分胜负 —— 中后期缺少决定性的集中兵力。');
-    // Timeout attribution: a cap game where the author was alive and ahead on
-    // land is a conversion failure worth its own line, not generic noise. This
-    // is also the evidence base for any future host-side rules discussion,
-    // measured here rather than asserted.
-    const aheadAtCap = capped.filter(game => game.aliveAtEnd && game.land > 0 &&
-      (game.enemies || []).length > 0 && game.land >= Math.max(...game.enemies.map(e => e.land)));
-    if (aheadAtCap.length) {
-      findings.push('其中 ' + aheadAtCap.length + ' 局到顶时你仍存活且领地不落后于任何存活对手 —— 领先没有转化为斩杀（敌将堡垒化或集兵不足），这种残局只按平局计分。');
-    }
+    const capLeading = games.filter(game => game.endgame?.cause === 'cap-leading-unharvested');
+    const capOther = games.filter(game => game.endgame?.cause === 'cap-not-leading');
+    findings.push(capped.length + '/' + games.length + ' 局打到 1,800 回合上限：其中 ' +
+      capLeading.length + ' 局为领先到上限未收割，' + capOther.length +
+      ' 局为非领先打满上限（领先按土地与总兵力均不低于最高存活对手 95% 判定）。');
   }
   if (!findings.length) findings.push('这一批没有明显的崩盘特征；问题更可能在策略细节，继续对比版本间得分率。');
 
   lines.push('', '诊断：');
-  for (const finding of findings.slice(0, 5)) lines.push('  · ' + finding);
+  for (const finding of findings.slice(0, 7)) lines.push('  · ' + finding);
+
+  if (analysis.reviewGames.length) {
+    lines.push('', '直连复盘（最多 5 场关键局；命令可直接复制执行）：');
+    for (const game of analysis.reviewGames) {
+      lines.push('  · ' + game.reasons.join('、') + '：' + game.id + '，seed ' + game.seed +
+        '，size ' + game.size + '，' + game.turns + ' 回合' +
+        (game.diedAt !== null && game.diedAt !== undefined ? '，第 ' + game.diedAt + ' 回合被淘汰' : ''));
+      lines.push('    ' + game.command);
+    }
+  }
 
   // Next steps, ordered by expected value. These name real file/command paths.
-  const weakest = rivals[0];
+  const weakest = analysis.rivals[0];
   const next = [];
-  if (weakest) next.push('先把 ' + nameOf(weakest.id) + '（对它得分率 ' + pct(weakest.rate) +
-    '）当主目标，用 --opponents ' + [weakest.id, ...rivals.slice(1, 3).map(r => r.id)].join(',') +
+  if (weakest) next.push('先把 ' + weakest.label + '（对它得分率 ' + pct(weakest.rate) +
+    '）当主目标，用 --opponents ' + [weakest.id, ...analysis.rivals.slice(1, 3).map(r => r.id)].join(',') +
     ' 固定对手，改动前后的差值才可比。');
   if (swallowed.length) next.push('给「找主城并集兵」单独立一层逻辑：边境只留守军，后方兵力沿最短路送到敌方主城；判断标准是「我是否在 1,800 回合内拿下过任意主城」。');
-  if (early.length) next.push('前 400 回合每一步检查主城守军是否 ≥ 22，避免开局被一波带走。');
-  if (thin.length > games.length / 2) next.push('减少同时铺开的战线：同一时间只推 1–2 个方向，让后方攒出 40+ 的拳头兵力。');
+  if (suddenGames.length || early.length) {
+    next.push('主城出兵按协议语义调整：每次移动只能全出（split=0，协议自动留 1）或派出一半（split=1，floor 一半），无法指定精确留守数值；若 split=1 后主城留守仍偏低，应暂缓从主城出兵、等待偶数回合产兵脉冲，或改从非主城格调兵。');
+  }
+  if (economicGames.length) next.push('经济差败局先查前 100/200 回合占地与城市节奏，不要只修补终盘；用上面的 inspect-replay 命令对照击杀者在同一检查点的土地、兵力和城市数。');
+  if (thin.length > games.length / 2) next.push('减少同时铺开的战线：同一时间只推 1–2 个方向，让后方攒出足够厚的拳头兵力。');
   if (!next.length) next.push('读 REPORT.md 里每个种子的地图，挑你最差的那张图复盘。');
   lines.push('', '下一步建议：');
   next.forEach((line, i) => lines.push('  ' + (i + 1) + '. ' + line));

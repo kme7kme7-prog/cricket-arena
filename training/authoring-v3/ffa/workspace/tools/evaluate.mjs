@@ -1,6 +1,6 @@
 import os from 'node:os';
 import {checkWorkspace,policy,tierRoster,TIERS} from './lib/common.mjs';
-import {parsePair,runStage} from './lib/batch.mjs';
+import {parsePair,runStage,faultSummary} from './lib/batch.mjs';
 import {sourceLedger,coverageCheck} from './lib/analysis.mjs';
 import {entryDir,hash,readCandidate} from './lib/common.mjs';
 import {timeLine} from './lib/timing.mjs';
@@ -9,8 +9,86 @@ import {timeLine} from './lib/timing.mjs';
 //                   Cheap enough to run after every change, and always the same
 //                   boards so two versions can be compared head to head.
 // --sweep full    : every tier x every coverage seed x every map size.
+function iterationSweepPlan(cfg, tiers) {
+  const latin = cfg.iterationSweep?.latinSquare;
+  const out = [];
+  if (latin) {
+    for (const tier of TIERS) {
+      const pairs = latin[tier];
+      if (!Array.isArray(pairs) || pairs.length !== 3) throw new Error('iterationSweep.latinSquare.' + tier + ' 需要 3 个 [seed,size] 组合');
+      for (const [seed, size] of pairs) out.push({tier, seed: Number(seed), size: Number(size), opponents: tiers.get(tier).map(o => o.id)});
+    }
+    return out;
+  }
+  const pairs = cfg.iterationSweep?.pairs ?? [[101, 14], [202, 18], [303, 22]];
+  for (const [seed, size] of pairs) {
+    for (const tier of TIERS) out.push({tier, seed, size, opponents: tiers.get(tier).map(o => o.id)});
+  }
+  return out;
+}
+
+function parseFocus(raw) {
+  const focus = {};
+  for (const part of String(raw).split(',').map(s => s.trim()).filter(Boolean)) {
+    const at = part.indexOf('=');
+    if (at <= 0) throw new Error('--focus 需要逗号分隔的 key=value，例如 size=14,tier=strong');
+    const key = part.slice(0, at).trim();
+    const value = part.slice(at + 1).trim();
+    if (!['seed', 'size', 'tier', 'opponent'].includes(key)) throw new Error('--focus 只支持 seed/size/tier/opponent，收到 ' + key);
+    if (!value) throw new Error('--focus ' + key + ' 缺少值');
+    if (focus[key] !== undefined) throw new Error('--focus ' + key + ' 重复');
+    focus[key] = value;
+  }
+  if (!Object.keys(focus).length) throw new Error('--focus 不能为空');
+  return focus;
+}
+
+function opponentTier(tiers, id) {
+  for (const tier of TIERS) {
+    if ((tiers.get(tier) || []).some(o => o.id === id)) return tier;
+  }
+  return null;
+}
+
+function focusPlan(raw, cfg, tiers) {
+  const focus = parseFocus(raw);
+  const allSeeds = cfg.challenge.seeds?.list ?? [101, 202, 303];
+  const allSizes = cfg.challenge.sizes ?? [14, 18, 22];
+  let seedFilter = null, sizeFilter = null;
+  if (focus.seed !== undefined) {
+    seedFilter = Number(focus.seed);
+    if (!Number.isInteger(seedFilter) || !allSeeds.includes(seedFilter)) throw new Error('--focus seed 必须是标准种子之一：' + allSeeds.join('/'));
+  }
+  if (focus.size !== undefined) {
+    sizeFilter = Number(focus.size);
+    if (!allSizes.includes(sizeFilter)) throw new Error('--focus size 必须是标准尺寸之一：' + allSizes.join('/'));
+  }
+  if (focus.tier !== undefined && !TIERS.includes(focus.tier)) throw new Error('--focus tier 只能是 ' + TIERS.join(' / '));
+
+  let tierNames = focus.tier ? [focus.tier] : TIERS.slice();
+  if (focus.opponent !== undefined) {
+    const home = opponentTier(tiers, focus.opponent);
+    if (!home) throw new Error('--focus opponent 不在固定陪练名单：' + focus.opponent + '；自定义三人组请用 --opponents');
+    if (focus.tier && focus.tier !== home) throw new Error('--focus opponent=' + focus.opponent + ' 属于 ' + home + '，不能同时指定 tier=' + focus.tier);
+    tierNames = [home];
+  }
+
+  const seeds = seedFilter === null ? allSeeds : [seedFilter];
+  const sizes = sizeFilter === null ? allSizes : [sizeFilter];
+  const out = [];
+  for (const tier of tierNames) for (const seed of seeds) for (const size of sizes) {
+    out.push({tier, seed, size, opponents: tiers.get(tier).map(o => o.id)});
+  }
+  return out;
+}
+
 function plan(args, cfg) {
   const tiers = tierRoster();
+  if (args.focus) {
+    if (args.sweep || args.tier || args.opponents) throw new Error('--focus 不能同时与 --sweep/--tier/--opponents 使用；过滤条件请写进 --focus');
+    if (args.seed !== undefined || args.size !== undefined) throw new Error('--focus 内请使用 seed=.../size=...，不要再单独传 --seed/--size');
+    return focusPlan(args.focus, cfg, tiers);
+  }
   if (args.tier) {
     const wanted = String(args.tier).split(',').map(s => s.trim()).filter(Boolean);
     for (const tier of wanted) if (!TIERS.includes(tier)) throw new Error('--tier 只能是 ' + TIERS.join(' / '));
@@ -21,18 +99,7 @@ function plan(args, cfg) {
     const it = cfg.iteration;
     return TIERS.map(tier => ({tier, seed: it.seed, size: it.size, opponents: tiers.get(tier).map(o => o.id)}));
   }
-  if (args.sweep === 'iteration') {
-    // Diagonal-stratified medium measurement: every seed, size and tier is
-    // covered once at about a third of the full-sweep cost. This is the
-    // recommended signal for real keep/drop decisions; the 12-game version
-    // board is only a smoke detector.
-    const pairs = cfg.iterationSweep?.pairs ?? [[101, 14], [202, 18], [303, 22]];
-    const out = [];
-    for (const [seed, size] of pairs) {
-      for (const tier of TIERS) out.push({tier, seed, size, opponents: tiers.get(tier).map(o => o.id)});
-    }
-    return out;
-  }
+  if (args.sweep === 'iteration') return iterationSweepPlan(cfg, tiers);
   if (args.sweep === 'full') {
     const seeds = cfg.challenge.seeds?.list ?? [101, 202, 303];
     const sizes = cfg.challenge.sizes ?? [14, 18, 22];
@@ -60,7 +127,7 @@ async function main() {
   if (args.retry && (!Number.isInteger(attempt) || attempt < 1 || attempt > 99)) throw new Error('--retry 需要 1–99 的整数');
   const cfg = policy();
   const batchesPlan = plan(args, cfg);
-  if (args.stage === 'practice' && (args.sweep || args.tier)) throw new Error('practice 不接受 --sweep 或 --tier');
+  if (args.stage === 'practice' && (args.sweep || args.tier || args.focus)) throw new Error('practice 不接受 --sweep、--tier 或 --focus');
 
   // Parallel across batches. Everything important still happens in this one
   // process: reports are written per batch directory, and iteration-log lines
@@ -84,11 +151,16 @@ async function main() {
     faults += report.faults.length;
     done++;
     const label = (job.tier || 'batch').padEnd(8);
+    const faultDetails = report.fault_details?.length ? report.fault_details : report.faults;
+    const faultNote = report.faults.length
+      ? '  首个故障 ' + faultSummary(faultDetails[0] || report.faults[0]) +
+        (report.faults.length > 1 ? '（共 ' + report.faults.length + ' 次）' : '')
+      : '';
     console.log(label + ' seed ' + String(job.seed).padEnd(5) + ' size ' + String(job.size).padEnd(3) +
       ' valid ' + String(report.games.length).padStart(2) + ' faults ' + report.faults.length +
       ' 得分率 ' + pct(report.metrics.points / Math.max(1, report.metrics.comparisons)) +
       ' 独胜 ' + report.metrics.sole_wins + '/' + report.games.length +
-      (batchesPlan.length > 1 ? '  [' + done + '/' + batchesPlan.length + ' 批]' : ''));
+      (batchesPlan.length > 1 ? '  [' + done + '/' + batchesPlan.length + ' 批]' : '') + faultNote);
   }
   let cursor = 0;
   async function worker() {

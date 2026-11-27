@@ -5,7 +5,8 @@ import {roster, TIERS} from './common.mjs';
 export function summarizeRows(rows) {
   const tierOf = new Map(roster().opponents.map(item => [item.id, item.tier]));
   const out = {reports: rows.length, games: 0, faults: 0, points: 0, comparisons: 0,
-    rate: null, byTier: {}, bySize: {}, bySeed: {}, byOpponent: {}};
+    rate: null, competitive: {games: 0, points: 0, comparisons: 0, rate: null}, rookieGap: null,
+    byTier: {}, bySize: {}, bySeed: {}, byOpponent: {}};
   for (const tier of TIERS) out.byTier[tier] = {games: 0, points: 0, comparisons: 0, rate: null};
   out.byTier.mixed = {games: 0, points: 0, comparisons: 0, rate: null};
 
@@ -50,6 +51,16 @@ export function summarizeRows(rows) {
   for (const bucket of Object.values(out.byTier)) {
     bucket.rate = bucket.comparisons ? bucket.points / bucket.comparisons : null;
   }
+  for (const tier of ['midline', 'strong']) {
+    const bucket = out.byTier[tier];
+    out.competitive.games += bucket.games;
+    out.competitive.points += bucket.points;
+    out.competitive.comparisons += bucket.comparisons;
+  }
+  out.competitive.rate = out.competitive.comparisons ? out.competitive.points / out.competitive.comparisons : null;
+  out.rookieGap = out.byTier.rookie.rate !== null && out.competitive.rate !== null
+    ? out.byTier.rookie.rate - out.competitive.rate
+    : null;
   for (const table of [out.bySize, out.bySeed, out.byOpponent]) {
     for (const bucket of Object.values(table)) {
       bucket.rate = bucket.comparisons ? bucket.points / bucket.comparisons : null;

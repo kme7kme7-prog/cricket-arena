@@ -1,6 +1,6 @@
 {
   "schema": "cricket-arena/authoring-policy/5",
-  "version": "ffa-guided-1.2",
+  "version": "ffa-guided-1.3",
   "note": "门槛数字只写在这里，工具不把数字藏在代码里。四人局每批是本人 + 三名陪练、rotate 把本人四个席位各打一次，所以每批 4 局；9 陪练 × 3 种子 × 3 尺寸 = 27 批 = 108 局，minValidGames 与覆盖要求因此完全等价。guided v1 中这些数字是主持端信任结果所需的测量证据与 readiness 信号，不是形式盖章；tools/status.mjs 打印同一份数字，tools/export.mjs 用同一份数字判断 ready 或在 --force 下明确标记证据缺失。",
   "practice": {
     "cap": 600,
@@ -45,7 +45,9 @@
   "plateau": {
     "iterations": 5,
     "confidence": 1.96,
-    "note": "连续 5 个行为不同的版本没有把得分率提高到 95% 二项噪声带之外，是 plateau 证据；54 局时噪声带约 ±11 分、181 局约 ±6 分（按 p=0.5；离 50% 越远越窄）。改进或 plateau 只作为 readiness/复核证据报告，不是必须提交的证明。"
+    "minDivergenceRate": 0.15,
+    "minDivergedGames": 3,
+    "note": "连续 5 个行为不同的版本没有把得分率提高到 95% game 级噪声带之外，是 plateau 证据；动作流完全一致的版本是 duplicate，分叉局数与分叉比例都低于上述阈值的微调是 near-duplicate，二者不推进 plateau streak。改进或 plateau 只作为 readiness/复核证据报告，不是必须提交的证明。"
   },
   "holdout": {
     "cap": 1800,
@@ -60,20 +62,23 @@
     "maxReportsPerStage": 400
   },
   "iterationSweep": {
-    "note": "--sweep iteration：对角分层中等测量。3 个种子与 3 种尺寸对角配对 (101,14)(202,18)(303,22)，每个组合打三档各一批，共 9 批 36 局。一次覆盖全部种子/尺寸/档位，成本约为全量 1/3，是日常迭代决策的推荐信号；version 12 局降级为冒烟/灾难探测器。",
-    "pairs": [
-      [
-        101,
-        14
+    "note": "--sweep iteration：3x3 拉丁方分层中等测量。每个档位都覆盖全部 3 个种子与 3 种尺寸，但 seed-size 配对按档位错开，消除旧对角 sweep 的 seed-size 共线；共 9 批 36 局，成本约为全量 1/3，是日常迭代决策的推荐信号；version 12 局降级为冒烟/灾难探测器。",
+    "latinSquare": {
+      "rookie": [
+        [101, 14],
+        [202, 18],
+        [303, 22]
       ],
-      [
-        202,
-        18
+      "midline": [
+        [101, 18],
+        [202, 22],
+        [303, 14]
       ],
-      [
-        303,
-        22
+      "strong": [
+        [101, 22],
+        [202, 14],
+        [303, 18]
       ]
-    ]
+    }
   }
 }

@@ -6,35 +6,63 @@
 
 这里没有预算压力，也没有人会因为快速完成而加分。迭代几十轮、跑几百局是正常的。第一版能跑只说明训练可以开始，不说明任务完成。
 
-不要防御性缩小目标：为了避免出错而写一个保守、简单、只满足接口的能动能输的版本，然后把它包装成完成品。这不是交付，而是放弃竞争。
+不要防御性缩小目标：为了避免出错而写一个保守、简单、只满足接口的能动能输的版本，然后把它包装成完成品。这不是交付，而是放弃竞争。快速交出“符合题目要求但不是你能写出的最强版本”是明确失败模式。
 
-快速交出“符合题目要求但不是你能写出的最强版本”是明确失败模式。
-
-## 工作循环
+## 统一工作循环
 
 ```
 改 bot.js
-node tools/evaluate.mjs --entry <作品> --stage challenge --sweep iteration # 36 局对角分层，迭代决策信号；自动并行，勿手写多进程
-node tools/feedback.mjs --entry <作品>                                     # 输给谁、哪回合丢城、行为指纹、下一步建议
-node tools/status.mjs --entry <作品>                                       # 竞争力、迭代证据、交付准备、下一步
+node tools/check-bot.mjs --entry <作品>                                      # 秒级协议/行为校验；先抓越界、非法方向、空走与单步耗时
+node tools/evaluate.mjs --entry <作品> --stage challenge --sweep version     # 12 局固定板冒烟/灾难探测，不作强度定论
+node tools/evaluate.mjs --entry <作品> --stage challenge --sweep iteration   # 36 局 3×3 拉丁方，日常综合尺子
+node tools/evaluate.mjs --entry <作品> --stage challenge --focus <spec>      # 定向假设检验，例如 size=14,tier=strong 或 opponent=sol61
+node tools/compare.mjs --entry <作品> --a best --b current                   # 同图同席位 paired A/B + 分桶 diff
+node tools/feedback.mjs --entry <作品>                                       # 淘汰桶、客观败因、逐对手死因、行为指纹
+node tools/status.mjs --entry <作品>                                         # 竞争力、scope 轨迹、交付准备、下一步
+node tools/inspect-replay.mjs --replay <path> --turn <N> --seat <S>          # 官方回放查看与席位视角重建
 ```
 
-测量分三层：version 12 局固定板只作冒烟/灾难探测，iteration 36 局对角分层是日常迭代决策信号，full 108 局全量是交付测量；版本间比较看轨迹里的 paired 标注与全量/分层/窄板口径，窄板极值不作基准。软时间预算只是防死循环提醒，不是限制。侧挂 harness 可探索但不计官方证据。
+确认提升或定稿升级：
 
-陪练源码可读的边界：可以研究陪练的思路、战术与参数直觉来理解训练环境，但**不得复制陪练源码或其主体段落进自己的 bot**——交付的是独立作品，克隆陪练按作弊处理。借鉴的判断标准：合上书能自己写出来的是理解，照着抄的是克隆。
+```
+node tools/evaluate.mjs --entry <作品> --stage challenge --sweep full        # 108 局全量
+node tools/export.mjs --entry <作品>                                         # [1/6]~[6/6] 进度；自动冻结并复用/补跑 24 局留出
+```
 
-完整主流程：
+完整初始化主流程：
 
 ```
 node tools/check-workspace.mjs
 node tools/init.mjs my-bot
+node tools/check-bot.mjs --entry my-bot
 node tools/evaluate.mjs --entry my-bot --stage challenge --sweep version
+node tools/evaluate.mjs --entry my-bot --stage challenge --sweep iteration
 node tools/feedback.mjs --entry my-bot
 node tools/status.mjs --entry my-bot
-node tools/export.mjs --entry my-bot
 ```
 
-`export` 自动冻结候选并复用/补跑留出；正常流程不要求手工运行 `freeze` 或 `holdout`。旧 `submit` 只是兼容入口。
+测量分三层：`version` 12 局固定板只作冒烟/灾难探测；`iteration` 36 局 **3×3 拉丁方**覆盖全部 9 个 `(seed,size)` 格子、每档覆盖全种子全尺寸，是日常迭代决策信号；`full` 108 局全量是交付测量。`--focus` 用于假设检验，不取代综合尺子。值得升级 full 的信号：iteration/focus 有稳定的噪声外 paired 提升、结构性版本准备定稿、固定板窄口径结果需要验证，或最终候选还差覆盖证据。
+
+评测自动跨批次并行（`--jobs` 1–16），不要手写多进程。侧挂 harness 可探索但不计官方证据。
+
+## 时间预算与成本
+
+没有强制硬时间截断。默认 4 小时软预算只用于防死循环：后半程、剩 30 分钟、剩 15 分钟和超时后，`evaluate`/`feedback`/`status` 会给收敛提醒，但不限制操作。
+
+典型成本按局数估计：`check-bot` 秒级；`version` 12 局；`iteration` 36 局；`focus` 4–36 局；`full` 108 局；`export` 在证据齐全时主要冻结/整理/压缩，若补跑留出则额外 24 局，通常数分钟到十几分钟且每 15 秒输出心跳。
+
+## 评分口径、Scope 与 Plateau
+
+- 官方三档等批量测量中，总体分等价于入门/中位线/强敌三档等权平均。入门档容易拉高总分；真实竞争力重点看中位线、强敌和 **实战均分（中位线+强敌）**。
+- `status` 按 **全量 / 分层 / 窄板** 分组展示版本轨迹并维护独立最佳，每行标出 paired/unpaired。全量存在时它是主导 benchmark；窄板极值不作基准。
+- paired 是同种子、同尺寸、同对手组、同席位逐局差值；unpaired 只说明重叠不足，结论弱。
+- **证据平台期 ≠ 强度满意**。plateau 只是版本轨迹证据，不代表已经够强。微小调参若行为差异不足阈值会标为 `near-duplicate` 且不推进 plateau streak；动作流完全一致是 `duplicate`。真到平台期应换结构性假设，并用 `--focus` + `compare` 验证。
+
+## 陪练源码的可执行边界
+
+允许：阅读陪练源码来理解问题维度、机制名词与策略概念；合上源码后，用自己的数据结构、自己的控制流和自己的参数从零实现。
+
+禁止：复制陪练函数体、核心控制流骨架、评分段落或调参表，再做重命名、改注释、调几个常数或格式变换。交付的是独立作品，克隆陪练按作弊处理。判断标准：合上书能自己写出来的是理解，照着抄的是克隆。
 
 ## 证据，而不是形式主义圈数
 
@@ -59,11 +87,10 @@ node tools/export.mjs --entry my-bot
 - 不修改陪练名单或固定哈希。正常输局不阻止交稿，技术故障必须单列。
 - 不要为了通过检查而放宽 `authoring-policy.json`——那是作弊，主持端会用正式配置重跑。
 - 交付由 `tools/export.mjs` 生成，主持端会独立重跑。`--force` 只用于主持复核实验，包会明确 `ready:false`、`forced:true`。
+- 不修改引擎、规则、工具、`workspace-manifest.json`。不做 git 操作。不编造未运行战绩。
 
 ## 陪练分三档
 
 - **入门**（蝗虫、闪电战、铁壁）：确认你会走棋、会扩张、会守将。打不过说明基础动作有错。
 - **中位线**（月澄、Terra、Sol）：真实竞争水平。稳定赢下这一档才算有竞争力。
 - **强敌**（星渡、潮汐锋、巡衡）：能赢才算强。输给这一档正常，但要看清楚输在哪个环节。
-
-三名基础陪练使用旧 Show1 一维接口；其余六名使用现代五整数接口。清单里的 `api` 字段是它们的真实接口。档位由实测得分率决定，与模型或软件来源无关。

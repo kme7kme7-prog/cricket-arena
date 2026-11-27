@@ -4,6 +4,20 @@ import zlib from 'node:zlib';
 import {hash,writeJson,appendJsonl,policy,entryDir,readJson} from './common.mjs';
 import {runStage} from './batch.mjs';
 import {candidates,batches} from './store.mjs';
+import {withInvokeProgress} from './host.mjs';
+import {summarizeRows} from './scores.mjs';
+
+function scoreLine(rows) {
+  const score = summarizeRows(rows);
+  return score.points + '/' + score.comparisons + '（得分率 ' +
+    (score.rate === null ? '-' : (score.rate * 100).toFixed(1) + '%') + '）';
+}
+
+function durationLine(ms) {
+  const seconds = ms / 1000;
+  if (seconds < 60) return seconds.toFixed(1) + 's';
+  return Math.floor(seconds / 60) + 'm' + Math.round(seconds % 60) + 's';
+}
 
 // Shared holdout implementation. The interactive tools/holdout.mjs remains
 // available as an advanced command, while export uses the same code path
@@ -43,6 +57,7 @@ export async function ensureHoldout({entry, candidate, requireCurrent = true}) {
     if (old.source_sha256 !== candidate) throw new Error('留出承诺与候选不符');
     const games = existing.flatMap(r => r.report.games || []);
     if (games.length !== cfg.games) throw new Error('留出承诺存在但有效局 ' + games.length + '/' + cfg.games + '，请用同一冻结计划续跑');
+    console.error('[holdout] 复用有效承诺：seed ' + old.seed + '，' + games.length + ' 局，得分 ' + scoreLine(existing));
     return {candidate, seed: old.seed, games: games.length, faults: old.faults ?? null,
       recoveries: old.recoveries ?? null, reused: true};
   }
@@ -62,7 +77,13 @@ export async function ensureHoldout({entry, candidate, requireCurrent = true}) {
   }
   if (seed === null) throw new Error('公开留出池已用尽');
 
-  const report = await runStage({entry, stage: 'holdout', seed, size: 18, opponents: null, sourceSha: candidate});
+  console.error('[holdout] seed ' + seed + '：开始 ' + cfg.games + ' 局留出复核（size 18，cap ' + cfg.cap +
+    '）；通常需要数分钟到十几分钟，取决于 bot 单步耗时。每 15 秒输出心跳。');
+  const holdoutStarted = performance.now();
+  const report = await withInvokeProgress({label: 'holdout', heartbeatMs: 15000}, () =>
+    runStage({entry, stage: 'holdout', seed, size: 18, opponents: null, sourceSha: candidate}));
+  console.error('[holdout] 完成：耗时 ' + durationLine(performance.now() - holdoutStarted) +
+    '，得分 ' + scoreLine([{report}]));
   if (report.mode !== cfg.mode || report.cap !== cfg.cap) throw new Error('留出计划与 policy 不符');
   if (report.games.length !== cfg.games) throw new Error('留出有效局 ' + report.games.length + '/' + cfg.games + '；故障单独记录，未删除');
   // Take the directory the run actually used instead of rebuilding its name:

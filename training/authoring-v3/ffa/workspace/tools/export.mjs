@@ -3,7 +3,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import {checkWorkspace,entryDir,readJson,hash,policy,roster,readCandidate,root} from './lib/common.mjs';
 import {batches} from './lib/store.mjs';
-import {evaluateReadiness} from './lib/analysis.mjs';
+import {evaluateReadiness,scopeOf} from './lib/analysis.mjs';
 import {freezeCurrent,frozenCandidate} from './lib/freeze.mjs';
 import {ensureHoldout} from './lib/holdout.mjs';
 import {verifyExport} from './lib/export-verify.mjs';
@@ -107,7 +107,7 @@ function zipTarget(out, entryName, sha) {
   return file;
 }
 
-function writePackage({entryName, dir, sha, cfg, readiness, missing, forced, testing, frozen}) {
+function writePackage({entryName, dir, sha, cfg, readiness, missing, forced, testing, frozen, beginCompression}) {
   const out = path.join(dir, 'submissions', sha);
   fs.mkdirSync(out, {recursive: true});
   const finalExport = path.join(out, 'export');
@@ -220,13 +220,19 @@ function writePackage({entryName, dir, sha, cfg, readiness, missing, forced, tes
       .filter(item => item.games >= readiness.iteration.minGames)
       .map(item => ({sha256: item.sha256, games: item.games, comparisons: item.comparisons,
         rate: item.rate, seeds: item.seeds, sizes: item.sizes, seats: item.seats,
-        opponents: item.opponents, tiers: item.tiers, first_seen_ms: item.firstAt})),
+        opponents: item.opponents, tiers: item.tiers, first_seen_ms: item.firstAt, scope: scopeOf(item)})),
     coverage: readiness.coverage.checks.map(({key, label, have, need}) => ({key, label, have, need})),
     competitiveness,
     holdout: readiness.holdout,
     missing,
     note: 'Readiness is evidence completeness for host review, not a claim about competitive strength.',
   };
+  for (const key of ['competitive', 'rookieGap']) {
+    if (competitiveness.challenge?.[key] !== undefined) readinessDoc[key] = competitiveness.challenge[key];
+  }
+  if (readiness.scan?.bestByScope !== undefined) readinessDoc.bestByScope = readiness.scan.bestByScope;
+  const dominantScope = readiness.scan?.scope ?? readiness.scan?.dominant_scope;
+  if (dominantScope !== undefined) readinessDoc.scope = dominantScope;
   fs.writeFileSync(path.join(temp, 'readiness.json'), JSON.stringify(readinessDoc, null, 2) + '\n');
 
   const reports = [];
@@ -323,6 +329,7 @@ function writePackage({entryName, dir, sha, cfg, readiness, missing, forced, tes
   fs.renameSync(temp, finalExport);
   const verification = verifyExport(finalExport);
 
+  beginCompression?.();
   const zip = zipTarget(out, entryName, sha);
   createZip(finalExport, zip);
   const zipSha = hash(fs.readFileSync(zip));
@@ -368,9 +375,29 @@ function printChecklist() {
   for (const line of hostChecklist()) console.log('- ' + line);
 }
 
+function createProgress() {
+  let active = null;
+  const finish = () => {
+    if (!active) return;
+    const elapsed = performance.now() - active.started;
+    console.error('[' + active.index + '/6] ' + active.label + ' · 完成，用时 ' + elapsed.toFixed(0) + 'ms');
+    active = null;
+  };
+  return {
+    begin(index, label) {
+      finish();
+      active = {index, label, started: performance.now()};
+      console.error('[' + index + '/6] ' + label + ' · 开始');
+    },
+    finish,
+  };
+}
+
 async function main() {
-  checkWorkspace();
   const args = parseArgs(process.argv.slice(2));
+  const progress = createProgress();
+  progress.begin(1, '冻结与校验');
+  checkWorkspace();
   const entryName = args.entry;
   const dir = entryDir(entryName);
   if (!fs.existsSync(dir)) throw new Error('作品目录不存在：entries/' + entryName);
@@ -392,6 +419,7 @@ async function main() {
   if (!frozen) throw new Error('冻结失败：' + sha);
 
   const cfg = policy();
+  progress.begin(2, '预检挑战证据');
 
   // Cheap precheck before paying for a 24-game holdout: when the candidate is
   // obviously not final (challenge coverage or iteration depth incomplete),
@@ -400,6 +428,7 @@ async function main() {
   const pre = evaluateReadiness(dir, cfg, {candidate: sha, entryName});
   const nonHoldoutGaps = pre.missing.filter(item => !item.code.startsWith('holdout'));
   const skipHoldout = nonHoldoutGaps.length > 0 && !args.force;
+  progress.begin(3, '执行/复用 24 局留出复核');
 
   let holdoutAction = null;
   if (skipHoldout) {
@@ -462,10 +491,12 @@ async function main() {
       console.log('');
       printChecklist();
     }
+    progress.finish();
     process.exitCode = 1;
     return;
   }
 
+  progress.begin(4, '刷新当前候选 feedback 快照');
   // Refresh the feedback snapshot before packing: v1 exports shipped with
   // feedback/latest frozen at whatever time the author last ran the tool by
   // hand, which contradicted the final measurement inside the package.
@@ -477,7 +508,10 @@ async function main() {
     if (!feedbackRefreshed) console.log('（反馈快照刷新失败，包内仍使用已有 feedback；不影响证据链。）');
   } catch { /* feedback is a courtesy snapshot, never a packaging blocker */ }
 
-  const pkg = writePackage({entryName, dir, sha, cfg, readiness, missing, forced, testing, frozen});
+  progress.begin(5, '整理报告与代表回放');
+  const pkg = writePackage({entryName, dir, sha, cfg, readiness, missing, forced, testing, frozen,
+    beginCompression: () => progress.begin(6, '压缩 submission.zip 与写 latest.json')});
+  progress.finish();
   const result = {...baseResult, packaged: true,
     package: {exportDir: pkg.exportDir, zip: pkg.zip, zip_sha256: pkg.zip_sha256, archived_previous: pkg.archived},
     verification: pkg.verification,

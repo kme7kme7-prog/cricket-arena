@@ -8,10 +8,10 @@ import {roster, TIERS} from './common.mjs';
 // progress report and the exporter can never disagree. Improvement/plateau is
 // statistical evidence here, not a hard proof-of-work gate.
 
-// A score here is a win rate over pairwise comparisons: each comparison is a
-// 0 / 0.5 / 1 outcome, so its uncertainty is binomial. Comparing two versions
-// therefore uses the normal approximation of the difference of two proportions,
-// not a fixed "2% counts as better" threshold that would call noise progress.
+// A game is the independent measurement unit. The three pairwise comparisons
+// inside one game share the same board, seat draw and opponent decisions, so
+// passing 3 * games here would understate single-batch noise. Callers therefore
+// pass game counts even though the binomial form itself is unchanged.
 export function noiseBand(pA, nA, pB, nB, z = 1.96) {
   const a = Math.max(nA, 1), b = Math.max(nB, 1);
   return z * Math.sqrt((pA * (1 - pA)) / a + (pB * (1 - pB)) / b);
@@ -111,19 +111,29 @@ export function sourceLedger(dir, stage = 'challenge') {
     }));
 }
 
+export function behaviorDivergence(a, b) {
+  const result = {sharedGames: 0, divergedGames: 0, divergenceRate: null};
+  if (!(a?.behavior instanceof Map) || !(b?.behavior instanceof Map)) return result;
+  const keys = new Set([...a.behavior.keys(), ...b.behavior.keys()]);
+  for (const key of keys) {
+    const seatsA = a.behavior.get(key), seatsB = b.behavior.get(key);
+    if (!(seatsA instanceof Map) || !(seatsB instanceof Map)) continue;
+    const seats = new Set([...seatsA.keys(), ...seatsB.keys()]);
+    for (const seat of seats) {
+      if (!seatsA.has(seat) || !seatsB.has(seat)) continue;
+      result.sharedGames++;
+      if (seatsA.get(seat) !== seatsB.get(seat)) result.divergedGames++;
+    }
+  }
+  result.divergenceRate = result.sharedGames ? result.divergedGames / result.sharedGames : null;
+  return result;
+}
+
 // Two sources with byte-identical action streams on every shared board are the
 // same strategy under two file hashes; they must not count twice.
 function sameBehavior(a, b) {
-  let shared = 0;
-  for (const [key, seats] of a.behavior) {
-    const other = b.behavior.get(key);
-    if (!other) continue;
-    shared++;
-    for (const [seat, digest] of seats) {
-      if (other.has(seat) && other.get(seat) !== digest) return false;
-    }
-  }
-  return shared > 0;
+  const divergence = behaviorDivergence(a, b);
+  return divergence.sharedGames > 0 && divergence.divergedGames === 0;
 }
 
 export function behavioralSources(sources) {
@@ -142,8 +152,9 @@ export function behavioralSources(sources) {
 // inflate both.
 export function scopeOf(item) {
   const seeds = item.seeds?.length ?? 0, sizes = item.sizes?.length ?? 0, tiers = item.tiers?.length ?? 0;
-  if (seeds >= 3 && sizes >= 3 && tiers >= 3 && item.games >= 100) return 'full';
-  if ((seeds >= 2 || sizes >= 2) && tiers >= 2 && item.games >= 24) return 'medium';
+  const games = item.games ?? 0;
+  if (seeds >= 3 && sizes >= 3 && tiers >= 3 && games >= 100) return 'full';
+  if (seeds >= 3 && sizes >= 3 && tiers >= 3 && games >= 36) return 'medium';
   return 'narrow';
 }
 
@@ -155,69 +166,135 @@ export const SCOPE_LABEL = {full: '全量', medium: '分层', narrow: '窄板'};
 // progress. Here every difference is computed game by game on boards both
 // versions actually played, and the band comes from the spread of those
 // per-game differences. Returns null when overlap is too thin to say anything.
+export function pairedStats(diffs, z = 1.96) {
+  if (!diffs.length) return null;
+  const mean = diffs.reduce((a, b) => a + b, 0) / diffs.length;
+  const variance = diffs.length > 1
+    ? diffs.reduce((sum, d) => sum + (d - mean) * (d - mean), 0) / (diffs.length - 1)
+    : 0;
+  const se = Math.sqrt(variance / diffs.length);
+  const eps = 1e-12;
+  return {games: diffs.length, mean, se, band: z * se, method: 'paired',
+    better: diffs.filter(d => d > eps).length,
+    tied: diffs.filter(d => Math.abs(d) <= eps).length,
+    worse: diffs.filter(d => d < -eps).length};
+}
+
 export function pairedGain(older, newer, z = 1.96) {
-  if (!older?.outcomes || !newer?.outcomes) return null;
+  if (!(older?.outcomes instanceof Map) || !(newer?.outcomes instanceof Map)) return null;
   const diffs = [];
   for (const [key, mine] of newer.outcomes) {
     const other = older.outcomes.get(key);
     if (other) diffs.push(mine.rate - other.rate);
   }
   if (diffs.length < 8) return null;
-  const mean = diffs.reduce((a, b) => a + b, 0) / diffs.length;
-  const variance = diffs.length > 1
-    ? diffs.reduce((sum, d) => sum + (d - mean) * (d - mean), 0) / (diffs.length - 1)
-    : 0;
-  const band = z * Math.sqrt(variance / diffs.length);
-  return {games: diffs.length, mean, band, method: 'paired'};
+  return pairedStats(diffs, z);
 }
 
-// How many versions in a row failed to beat the best score so far by more than
-// the binomial noise band. In guided v1 this is trajectory evidence, not a
-// ceremonial proof obligation.
+function behaviorEvidence(item, priors, cfg) {
+  const minRate = cfg.plateau?.minDivergenceRate ?? 0.15;
+  const minGames = cfg.plateau?.minDivergedGames ?? 3;
+  let nearest = null;
+  for (const prior of priors) {
+    if (!prior || prior === item) continue;
+    const divergence = behaviorDivergence(item, prior);
+    if (!divergence.sharedGames) continue;
+    if (divergence.divergedGames === 0) {
+      return {behaviorClass: 'duplicate', divergence, comparedWith: prior.sha256,
+        minDivergenceRate: minRate, minDivergedGames: minGames};
+    }
+    if (!nearest || divergence.sharedGames > nearest.sharedGames) nearest = {...divergence, comparedWith: prior.sha256};
+  }
+  if (nearest && nearest.divergedGames < minGames && nearest.divergenceRate < minRate) {
+    return {behaviorClass: 'near-duplicate', divergence: nearest, comparedWith: nearest.comparedWith,
+      minDivergenceRate: minRate, minDivergedGames: minGames};
+  }
+  return {behaviorClass: 'distinct', divergence: nearest, comparedWith: nearest?.comparedWith ?? null,
+    minDivergenceRate: minRate, minDivergedGames: minGames};
+}
+
+function scopeTables() {
+  return {full: [], medium: [], narrow: []};
+}
+
+function bestSnapshot(item, scope, dominant) {
+  return item ? {sha256: item.sha256, rate: item.rate, comparisons: item.comparisons,
+    games: item.games, scope, dominant_scope: dominant} : null;
+}
+
+function compareSources(best, item, z) {
+  const paired = pairedGain(best, item, z);
+  if (paired) return {gain: paired.mean, band: paired.band, method: 'paired', paired_games: paired.games, noise_unit: 'game'};
+  return {gain: item.rate - best.rate,
+    band: noiseBand(best.rate, Math.max(1, best.games ?? 1), item.rate, Math.max(1, item.games ?? 1), z),
+    method: 'unpaired', paired_games: null, noise_unit: 'game'};
+}
+
+// How many versions in a row failed to beat the same-scope benchmark by more
+// than the game-level noise band. Scope groups are independent so a narrow or
+// medium anchor can never winner-curse the full-sweep benchmark.
 export function plateauScan(sources, cfg) {
   const z = cfg.plateau?.confidence ?? 1.96;
   const need = cfg.plateau?.iterations ?? 5;
   const minGames = cfg.minIterationGames ?? 12;
   const measured = sources.filter(item => item.comparisons > 0 && item.games >= minGames);
-  if (!measured.length) {
-    return {streak: 0, need, z, measured: 0, minGames, best: null, iterations: [],
-      note: '还没有达到 ' + minGames + ' 局挑战的版本。'};
-  }
-  const classes = measured.map(item => scopeOf(item));
-  const dominant = classes.includes('full') ? 'full' : classes.includes('medium') ? 'medium' : 'narrow';
-  let best = measured[0];
-  let streak = 0;
-  const iterations = [{sha256: best.sha256.slice(0, 12), rate: best.rate, comparisons: best.comparisons,
-    games: best.games, verdict: 'initial', band: null, scope: scopeOf(best)}];
-  for (let i = 1; i < measured.length; i++) {
-    const item = measured[i];
-    // Paired on shared boards when possible; the unpaired band is only a
-    // fallback for thin overlap and is labeled so reviewers do not read it as
-    // a like-for-like measurement.
-    const paired = pairedGain(best, item, z);
-    let gain, band, method, overlap = null;
-    if (paired) {
-      gain = paired.mean; band = paired.band; method = 'paired'; overlap = paired.games;
+  const trajectoriesByScope = scopeTables();
+  const streakByScope = {full: 0, medium: 0, narrow: 0};
+  const empty = {streak: 0, need, z, measured: measured.length, minGames, best: null,
+    bestByScope: {full: null, medium: null, narrow: null}, trajectoriesByScope,
+    streakByScope, dominant_scope: null, iterations: []};
+  if (!measured.length) return {...empty, measured: 0, note: '还没有达到 ' + minGames + ' 局挑战的版本。'};
+
+  const scopes = measured.map(item => scopeOf(item));
+  const dominant = scopes.includes('full') ? 'full' : scopes.includes('medium') ? 'medium' : 'narrow';
+  const positions = new Map();
+  sources.forEach((item, index) => { if (!positions.has(item)) positions.set(item, index); });
+  const bestItems = {};
+  const iterations = [];
+
+  for (const item of measured) {
+    const scope = scopeOf(item);
+    const position = positions.get(item) ?? 0;
+    const evidence = behaviorEvidence(item, sources.slice(0, position), cfg);
+    const base = {sha256: item.sha256.slice(0, 12), source_sha256: item.sha256,
+      rate: item.rate, comparisons: item.comparisons, games: item.games, scope,
+      behaviorClass: evidence.behaviorClass, divergence: evidence.divergence,
+      compared_with: evidence.comparedWith,
+      minDivergenceRate: evidence.minDivergenceRate, minDivergedGames: evidence.minDivergedGames};
+    let row;
+    const best = bestItems[scope];
+    if (!best) {
+      row = {...base, verdict: 'initial', gain: null, band: null, method: null, paired_games: null};
+      bestItems[scope] = item;
     } else {
-      gain = item.rate - best.rate;
-      band = noiseBand(best.rate, best.comparisons, item.rate, item.comparisons, z);
-      method = 'unpaired-fallback';
+      const comparison = compareSources(best, item, z);
+      let verdict;
+      if (evidence.behaviorClass === 'duplicate') {
+        verdict = 'duplicate';
+      } else if (comparison.gain > comparison.band) {
+        verdict = 'improved';
+        bestItems[scope] = item;
+        streakByScope[scope] = 0;
+      } else if (evidence.behaviorClass === 'near-duplicate') {
+        verdict = 'near-duplicate';
+      } else {
+        verdict = 'within-noise';
+        streakByScope[scope]++;
+      }
+      row = {...base, ...comparison, verdict};
     }
-    const row = {sha256: item.sha256.slice(0, 12), rate: item.rate, comparisons: item.comparisons,
-      games: item.games, band, method, paired_games: overlap, scope: scopeOf(item)};
-    const contestable = scopeOf(item) === dominant || scopeOf(best) !== dominant;
-    if (gain > band && contestable) {
-      iterations.push({...row, verdict: 'improved'});
-      best = item;
-      streak = 0;
-    } else {
-      streak++;
-      iterations.push({...row, verdict: gain > band ? 'improved-out-of-scope' : 'within-noise'});
-    }
+    trajectoriesByScope[scope].push(row);
+    iterations.push(row);
   }
-  return {streak, need, z, minGames, measured: measured.length,
-    best: {sha256: best.sha256, rate: best.rate, comparisons: best.comparisons,
-      scope: scopeOf(best), dominant_scope: dominant}, iterations};
+
+  const bestByScope = {
+    full: bestSnapshot(bestItems.full, 'full', dominant),
+    medium: bestSnapshot(bestItems.medium, 'medium', dominant),
+    narrow: bestSnapshot(bestItems.narrow, 'narrow', dominant),
+  };
+  return {streak: streakByScope[dominant], need, z, minGames, measured: measured.length,
+    best: bestSnapshot(bestItems[dominant], dominant, dominant), bestByScope,
+    trajectoriesByScope, streakByScope, dominant_scope: dominant, iterations};
 }
 
 // The ordered checklist an author is measured against, with the exact command
@@ -274,8 +351,8 @@ export function improvementEvidence(distinct, cfg, candidate) {
       gain = paired.mean; band = paired.band; method = 'paired'; pairedGames = paired.games;
     } else {
       gain = finalSource.rate - firstSource.rate;
-      band = noiseBand(firstSource.rate, firstSource.comparisons, finalSource.rate, finalSource.comparisons, z);
-      method = 'unpaired-fallback';
+      band = noiseBand(firstSource.rate, Math.max(1, firstSource.games ?? 1), finalSource.rate, Math.max(1, finalSource.games ?? 1), z);
+      method = 'unpaired';
     }
     if (gain > band) state = 'improved';
   }

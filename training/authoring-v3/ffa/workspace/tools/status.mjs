@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import {checkWorkspace,entryDir,policy,readCandidate} from './lib/common.mjs';
 import {batches} from './lib/store.mjs';
-import {evaluateReadiness} from './lib/analysis.mjs';
+import {evaluateReadiness,SCOPE_LABEL} from './lib/analysis.mjs';
 import {summarizeRows} from './lib/scores.mjs';
 import {collect,narrate} from './lib/diagnose.mjs';
 import {timeLine,timeStatus} from './lib/timing.mjs';
@@ -51,14 +51,56 @@ function scoreLine(label, data) {
   return label + ' ' + pct(data.rate) + '（' + data.games + ' 局，' + data.comparisons + ' 次比较）';
 }
 
+function methodText(item) {
+  if (item.method === 'paired') return 'paired(' + (item.paired_games ?? 0) + '局)';
+  if (item.method === 'unpaired') return 'unpaired';
+  return '-';
+}
+
+function verdictText(item) {
+  if (item.verdict === 'improved') return '提升';
+  if (item.verdict === 'initial') return '起点';
+  if (item.verdict === 'near-duplicate') return 'near-duplicate';
+  if (item.verdict === 'duplicate') return 'duplicate';
+  if (item.verdict === 'improved-out-of-scope') return '窄板虚提升';
+  return '噪声内';
+}
+
+function behaviorText(item) {
+  if (item.behaviorClass === 'near-duplicate') return '  [near-duplicate]';
+  if (item.behaviorClass === 'duplicate') return '  [duplicate]';
+  return '';
+}
+
+function scopeText(scope) {
+  return SCOPE_LABEL[scope] ?? scope ?? '?';
+}
+
+function printTrajectoryGroup(scope, rows, best) {
+  console.log('  ' + scopeText(scope) + '：' + (best
+    ? '本组最佳 ' + best.sha256.slice(0, 12) + ' 得分率 ' + pct(best.rate) + '（' + best.games + ' 局）'
+    : '暂无'));
+  for (const item of rows.slice(-6)) {
+    const bestMark = best && item.source_sha256 === best.sha256 ? '  ← 本组最佳' : '';
+    console.log('    ' + item.sha256 + '  ' + pct(item.rate).padStart(6) + '  ' +
+      String(item.games).padStart(3) + ' 局/' + String(item.comparisons).padStart(4) + ' 次比较  ' +
+      verdictText(item) + '  ' + methodText(item) +
+      (item.band !== null && item.band !== undefined ? '  ±' + (item.band * 100).toFixed(1) + ' 分' : '') +
+      behaviorText(item) + bestMark);
+  }
+}
+
 function improvementText(readiness) {
   const ev = readiness.improvement;
+  const method = ev.method === 'paired' ? '，paired(' + (ev.paired_games ?? 0) + '局)' :
+    ev.method === 'unpaired' ? '，unpaired' : '';
   if (ev.state === 'improved') {
     return 'improved：最终候选比首个实测版本高 ' + (ev.gain * 100).toFixed(1) +
-      ' 分，超出噪声带 ' + (ev.band * 100).toFixed(1) + ' 分';
+      ' 分，超出噪声带 ' + (ev.band * 100).toFixed(1) + ' 分' + method;
   }
-  if (ev.state === 'plateau') return 'plateau：连续 ' + readiness.scan.streak + ' 个版本没有超出噪声带';
-  return 'inconclusive：提升与 plateau 都还没有足够证据；这只是信息，不是交付阻断项';
+  if (ev.state === 'plateau') return 'plateau：连续 ' + readiness.scan.streak + ' 个版本没有超出噪声带（' +
+    scopeText(readiness.scan.dominant_scope) + '口径）' + method;
+  return 'inconclusive：提升与 plateau 都还没有足够证据；这只是信息，不是交付阻断项' + method;
 }
 
 function compactDiagnosis(lines) {
@@ -138,8 +180,12 @@ try {
       plateau_guidance: readiness.scan.need,
       noise_sigma: readiness.scan.z,
       best: readiness.scan.best,
+      dominant_scope: readiness.scan.dominant_scope,
+      best_by_scope: readiness.scan.bestByScope,
+      streak_by_scope: readiness.scan.streakByScope,
       improvement: readiness.improvement,
       trajectory: readiness.scan.iterations,
+      trajectories_by_scope: readiness.scan.trajectoriesByScope,
     },
     delivery_readiness: {
       ready: readiness.ready,
@@ -168,6 +214,10 @@ try {
   for (const tier of ['rookie', 'midline', 'strong']) {
     console.log('  ' + scoreLine((tierName[tier] || tier).padEnd(4), challenge.byTier[tier]));
   }
+  console.log('  ' + scoreLine('实战均分（中位线+强敌）', challenge.competitive));
+  if ((challenge.rookieGap ?? 0) >= 0.20) {
+    console.log('  提示：总体分受入门档拉高，请重点看中位线/强敌与实战均分。');
+  }
   if (challenge.byTier.mixed.games) console.log('  ' + scoreLine('混合  ', challenge.byTier.mixed));
   console.log(scoreLine('practice 总体 ', practice) + (practice.games ? '，技术故障 ' + practice.faults : ''));
   if (!challenge.games) console.log('  所选候选还没有有效挑战局；“-”表示未知，不是 0 分。');
@@ -178,25 +228,25 @@ try {
     readiness.iteration.measured + '/' + readiness.iteration.need +
     '（每版至少 ' + readiness.iteration.minGames + ' 局；这是主持端信任结果的证据下限，不是形式盖章）');
   console.log('连续无实质提升 ' + readiness.scan.streak + '/' + readiness.scan.need +
-    ' 次（噪声带 ' + readiness.scan.z + 'σ，95% 二项区间；只作证据，不作硬性交卷证明）');
+    ' 次（主导口径 ' + scopeText(readiness.scan.dominant_scope) + '，噪声带 ' + readiness.scan.z +
+    'σ；unpaired 按 game 计，paired 按 game 级差值计，只作证据不作硬性交卷证明）');
   if (readiness.scan.best) {
-    const scopeTag = {full: '全量', medium: '分层', narrow: '窄板'}[readiness.scan.best.scope] ?? '?';
-    console.log('历史最好 ' + readiness.scan.best.sha256.slice(0, 12) + ' 得分率 ' + pct(readiness.scan.best.rate) +
-      '（' + readiness.scan.best.comparisons + ' 次比较，' + scopeTag + '测量）' +
-      (readiness.scan.best.scope === 'narrow' && readiness.scan.best.dominant_scope !== 'narrow'
-        ? '——注意：窄板极值与全量不可直接比较， winner-curse 口径下它不能当作必须超越的基准' : ''));
+    console.log('主导 benchmark ' + readiness.scan.best.sha256.slice(0, 12) + ' 得分率 ' + pct(readiness.scan.best.rate) +
+      '（' + readiness.scan.best.comparisons + ' 次比较，' + scopeText(readiness.scan.best.scope) + '测量）' +
+      (readiness.scan.best.scope === 'narrow' ? '——目前最高口径仍只是窄板，不能当作全量基准' : ''));
   } else {
-    console.log('历史最好 -');
+    console.log('主导 benchmark -');
   }
   console.log('改进证据：' + improvementText(readiness));
-  if (readiness.scan.iterations?.length) {
-    console.log('版本轨迹：');
-    for (const item of readiness.scan.iterations.slice(-8)) {
-      const tag = item.verdict === 'improved' ? '提升' : item.verdict === 'initial' ? '起点' :
-        item.verdict === 'improved-out-of-scope' ? '窄板虚提升' : '噪声内';
-      const scopeTag = item.scope ? {full: '全量', medium: '分层', narrow: '窄板'}[item.scope] + ' ' : '';
-      console.log('  ' + item.sha256 + '  ' + pct(item.rate).padStart(6) + '  ' + String(item.comparisons).padStart(4) +
-        ' 次比较  ' + scopeTag + tag + (item.band !== null && item.band !== undefined ? '  ±' + (item.band * 100).toFixed(1) + ' 分' : ''));
+  if (readiness.improvement.state === 'plateau') {
+    console.log('平台期提示：当前方向已出现证据平台期；这与“实战强度是否满意”是两个问题。');
+    console.log('若仍想突破，不要再做只改几个参数的微调；换结构性假设，并用 node tools/compare.mjs --entry ' + entry +
+      ' --a best --b current 或 node tools/evaluate.mjs --entry ' + entry + ' --stage challenge --focus tier=strong 验证。');
+  }
+  if (readiness.scan.trajectoriesByScope) {
+    console.log('版本轨迹（按 scope 分组，每组独立最佳）：');
+    for (const scope of ['full', 'medium', 'narrow']) {
+      printTrajectoryGroup(scope, readiness.scan.trajectoriesByScope[scope] || [], readiness.scan.bestByScope?.[scope] || null);
     }
   }
 
