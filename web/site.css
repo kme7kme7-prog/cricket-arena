@@ -1,0 +1,297 @@
+/* 蛐蛐场 · 全站设计层
+ *
+ * 叠加在 classic/web/style.css 之后加载。保留「纸面 + 墨色」的品牌底子，
+ * 但加强对比度、层次和节奏：
+ *   - 文字对比度提高（--muted 加深），正文 14px 起
+ *   - 卡片有轻微抬升（阴影 + 1px 线），圆角 6px，不再一律 3px
+ *   - 比赛画面统一放在深色「舞台」里（--stage），特效在暗底上才出得来
+ *   - 顶栏全站统一：品牌 / 三个游戏 / 教学 / 主题
+ */
+
+:root {
+  --paper: #f3f1e7;
+  --panel: #fbfaf3;
+  --ink: #2c3d34;
+  --ink-strong: #1d2b24;
+  --muted: #687163;
+  --faint: #959b8c;
+  --line: #d9dbcd;
+  --line-strong: #c2c6b3;
+  --soft: #e9ebdf;
+  --accent: #b05a3f;
+  --accent-soft: #f1ddd2;
+  --green: #3f5b46;
+  --on-green: #f8f5e7;
+  --gold: #b88a2c;
+  --shadow: #2c3d3414;
+  --lift: 0 1px 0 #ffffff80 inset, 0 1px 2px #2c3d340d, 0 6px 22px -8px #2c3d3426;
+  --lift-hover: 0 1px 0 #ffffff80 inset, 0 2px 4px #2c3d3412, 0 18px 40px -14px #2c3d3440;
+  --radius: 6px;
+  --radius-lg: 10px;
+  --stage: #121a16;
+  --stage-2: #1a2520;
+  --stage-line: #2b3a33;
+  --stage-ink: #e8eadf;
+  --stage-muted: #8d9a90;
+  --seat-0: #ef6f53;
+  --seat-1: #4cb8cc;
+  --seat-2: #e8b84a;
+  --seat-3: #a98ce0;
+  --serif: Georgia, 'Songti SC', 'Noto Serif SC', SimSun, serif;
+  --sans: system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
+  --mono: ui-monospace, 'Cascadia Mono', Consolas, Menlo, monospace;
+  font-family: var(--sans);
+}
+
+:root[data-theme=ink] {
+  --paper: #18221d;
+  --panel: #1f2b25;
+  --ink: #e3e7d8;
+  --ink-strong: #f4f6ec;
+  --muted: #a3ae9e;
+  --faint: #78857b;
+  --line: #34453b;
+  --line-strong: #46594d;
+  --soft: #28372f;
+  --accent: #e3a680;
+  --accent-soft: #3d2f27;
+  --green: #a9c294;
+  --on-green: #1d2a22;
+  --gold: #d9b35f;
+  --shadow: #0005;
+  --lift: 0 1px 0 #ffffff08 inset, 0 1px 2px #0003, 0 8px 26px -10px #0008;
+  --lift-hover: 0 1px 0 #ffffff0c inset, 0 2px 6px #0004, 0 20px 44px -14px #000a;
+  --stage: #0d1310;
+}
+
+html { background: var(--paper); }
+body {
+  font-family: var(--sans);
+  font-size: 14px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+::selection { background: var(--accent-soft); color: var(--ink-strong); }
+
+/* ------------------------------------------------------------------ topbar */
+
+.site-bar {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  background: color-mix(in srgb, var(--paper) 86%, transparent);
+  backdrop-filter: saturate(1.4) blur(12px);
+  -webkit-backdrop-filter: saturate(1.4) blur(12px);
+  border-bottom: 1px solid var(--line);
+}
+.site-bar-inner {
+  max-width: 1280px;
+  margin: 0 auto;
+  height: 60px;
+  padding: 0 clamp(16px, 3vw, 40px);
+  display: flex;
+  align-items: center;
+  gap: clamp(14px, 3vw, 36px);
+}
+.site-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-family: var(--serif);
+  font-size: 18px;
+  letter-spacing: .04em;
+  color: var(--ink-strong);
+  white-space: nowrap;
+}
+.site-brand .brand-mark { width: 28px; gap: 3px; }
+.site-brand .brand-mark i { width: 26px; height: 6px; border-radius: 1px; }
+.site-brand small {
+  font-family: var(--sans);
+  font-size: 10px;
+  letter-spacing: .18em;
+  color: var(--faint);
+  margin-left: 2px;
+}
+.site-nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: auto;
+}
+.site-nav a {
+  position: relative;
+  padding: 7px 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  color: var(--muted);
+  transition: color .15s, background .15s;
+  white-space: nowrap;
+}
+.site-nav a:hover { color: var(--ink-strong); background: var(--soft); }
+.site-nav a[aria-current=page] { color: var(--ink-strong); background: var(--soft); font-weight: 600; }
+.site-nav a .dot {
+  display: inline-block; width: 6px; height: 6px; border-radius: 50%;
+  margin-right: 7px; vertical-align: 1px; background: var(--faint);
+}
+.site-nav a[data-game=generals] .dot { background: var(--green); }
+.site-nav a[data-game=tanks] .dot { background: var(--gold); }
+.site-nav a[data-game=maze] .dot { background: var(--accent); }
+.site-tools { display: flex; align-items: center; gap: 6px; }
+.site-tools a, .site-tools button {
+  border: 1px solid transparent;
+  background: none;
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 12.5px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.site-tools a:hover, .site-tools button:hover { color: var(--ink-strong); background: var(--soft); border-color: transparent; }
+.site-tools .theme-toggle { width: 34px; height: 34px; padding: 0; display: grid; place-items: center; font-size: 15px; }
+
+@media (max-width: 760px) {
+  .site-bar-inner { height: auto; min-height: 54px; flex-wrap: wrap; row-gap: 0; padding-top: 8px; padding-bottom: 6px; }
+  .site-brand small { display: none; }
+  .site-nav { order: 3; width: 100%; overflow-x: auto; margin: 0 -6px; padding-bottom: 2px; scrollbar-width: none; }
+  .site-nav::-webkit-scrollbar { display: none; }
+  .site-tools { margin-left: auto; }
+  .site-tools .hide-narrow { display: none; }
+}
+
+/* ------------------------------------------------------------- primitives */
+
+/* classic/web/style.css 给裸 main / footer / h1 都写了全局规则（三栏网格、
+   sticky 底栏……），新页面用 .page / .site-foot 时在这里统一中和掉。 */
+main.page, .page {
+  display: block;
+  grid-template-columns: none;
+  gap: 0;
+  width: auto;
+  max-width: 1280px;
+  min-height: 0;
+  margin: 0 auto;
+  padding: 0 clamp(16px, 3vw, 40px) 80px;
+}
+.page h1 span, .page h1 em { display: inline; }
+.page h1, .page h2, .page h3 { margin: 0; }
+footer.site-foot { position: static; background: none; flex-direction: row; align-items: center; margin-top: 0; z-index: auto; }
+.kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 11px;
+  letter-spacing: .22em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.kicker::before { content: ''; width: 18px; height: 1px; background: currentColor; }
+.display {
+  font-family: var(--serif);
+  font-weight: 400;
+  color: var(--ink-strong);
+  letter-spacing: .01em;
+  line-height: 1.18;
+}
+.lede { color: var(--muted); font-size: 15px; line-height: 1.85; max-width: 52ch; }
+
+.card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--lift);
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 8px 16px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line-strong);
+  background: var(--panel);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background .15s, border-color .15s, transform .1s, box-shadow .15s;
+}
+.btn:hover:not(:disabled) { background: var(--soft); border-color: var(--muted); }
+.btn:active:not(:disabled) { transform: translateY(1px); }
+.btn.solid { background: var(--ink-strong); border-color: var(--ink-strong); color: var(--paper); }
+.btn.solid:hover:not(:disabled) { background: var(--ink); border-color: var(--ink); }
+.btn.accent { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.accent:hover:not(:disabled) { filter: brightness(1.06); background: var(--accent); }
+:root[data-theme=ink] .btn.accent { color: #2a1a12; }
+.btn.ghost { background: transparent; border-color: transparent; color: var(--muted); }
+.btn.ghost:hover:not(:disabled) { color: var(--ink-strong); background: var(--soft); }
+.btn.sm { min-height: 30px; padding: 4px 11px; font-size: 12px; }
+.btn:disabled { opacity: .5; cursor: default; }
+
+.seg {
+  display: inline-flex;
+  padding: 3px;
+  gap: 2px;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+.seg button {
+  border: 0;
+  border-radius: 999px;
+  padding: 6px 16px;
+  font-size: 13px;
+  color: var(--muted);
+  background: transparent;
+}
+.seg button:hover:not(:disabled) { background: transparent; color: var(--ink-strong); }
+.seg button[aria-pressed=true] { background: var(--panel); color: var(--ink-strong); font-weight: 600; box-shadow: 0 1px 3px #0000001a; }
+
+.chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 3px 9px; border-radius: 999px; font-size: 11.5px;
+  border: 1px solid var(--line); color: var(--muted); background: var(--panel);
+}
+.num { font-variant-numeric: tabular-nums; }
+
+.section { margin-top: clamp(48px, 7vw, 88px); }
+.section-title {
+  display: flex; align-items: flex-end; justify-content: space-between; gap: 16px;
+  padding-bottom: 14px; margin-bottom: 22px; border-bottom: 1px solid var(--line);
+}
+.section-title h2 { font-family: var(--serif); font-weight: 400; font-size: clamp(22px, 2.4vw, 28px); color: var(--ink-strong); margin-top: 8px; }
+.section-title .aside { font-size: 12.5px; color: var(--muted); text-align: right; }
+
+.empty {
+  padding: 36px 20px; text-align: center; color: var(--muted); font-size: 13px;
+  border: 1px dashed var(--line-strong); border-radius: var(--radius-lg);
+}
+
+.site-foot {
+  max-width: 1280px; margin: 0 auto; padding: 28px clamp(16px, 3vw, 40px) 44px;
+  display: flex; justify-content: space-between; gap: 18px; flex-wrap: wrap;
+  font-size: 12px; color: var(--faint); border-top: 1px solid var(--line);
+}
+.site-foot a { color: var(--muted); }
+.site-foot a:hover { color: var(--accent); }
+
+/* -------------------------------------------- legacy pages, harmonised */
+/* 坦克大战 / 将军棋 / 天梯 / 四人页各自的卡片：统一成和新页面一样的抬升卡片。 */
+.surface, .variant-card, .board-strip, .variant, .match-card {
+  border-radius: var(--radius-lg) !important;
+  box-shadow: var(--lift);
+}
+.variant-card, .variant, .match-card { transition: transform .2s, box-shadow .2s, border-color .2s; }
+.variant-card:hover, .variant:hover, a.match-card:hover, button.match-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--lift-hover);
+  border-color: var(--line-strong);
+}
+.page-title h1, .page-head h1 { color: var(--ink-strong); letter-spacing: .01em; }
+.shell { max-width: 1280px; }
+
+.fade-in { animation: site-fade .5s ease both; }
+@keyframes site-fade { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .fade-in { animation: none; } }

@@ -27,6 +27,13 @@
 
 三种模式各有自己的榜，总榜各占三分之一。
 
+另外两个游戏，各自独立的引擎和榜：
+
+| 游戏 | 入口 | 说明 |
+|---|---|---|
+| 坦克大战 | `/tanks/` | 网格四人 brawl，安全区收缩（`games/tanks`） |
+| 迷宫坦克 | `/maze/` | 连续物理、子弹反弹，1v1 与四人；浏览器内重算回放并校验哈希（`games/maze-tanks`，见 `docs/maze-tanks.md`） |
+
 ---
 
 ## 快速开始
@@ -58,8 +65,14 @@ cd training/authoring-v3/ffa/workspace && node tools/check-workspace.mjs
 training/authoring-v3/    作者工作区（发给参赛者的东西）
   ffa/workspace/          四人工作区，自包含，自检通过
   duel/                   双人模块
+games/                    独立游戏
+  tanks/                  坦克大战引擎与平台层
+  maze-tanks/             迷宫坦克（引擎、bot、platform/ 平台层）
 web/                      观赛前端
-  index.html              主页（观赛室）
+  index.html              平台入口（三个游戏 + 实时回放）
+  site.css site.js        全站设计层与顶栏
+  maze/                   迷宫坦克观赛页
+  watch/                  将军棋观赛室
   app.js                  主逻辑
   show1-board.js          棋盘绘制
   watch-events.js         战报事件流
@@ -133,7 +146,12 @@ _verify/                  验收记录与截图
 ## 视觉
 
 米黄纸张 + 墨绿 + 赭红。衬线标题 Georgia / Songti SC / SimSun。
-细线 `1px solid var(--line)`，圆角一律 `3px`。
+细线 `1px solid var(--line)`。
+
+2026-11-27 起，`web/site.css` 在 classic 之上加了一层设计层：对比度提高、卡片
+6–10px 圆角加轻微抬升、比赛画面放进深色舞台（`--stage`）、席位色 `--seat-0..3`、
+全站统一顶栏（`site.js`）。新页面用这一层的变量和组件（`.btn` `.seg` `.chip`
+`.card` `.section-title`），老页面的卡片也已统一过来。
 
 ```
 明色  --paper #f1efe5   --panel #f9f7ed   --ink #35483e   --muted #7c8373
@@ -141,7 +159,7 @@ _verify/                  验收记录与截图
 暗色  --paper #1f2b26   --panel #26362d   --ink #e2e6d5
 ```
 
-变量定义在 `web/classic/web/style.css`，其余样式都是叠加层，**不要另立一套颜色**。
+基础变量定义在 `web/classic/web/style.css`，`web/site.css` 覆盖并扩充，其余样式都是叠加层，**不要另立一套颜色**。
 
 ---
 
@@ -151,7 +169,7 @@ _verify/                  验收记录与截图
 2. **不伪造历史数据。** 丢失的赛季对局（10,080 局、6,144 局留出）无法重建，
    只能标注为不可恢复。
 3. **不用递归删除。** 这个项目的前身就是被一次外部递归清空毁掉的。
-4. **前端风格必须和 `style.css` 的变量体系一致。**
+4. **前端风格必须和 `style.css` + `site.css` 的变量体系一致。**
 
 ---
 

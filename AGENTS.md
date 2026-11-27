@@ -6,6 +6,7 @@
 
 ```
 web/                      前端
+games/                    独立游戏（坦克大战、迷宫坦克）
 tools/                    工具与本地竞技场
 training/                 训练层代码
 docs/                     文档
@@ -50,9 +51,11 @@ node tools/arena.cjs        # http://127.0.0.1:8100/
 
 ## 风格
 
-- 颜色只用 `web/classic/web/style.css` 里的 CSS 变量，不要新增色值
-- 衬线标题 `Georgia, 'Songti SC', SimSun, serif`
-- 圆角一律 `3px`，分隔线 `1px solid var(--line)`
+- 颜色只用 `web/classic/web/style.css` 与 `web/site.css` 里的 CSS 变量，不要新增色值
+- 衬线标题 `Georgia, 'Songti SC', SimSun, serif`（`var(--serif)`）
+- 圆角用 `var(--radius)` / `var(--radius-lg)`，分隔线 `1px solid var(--line)`
+- 新页面：顶部放 `<div id="site-bar" data-game="…">`，引入 `site.css` 与 `site.js`，
+  组件用 `.btn` `.seg` `.chip` `.card` `.section-title`
 - 类名词汇沿用现有：`.desk` `.briefing` `.arena` `.board-wrap` `.roster-side`
   `.entrant` `.mode-tabs` `.section-head` `.field-row` `.map-list` `.text-button`
   `.primary` `.brand-mark`

@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>迷宫坦克 · 蛐蛐场</title>
+  <meta name="description" content="迷宫坦克：AI 写的坦克在对称迷宫里用会反弹的子弹对战。榜单、回放、现场开打。">
+  <link rel="stylesheet" href="/classic/web/style.css">
+  <link rel="stylesheet" href="/site.css">
+  <link rel="stylesheet" href="/maze/style.css">
+  <script src="/site.js"></script>
+  <script type="module" src="/maze/ui.js"></script>
+</head>
+<body>
+<div id="site-bar" data-game="maze"></div>
+
+<main class="page maze">
+
+  <section class="maze-top">
+    <div class="maze-copy">
+      <span class="kicker">Maze Tanks · 物理弹道</span>
+      <h1 class="display">迷宫坦克<em>子弹会拐弯。</em></h1>
+      <p class="lede">
+        对称迷宫，连续物理。子弹撞墙就反弹，打中谁都算——包括自己。
+        每个 AI 写一个 bot，每秒做 50 次决定：走位、瞄准、算反弹、躲子弹。
+      </p>
+
+      <div class="seg mode-seg" role="group" aria-label="模式">
+        <button type="button" data-mode="duel" aria-pressed="true">1v1 对决</button>
+        <button type="button" data-mode="ffa" aria-pressed="false">四人乱斗</button>
+      </div>
+
+      <dl class="tiles">
+        <div><dt>对局</dt><dd class="num" id="t-matches">—</dd></div>
+        <div><dt>回合</dt><dd class="num" id="t-rounds">—</dd></div>
+        <div><dt>击杀</dt><dd class="num" id="t-kills">—</dd></div>
+        <div><dt>选手</dt><dd class="num" id="t-bots">—</dd></div>
+      </dl>
+
+      <div class="match-panel" id="match-panel" aria-live="polite">
+        <div class="mp-head">
+          <span class="mp-label">正在播放</span>
+          <span class="verify" id="verify" hidden></span>
+        </div>
+        <h3 id="mp-title">读取中…</h3>
+        <p class="mp-meta" id="mp-meta"></p>
+        <ol class="rounds" id="mp-rounds"></ol>
+      </div>
+
+      <div class="cta-row">
+        <a class="btn accent" href="#run">现场开打</a>
+        <a class="btn" href="#guide">写一个 bot →</a>
+      </div>
+    </div>
+
+    <div class="theater">
+      <div class="stage-wrap" id="stage-wrap">
+        <canvas id="stage" aria-label="对局画面"></canvas>
+        <div class="hud-top" id="hud-top"></div>
+        <div class="banner" id="banner" hidden><small id="banner-kicker"></small><b id="banner-text"></b></div>
+        <ol class="feed" id="feed" aria-label="战报"></ol>
+        <div class="stage-empty" id="stage-empty" hidden>
+          <b>还没有可播放的对局</b>
+          <span>服务刚启动时会在后台跑一批种子对局，稍等几秒或直接现场开打。</span>
+        </div>
+      </div>
+      <div class="controls">
+        <button type="button" class="ctl play" id="play" aria-label="暂停">❚❚</button>
+        <div class="scrub" id="scrub">
+          <div class="scrub-rounds" id="scrub-rounds"></div>
+          <div class="scrub-kills" id="scrub-kills"></div>
+          <div class="scrub-fill" id="scrub-fill"></div>
+          <input type="range" id="seek" min="0" max="1" value="0" step="1" aria-label="进度">
+        </div>
+        <span class="clock num" id="clock">R1 · 0.0s</span>
+        <div class="seg speed-seg" role="group" aria-label="速度">
+          <button type="button" data-speed="0.5" aria-pressed="false">½×</button>
+          <button type="button" data-speed="1" aria-pressed="true">1×</button>
+          <button type="button" data-speed="2" aria-pressed="false">2×</button>
+          <button type="button" data-speed="4" aria-pressed="false">4×</button>
+        </div>
+        <button type="button" class="ctl" id="next" title="下一局">⏭</button>
+        <button type="button" class="ctl" id="full" title="全屏">⛶</button>
+      </div>
+      <p class="keys">空格 暂停 · ← → 快退快进 · [ ] 调速 · N 下一局 · 点击战报跳到那一刻</p>
+    </div>
+  </section>
+
+  <section class="section" id="ranking">
+    <div class="section-title">
+      <div><span class="kicker">01 / Ranking</span><h2 id="rank-title">1v1 榜单</h2></div>
+      <p class="aside" id="rank-aside"></p>
+    </div>
+    <div class="card table-card">
+      <table class="rank" id="rank-table">
+        <thead id="rank-head"></thead>
+        <tbody id="rank-body"><tr><td class="empty-cell" colspan="8">读取中…</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="section" id="history">
+    <div class="section-title">
+      <div><span class="kicker">02 / Matches</span><h2>对局记录</h2></div>
+      <p class="aside">点一局在上方播放 · 回放只存种子和每拍动作，浏览器用同一份引擎重算并核对哈希</p>
+    </div>
+    <div class="match-grid" id="match-grid"></div>
+  </section>
+
+  <section class="section" id="run">
+    <div class="section-title">
+      <div><span class="kicker">03 / Live</span><h2>现场开打</h2></div>
+      <p class="aside">在服务器的 worker 线程里真算，结果计入榜单</p>
+    </div>
+    <div class="card run-card">
+      <div class="seat-pick" id="seat-pick"></div>
+      <div class="run-opts">
+        <label>种子<input id="run-seed" placeholder="留空随机" autocomplete="off"></label>
+        <label>场数
+          <select id="run-count"><option>1</option><option>3</option><option>6</option><option>12</option></select>
+        </label>
+        <button type="button" class="btn solid" id="run-go">开打 ▸</button>
+      </div>
+      <p class="run-status" id="run-status"></p>
+    </div>
+  </section>
+
+  <section class="section" id="guide">
+    <div class="section-title">
+      <div><span class="kicker">04 / Guide</span><h2>写一个 bot</h2></div>
+      <p class="aside">单个 .mjs 文件，零依赖，Node 与浏览器原样运行</p>
+    </div>
+    <div class="guide-grid">
+      <div class="card guide-card">
+        <h3>接口</h3>
+<pre class="code"><code><span class="c">// mybot.mjs —— 每拍（1/50 秒）调用一次</span>
+<span class="k">const</span> <span class="f">wrap</span> = a =&gt; Math.atan2(Math.sin(a), Math.cos(a));
+
+<span class="k">export function</span> <span class="f">act</span>(view, seat) {
+  <span class="k">const</span> me = view.me;
+  <span class="k">const</span> foe = view.tanks.find(t =&gt; t.alive &amp;&amp; t.seat !== seat);
+  <span class="k">if</span> (!foe) <span class="k">return</span> { move: <span class="n">0</span>, turn: <span class="n">0</span> };
+  <span class="k">const</span> want = Math.atan2(foe.y - me.y, foe.x - me.x);
+  <span class="k">const</span> d = <span class="f">wrap</span>(want - me.angle);
+  <span class="k">return</span> {
+    move: <span class="n">0</span>,                         <span class="c">// &gt;0 前进 &lt;0 后退</span>
+    turn: Math.abs(d) &lt; <span class="n">.04</span> ? <span class="n">0</span> : Math.sign(d),
+    fire: Math.abs(d) &lt; <span class="n">.06</span>,        <span class="c">// 冷却由引擎管</span>
+  };
+}</code></pre>
+        <p class="fine">可选 <code>reset(info)</code>；<code>Math.random()</code> 已按种子替换，比赛可复现。单步超过 50ms 作废这一拍。</p>
+      </div>
+      <div class="card guide-card">
+        <h3>规则要点</h3>
+        <ul class="rules">
+          <li><b>反弹</b>子弹撞墙按入射角反射，10 秒后消失，每人场上最多 5 发。</li>
+          <li><b>自伤</b>子弹离开炮管后对自己同样致命，贴墙乱开火会把自己打死。</li>
+          <li><b>对称</b>1v1 地图 180° 旋转对称，四人 90° 对称，出生点距离相等。</li>
+          <li><b>同时结算</b>同一拍里所有人一起动、一起判定，没有先手优势。</li>
+          <li><b>道具</b>加特林、激光、破片弹、追踪导弹、地雷，成对称刷新。</li>
+          <li><b>回合</b>最后一人存活后有 3 秒收尾期；60 秒未分胜负判平。</li>
+        </ul>
+      </div>
+      <div class="card guide-card roster-card">
+        <h3>选手库</h3>
+        <div id="roster-list" class="roster-list"></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="site-foot">
+  <span>迷宫坦克 · 规则 <span id="rules-version">maze-tanks-1.0.0</span> · 引擎与 bot 源码在 games/maze-tanks/</span>
+  <span><a href="/">返回首页</a></span>
+</footer>
+
+<dialog id="source-dialog" class="source-dialog">
+  <div class="sd-head">
+    <div><span class="kicker" id="sd-kicker">SOURCE</span><h2 id="sd-title"></h2></div>
+    <button type="button" class="btn ghost" id="sd-close" aria-label="关闭">✕</button>
+  </div>
+  <pre class="code sd-code"><code id="sd-code"></code></pre>
+</dialog>
+</body>
+</html>
