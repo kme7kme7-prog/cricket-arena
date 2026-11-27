@@ -1,16 +1,20 @@
 // Stage: draws a maze-tanks state with effects.
 //
 // Everything visual here is *derived* from engine state + events; nothing feeds
-// back into the simulation. Effects: interpolated movement, tread marks, barrel
-// recoil, muzzle flashes, glowing tracer trails, ricochet sparks, laser glow,
-// missile smoke, explosions (flash + shockwave + fire + smoke + debris), screen
-// shake, scorched wrecks, pulsing mines, floating crates, pickup rings.
+// back into the simulation. Effects: interpolated movement, rolling track plates,
+// barrel recoil, muzzle flashes, solid shells with short motion streaks, ricochet
+// sparks, last-bounce flicker, killing-shot path replay (bounce points numbered),
+// laser glow, missile smoke, explosions (flash + shockwave + fire + smoke +
+// debris), screen shake, scorched wrecks with blown-off turrets, pulsing mines,
+// floating crates, pickup rings. One fixed light direction (top-left) for all
+// bevels and shadows, so rotating tanks never look glossy or flip their shading.
 
 import { RULES } from '/maze-engine/engine/engine.js';
 import { SIN, COS } from '/maze-engine/engine/detmath.js';
 
 export const SEAT_COLORS = ['#ef6f53', '#4cb8cc', '#e8b84a', '#a98ce0'];
 const SEAT_DARK = ['#8a3424', '#1f6573', '#86621a', '#5a4290'];
+const SEAT_MID = ['#c4553d', '#3592a3', '#c09233', '#8468bd'];
 const SEAT_LIGHT = ['#ffb3a0', '#a9e6f0', '#ffe2a0', '#d9c8ff'];
 export const WEAPON_INFO = {
   gatling: { glyph: '⁂', name: '加特林', color: '#ffd166' },
@@ -39,6 +43,8 @@ export class Stage {
     this.particles = [];
     this.decals = [];        // scorch marks + wrecks for the current round
     this.trails = new Map(); // shot id -> [x,y,...]
+    this.paths = new Map();  // shot id -> { pts:[x,y,...], seen } full flight path (for kill replays)
+    this.killPaths = [];     // trajectories of recent bounce kills, drawn fading
     this.prevShots = new Map();
     this.prevTanks = [];
     this.tankFx = [];        // per seat: recoil, odometer, spawn
@@ -56,12 +62,16 @@ export class Stage {
     this.particles.length = 0;
     this.decals.length = 0;
     this.trails.clear();
+    this.paths.clear();
+    this.killPaths.length = 0;
     this.floaters.length = 0;
     this.shake = 0;
     this.snapshot(state);
+    // after a seek, shells already in flight get a path that starts where they are now
+    for (const s of state.shots) if (s.kind !== 'missile') this.paths.set(s.id, { pts: [s.x, s.y], h: s.h, x: s.x, y: s.y, seen: 0 });
     for (const t of state.tanks) this.tankFx[t.seat] = { recoil: 0, odo: 0, spawn: 1, smoke: 0 };
     // rebuild wrecks of tanks already dead in this round
-    for (const t of state.tanks) if (!t.alive) this.decals.push({ kind: 'wreck', x: t.x, y: t.y, h: t.heading, seat: t.seat, born: -999 });
+    for (const t of state.tanks) if (!t.alive) this.decals.push(wreckDecal(t.x, t.y, t.heading, t.seat, -999));
   }
 
   /** Remember positions before a tick so frames can interpolate. */
@@ -73,6 +83,13 @@ export class Stage {
   /** Call right after engine.step(): spawns effects from the diff + events. */
   onTick(state, events, { fx = true } = {}) {
     const now = new Map(state.shots.map((s) => [s.id, s]));
+    // shots that end in an event of their own get that event's effect instead of the generic puff
+    const special = new Set();
+    for (const e of events) {
+      if (e.type === 'kill' && e.shot) special.add(e.shot);
+      if (e.type === 'fizzle') special.add(e.id);
+    }
+    this.trackPaths(state, now);
     if (fx) {
       // new shots: muzzle flash + recoil
       for (const s of state.shots) {
@@ -87,11 +104,11 @@ export class Stage {
       for (const [id, p] of this.prevShots) {
         const s = now.get(id);
         if (!s) {
-          // gone without a kill nearby: fizzle
-          if (p.kind !== 'piece' || Math.random() < 0.3) this.puff(p.x, p.y, p.owner);
+          // gone without a kill or a fizzle event (life ran out): quiet puff
+          if (!special.has(id) && (p.kind !== 'piece' || Math.random() < 0.3)) this.puff(p.x, p.y, p.owner);
           continue;
         }
-        if (s.h !== p.h && s.kind !== 'missile') this.sparks(s.x, s.y, s.owner, s.kind === 'piece' ? 3 : 7);
+        if (s.h !== p.h && s.kind !== 'missile') this.ricochet(s.x, s.y, s.kind === 'piece' ? 2 : s.kind === 'gatling' ? 3 : 5);
       }
       // missile smoke
       for (const s of state.shots) {
@@ -105,7 +122,7 @@ export class Stage {
       let tr = this.trails.get(s.id);
       if (!tr) { tr = []; this.trails.set(s.id, tr); }
       tr.push(s.x, s.y);
-      const keep = s.kind === 'piece' ? 8 : s.kind === 'gatling' ? 10 : 18;
+      const keep = s.kind === 'piece' ? 6 : s.kind === 'gatling' ? 8 : 10;
       if (tr.length > keep) tr.splice(0, tr.length - keep);
     }
     for (const id of this.trails.keys()) if (!now.has(id)) this.trails.delete(id);
@@ -131,13 +148,29 @@ export class Stage {
 
   onEvent(state, e, fx) {
     switch (e.type) {
-      case 'kill':
+      case 'kill': {
         this.decals.push({ kind: 'scorch', x: e.x, y: e.y, r: rnd(22, 28), rot: rnd(0, TAU), born: this.time });
-        this.decals.push({ kind: 'wreck', x: e.x, y: e.y, h: state.tanks[e.victim].heading, seat: e.victim, born: this.time });
+        this.decals.push(wreckDecal(e.x, e.y, state.tanks[e.victim].heading, e.victim, this.time));
+        // only deliberate shots count as trick shots: a gatling spray bouncing in is luck
+        const nb = e.weapon === 'bullet' || e.weapon === 'laser' ? e.bounces || 0 : 0;
+        const self = e.killer === e.victim;
+        const path = e.shot ? this.paths.get(e.shot) : null;
+        if (path && nb > 0 && e.weapon === 'bullet' && path.pts.length >= 4) {
+          // replay the killing shot: where it went and where it bounced
+          this.killPaths.push({ pts: path.pts.concat([e.x, e.y]), seat: e.killer, self, life: 0, max: 150 });
+        }
         if (fx) {
           this.explode(e.x, e.y, e.victim, 1);
-          const who = e.killer === e.victim ? '自爆' : '击毁';
-          this.floaters.push({ x: e.x, y: e.y - 18, text: who, color: SEAT_COLORS[e.killer], life: 0, max: 70 });
+          const text = nb > 0 ? (self ? `自爆 · 反弹 ×${nb}` : `反弹 ×${nb} 击毁`) : self ? '自爆' : '击毁';
+          this.floaters.push({ x: e.x, y: e.y - 20, text, color: SEAT_LIGHT[e.killer], life: 0, max: nb > 1 ? 110 : 80, big: nb > 1 && !self });
+        }
+        break;
+      }
+      case 'fizzle':
+        if (fx) {
+          for (let k = 0; k < 4; k++) this.particles.push({ k: 'smoke', x: e.x, y: e.y, vx: rnd(-0.35, 0.35), vy: rnd(-0.35, 0.35), life: 0, max: rnd(16, 26), size: rnd(1.5, 2.5), grow: 0.1, c: '#9aa49c' });
+          this.ricochet(e.x, e.y, 3);
+          this.ring(e.x, e.y, '#c9d2ca', 7, 10);
         }
         break;
       case 'mineBoom':
@@ -166,6 +199,8 @@ export class Stage {
       case 'roundStart':
         this.decals.length = 0;
         this.trails.clear();
+        this.paths.clear();
+        this.killPaths.length = 0;
         this.reveal = 0;
         for (const t of state.tanks) this.tankFx[t.seat] = { recoil: 0, odo: 0, spawn: 0, smoke: 0 };
         break;
@@ -173,11 +208,39 @@ export class Stage {
     }
   }
 
+  /** Full flight paths of straight-flying shots, with the bounce points reconstructed. */
+  trackPaths(state, now) {
+    for (const s of state.shots) {
+      if (s.kind === 'missile') continue;
+      let p = this.paths.get(s.id);
+      if (!p) {
+        const t = state.tanks[s.owner];
+        // the engine launches from the tank centre and traces out to the muzzle;
+        // if it already bounced on the way out, start the drawn path at the shell
+        const straight = s.kind !== 'piece' && Math.abs(((Math.atan2(s.y - t.y, s.x - t.x) * 4096 / TAU - s.h) % 4096 + 6144) % 4096 - 2048) < 8;
+        p = { pts: straight ? [t.x, t.y] : [s.x, s.y], h: s.h, x: s.x, y: s.y, seen: 0 };
+        this.paths.set(s.id, p);
+      } else if (s.h !== p.h) {
+        const b = bouncePoint(p.x, p.y, p.h, s.x, s.y, s.h, s.speed);
+        p.pts.push(b[0], b[1]);
+        p.h = s.h;
+      }
+      p.x = s.x; p.y = s.y; p.seen = 0;
+    }
+    // keep vanished shots a few ticks so this tick's kill event can still find them
+    for (const [id, p] of this.paths) if (!now.has(id) && ++p.seen > 3) this.paths.delete(id);
+  }
+
   // ------------------------------------------------------------ effect kit
 
   spark(x, y, color, speed = 2.5) {
     const a = rnd(0, TAU), v = rnd(0.4, 1) * speed;
     this.particles.push({ k: 'spark', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0, max: rnd(10, 22), size: rnd(1, 2), c: color, drag: 0.9 });
+  }
+  /** Wall hit: short white-hot sparks and a pinch of wall dust (no team colour: it's the wall reacting). */
+  ricochet(x, y, n) {
+    for (let k = 0; k < n; k++) this.spark(x, y, k % 2 ? '#fff4d6' : '#ffd29a', 2.4);
+    this.particles.push({ k: 'dust', x, y, vx: rnd(-0.2, 0.2), vy: rnd(-0.2, 0.2), life: 0, max: rnd(14, 22), size: rnd(1.5, 2.5), grow: 0.09, c: '#aab5ac' });
   }
   sparks(x, y, seat, n) { for (let k = 0; k < n; k++) this.spark(x, y, k % 2 ? '#fff4d6' : SEAT_LIGHT[seat] || '#fff', 2.8); }
   puff(x, y, seat) {
@@ -317,6 +380,7 @@ export class Stage {
     this.drawTanks(g, state, alpha, k);
     this.drawShots(g, state, alpha);
     this.drawBeams(g, state);
+    this.drawKillPaths(g, k);
     this.drawParticles(g, k);
     if (this.labels) this.drawLabels(g, state, alpha);
     this.drawFloaters(g, k);
@@ -331,13 +395,8 @@ export class Stage {
         g.beginPath(); g.arc(d.x, d.y, d.r, 0, TAU); g.fill();
       } else if (d.kind === 'wreck') {
         g.save();
-        g.translate(d.x, d.y); g.rotate(d.h * TAU / 4096);
-        g.fillStyle = '#2a2f2b';
-        roundRect(g, -HL + 1, -HW + 1, HL * 2 - 2, HW * 2 - 2, 4); g.fill();
-        g.fillStyle = SEAT_DARK[d.seat] + '88';
-        roundRect(g, -HL + 4, -HW + 4, HL * 2 - 8, HW * 2 - 8, 3); g.fill();
-        g.strokeStyle = '#111'; g.lineWidth = 1.5;
-        g.beginPath(); g.moveTo(-6, -4); g.lineTo(4, 6); g.moveTo(5, -6); g.lineTo(-3, 3); g.stroke();
+        g.translate(d.x, d.y);
+        drawTank(g, d.h * TAU / 4096, d.seat, 0, 0, true, d);
         g.restore();
         if (this.time - d.born < 6 && Math.random() < 0.25) {
           this.particles.push({ k: 'smoke', x: d.x + rnd(-5, 5), y: d.y + rnd(-5, 5), vx: rnd(-0.1, 0.25), vy: rnd(-0.35, -0.1), life: 0, max: rnd(40, 70), size: rnd(3, 5), grow: 0.12, c: '#4b524d', drag: 0.98 });
@@ -403,64 +462,31 @@ export class Stage {
       fxs.spawn = Math.min(1, fxs.spawn + 0.05 * k);
       fxs.recoil *= Math.pow(0.8, k);
       const a = h * TAU / 4096;
-      const sc = 0.6 + 0.4 * easeOut(fxs.spawn);
-      const col = SEAT_COLORS[t.seat], dark = SEAT_DARK[t.seat], light = SEAT_LIGHT[t.seat];
+      const sc = 0.7 + 0.3 * easeOut(fxs.spawn);
 
-      // spawn beacon
+      // spawn beacon: a ring that closes in on the tank
       if (fxs.spawn < 1) {
-        g.save(); g.globalCompositeOperation = 'lighter';
-        g.strokeStyle = col; g.globalAlpha = 1 - fxs.spawn; g.lineWidth = 2;
-        g.beginPath(); g.arc(x, y, 14 + 30 * fxs.spawn, 0, TAU); g.stroke();
+        g.save();
+        g.strokeStyle = hexA(SEAT_COLORS[t.seat], 0.8 * (1 - fxs.spawn)); g.lineWidth = 1.5;
+        g.beginPath(); g.arc(x, y, 16 + 26 * (1 - easeOut(fxs.spawn)), 0, TAU); g.stroke();
         g.restore();
       }
 
       g.save();
       g.translate(x, y);
-      // shadow
-      g.save(); g.translate(3, 4); g.rotate(a); g.scale(sc, sc);
-      g.fillStyle = '#0000008c'; roundRect(g, -HL - 1, -HW - 1, HL * 2 + 2, HW * 2 + 2, 5); g.fill();
-      g.restore();
-      g.rotate(a); g.scale(sc, sc);
-
-      // treads
-      for (const side of [-1, 1]) {
-        const ty = side * (HW - 3.2);
-        g.fillStyle = '#1b201d';
-        roundRect(g, -HL - 0.5, ty - 3.4, HL * 2 + 1, 6.8, 2.5); g.fill();
-        g.strokeStyle = '#3d4741'; g.lineWidth = 1;
-        g.beginPath();
-        const off = ((fxs.odo % 4) + 4) % 4;
-        for (let s = -HL + off; s < HL; s += 4) { g.moveTo(s, ty - 3); g.lineTo(s, ty + 3); }
-        g.stroke();
-      }
-      // hull
-      const hull = g.createLinearGradient(-HL, -HW, HL, HW);
-      hull.addColorStop(0, light); hull.addColorStop(0.35, col); hull.addColorStop(1, dark);
-      g.fillStyle = hull;
-      roundRect(g, -HL + 2, -HW + 4.5, HL * 2 - 4, HW * 2 - 9, 3.5); g.fill();
-      g.strokeStyle = '#0006'; g.lineWidth = 1; roundRect(g, -HL + 2, -HW + 4.5, HL * 2 - 4, HW * 2 - 9, 3.5); g.stroke();
-      // front plate highlight
-      g.fillStyle = '#ffffff30'; g.fillRect(HL - 6, -HW + 5.5, 3, HW * 2 - 11);
-      // barrel (with recoil)
-      const rec = fxs.recoil * 3.5;
-      g.fillStyle = '#222924';
-      roundRect(g, 2 - rec, -2.4, RULES.barrelLength - 1, 4.8, 1.5); g.fill();
-      g.fillStyle = dark;
-      roundRect(g, 3 - rec, -1.6, RULES.barrelLength - 3, 3.2, 1); g.fill();
-      g.fillStyle = '#2a312c'; g.fillRect(RULES.barrelLength - 1.5 - rec, -2.8, 3, 5.6);
-      // turret
-      const tur = g.createRadialGradient(-1.5, -1.5, 0.5, 0, 0, 7.5);
-      tur.addColorStop(0, light); tur.addColorStop(0.5, col); tur.addColorStop(1, dark);
-      g.fillStyle = tur; g.beginPath(); g.arc(0, 0, 7, 0, TAU); g.fill();
-      g.strokeStyle = '#0007'; g.lineWidth = 1; g.beginPath(); g.arc(0, 0, 7, 0, TAU); g.stroke();
-      // weapon indicator on the turret
+      g.scale(sc, sc);
+      drawTank(g, a, t.seat, fxs.odo, fxs.recoil, false);
+      // carried weapon: a small coloured lamp on the turret hatch
       const w = t.weapon || (t.burst > 0 ? 'gatling' : t.shellId ? 'frag' : null);
       if (w) {
+        const pulse = 0.55 + 0.45 * Math.sin(this.time * 7);
+        const lx = Math.cos(a) * -4 - Math.sin(a) * -2.2, ly = Math.sin(a) * -4 + Math.cos(a) * -2.2;
         g.save(); g.globalCompositeOperation = 'lighter';
-        const pulse = 0.6 + 0.4 * Math.sin(this.time * 8);
-        g.fillStyle = WEAPON_INFO[w].color; g.globalAlpha = pulse;
-        g.beginPath(); g.arc(0, 0, 3, 0, TAU); g.fill();
+        const lg = g.createRadialGradient(lx, ly, 0, lx, ly, 6);
+        lg.addColorStop(0, hexA(WEAPON_INFO[w].color, 0.9 * pulse)); lg.addColorStop(1, hexA(WEAPON_INFO[w].color, 0));
+        g.fillStyle = lg; g.beginPath(); g.arc(lx, ly, 6, 0, TAU); g.fill();
         g.restore();
+        g.fillStyle = WEAPON_INFO[w].color; g.beginPath(); g.arc(lx, ly, 1.7, 0, TAU); g.fill();
       }
       g.restore();
     }
@@ -468,51 +494,123 @@ export class Stage {
 
   drawShots(g, state, alpha) {
     g.save();
-    g.globalCompositeOperation = 'lighter';
     g.lineCap = 'round';
     for (const s of state.shots) {
       const p = this.prevShots.get(s.id);
       // interpolate only if no bounce happened (heading unchanged)
       const x = p && p.h === s.h ? p.x + (s.x - p.x) * alpha : s.x;
       const y = p && p.h === s.h ? p.y + (s.y - p.y) * alpha : s.y;
-      const col = s.kind === 'piece' ? '#ffb347' : SEAT_COLORS[s.owner];
-      const tr = this.trails.get(s.id);
-      if (tr && tr.length >= 4 && s.kind !== 'missile') {
-        const n = tr.length / 2;
-        for (let i = 1; i < n; i++) {
-          const f = i / n;
-          g.strokeStyle = hexA(col, 0.55 * f * f);
-          g.lineWidth = s.r * (0.6 + 1.2 * f);
-          g.beginPath(); g.moveTo(tr[(i - 1) * 2], tr[(i - 1) * 2 + 1]);
-          g.lineTo(i === n - 1 ? x : tr[i * 2], i === n - 1 ? y : tr[i * 2 + 1]);
-          g.stroke();
-        }
-      }
+
       if (s.kind === 'missile') {
-        g.restore(); g.save();
+        g.save();
         g.translate(x, y); g.rotate(s.h * TAU / 4096);
+        g.fillStyle = '#0007'; g.beginPath(); g.ellipse(1.5, 2.5, 7, 3, 0, 0, TAU); g.fill();
         g.fillStyle = '#d9e4dc'; g.beginPath(); g.moveTo(8, 0); g.lineTo(-5, -3.2); g.lineTo(-5, 3.2); g.closePath(); g.fill();
+        g.strokeStyle = '#1a201c'; g.lineWidth = 0.8; g.stroke();
         g.fillStyle = SEAT_COLORS[s.owner]; g.fillRect(-6, -3.6, 3, 7.2);
         g.globalCompositeOperation = 'lighter';
         const fl = g.createRadialGradient(-8, 0, 0, -8, 0, 7);
         fl.addColorStop(0, '#fff3c4'); fl.addColorStop(0.4, '#ff9f43aa'); fl.addColorStop(1, '#ff6b0000');
-        g.fillStyle = fl; g.beginPath(); g.arc(-8, 0, 7 + Math.random() * 2, 0, TAU); g.fill();
-        g.restore(); g.save(); g.globalCompositeOperation = 'lighter'; g.lineCap = 'round';
+        g.fillStyle = fl; g.beginPath(); g.arc(-8, 0, 6 + Math.random() * 2, 0, TAU); g.fill();
+        g.restore();
         continue;
       }
-      const glowR = s.kind === 'frag' ? 14 : s.r * 3.2;
-      const gl = g.createRadialGradient(x, y, 0, x, y, glowR);
-      gl.addColorStop(0, hexA(col, 0.8)); gl.addColorStop(1, hexA(col, 0));
-      g.fillStyle = gl; g.beginPath(); g.arc(x, y, glowR, 0, TAU); g.fill();
-      g.fillStyle = s.kind === 'frag' ? '#ffd8a8' : '#fffaf0';
-      g.beginPath(); g.arc(x, y, s.kind === 'frag' ? s.r * 0.9 : s.r * 0.75, 0, TAU); g.fill();
-      if (s.kind === 'frag') {
-        const pr = (this.time * 3) % 1;
-        g.strokeStyle = hexA('#ffb347', 0.6 * (1 - pr)); g.lineWidth = 1.2;
-        g.beginPath(); g.arc(x, y, s.r + 3 + pr * 10, 0, TAU); g.stroke();
+
+      const piece = s.kind === 'piece', frag = s.kind === 'frag', gat = s.kind === 'gatling';
+      const tone = piece ? '#ffb347' : gat ? '#ffd166' : SEAT_LIGHT[s.owner];
+      const r = piece ? s.r * 0.9 : gat ? s.r : frag ? s.r * 0.95 : s.r * 0.92;
+
+      // motion streak: a short tapered smear behind the shell (normal blending, no glow)
+      const tr = this.trails.get(s.id);
+      if (tr && tr.length >= 4) {
+        const n = tr.length / 2;
+        for (let i = 1; i < n; i++) {
+          const f = i / n;
+          const x0 = tr[(i - 1) * 2], y0 = tr[(i - 1) * 2 + 1];
+          const x1 = i === n - 1 ? x : tr[i * 2], y1 = i === n - 1 ? y : tr[i * 2 + 1];
+          g.strokeStyle = hexA(tone, 0.28 * f * f);
+          g.lineWidth = r * 2 * (0.25 + 0.75 * f);
+          g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
+        }
+      }
+
+      // last leg of a capped bullet: it flickers, the next wall absorbs it
+      const lastLeg = s.kind === 'bullet' && s.bounces === 0;
+      const vis = lastLeg ? 0.55 + 0.45 * (Math.sin(this.time * 26) > 0 ? 1 : 0) : 1;
+
+      // contact shadow (shells fly just above the floor)
+      g.fillStyle = hexA('#000000', 0.45 * vis);
+      g.beginPath(); g.arc(x + 1.3, y + 1.9, r, 0, TAU); g.fill();
+      // shell: dark rim, team-tinted body, one specular glint from the top-left light
+      g.globalAlpha = vis;
+      g.fillStyle = '#0e1411';
+      g.beginPath(); g.arc(x, y, r + 0.7, 0, TAU); g.fill();
+      const body = g.createRadialGradient(x - r * 0.35, y - r * 0.35, r * 0.1, x, y, r);
+      body.addColorStop(0, '#ffffff'); body.addColorStop(0.45, tone); body.addColorStop(1, piece || gat ? tone : SEAT_MID[s.owner]);
+      g.fillStyle = frag ? '#2a302c' : body;
+      g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
+      if (frag) {
+        // fused shell: dark casing, blinking fuse lamp, armed ring
+        const blink = Math.sin(this.time * 14) > 0;
+        g.fillStyle = blink ? '#ffb347' : '#7a4a1c';
+        g.beginPath(); g.arc(x, y, r * 0.42, 0, TAU); g.fill();
+        const pr = (this.time * 2.4) % 1;
+        g.strokeStyle = hexA('#ffb347', 0.5 * (1 - pr)); g.lineWidth = 1;
+        g.beginPath(); g.arc(x, y, r + 2 + pr * 9, 0, TAU); g.stroke();
+      }
+      g.globalAlpha = 1;
+    }
+    g.restore();
+  }
+
+  /** Recent bounce kills: the shot's whole path, bounce points numbered, fading out. */
+  drawKillPaths(g, k) {
+    if (!this.killPaths.length) return;
+    const keep = [];
+    g.save();
+    g.lineJoin = 'round'; g.lineCap = 'round';
+    for (const kp of this.killPaths) {
+      kp.life += k;
+      if (kp.life >= kp.max) continue;
+      keep.push(kp);
+      const t = kp.life / kp.max;
+      const fade = t < 0.08 ? t / 0.08 : 1 - Math.max(0, (t - 0.55) / 0.45);
+      const col = SEAT_LIGHT[kp.seat];
+      const pts = kp.pts;
+      // draw-on: the line races from the muzzle to the victim during the first 30%
+      let len = 0;
+      for (let i = 2; i < pts.length; i += 2) len += Math.hypot(pts[i] - pts[i - 2], pts[i + 1] - pts[i - 1]);
+      let budget = len * Math.min(1, t / 0.3);
+      g.beginPath(); g.moveTo(pts[0], pts[1]);
+      let ex = pts[0], ey = pts[1];
+      for (let i = 2; i < pts.length && budget > 0; i += 2) {
+        const sl = Math.hypot(pts[i] - pts[i - 2], pts[i + 1] - pts[i - 1]);
+        const f = Math.min(1, budget / (sl || 1));
+        ex = pts[i - 2] + (pts[i] - pts[i - 2]) * f; ey = pts[i - 1] + (pts[i + 1] - pts[i - 1]) * f;
+        g.lineTo(ex, ey);
+        budget -= sl;
+      }
+      g.setLineDash([]);
+      g.strokeStyle = hexA('#000000', 0.35 * fade); g.lineWidth = 3.2; g.stroke();
+      g.setLineDash([5, 4]);
+      g.strokeStyle = hexA(col, 0.85 * fade); g.lineWidth = 1.4; g.stroke();
+      g.setLineDash([]);
+      // origin dot + numbered bounce points (only those already reached)
+      g.fillStyle = hexA(col, fade); g.beginPath(); g.arc(pts[0], pts[1], 2, 0, TAU); g.fill();
+      g.font = '700 6.5px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      let walked = 0;
+      const reach = len * Math.min(1, t / 0.3);
+      for (let i = 2, n = 1; i < pts.length - 2; i += 2, n++) {
+        walked += Math.hypot(pts[i] - pts[i - 2], pts[i + 1] - pts[i - 1]);
+        if (walked > reach + 0.01) break;
+        const bx = pts[i], by = pts[i + 1];
+        g.fillStyle = hexA('#0e1411', 0.9 * fade); g.beginPath(); g.arc(bx, by, 5, 0, TAU); g.fill();
+        g.strokeStyle = hexA(col, fade); g.lineWidth = 1.2; g.beginPath(); g.arc(bx, by, 5, 0, TAU); g.stroke();
+        g.fillStyle = hexA(col, fade); g.fillText(String(n), bx, by + 0.3);
       }
     }
     g.restore();
+    this.killPaths = keep;
   }
 
   drawBeams(g, state) {
@@ -608,12 +706,14 @@ export class Stage {
   drawFloaters(g, k) {
     const out = [];
     g.save();
-    g.font = '700 11px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
     for (const f of this.floaters) {
       f.life += k;
       if (f.life >= f.max) continue;
       const t = f.life / f.max;
-      g.globalAlpha = t < 0.15 ? t / 0.15 : 1 - Math.max(0, (t - 0.6) / 0.4);
+      const pop = f.big ? 1 + 0.35 * Math.max(0, 1 - t / 0.12) : 1;
+      g.font = `700 ${(f.big ? 13 : 10.5) * pop}px system-ui, sans-serif`;
+      g.globalAlpha = t < 0.12 ? t / 0.12 : 1 - Math.max(0, (t - 0.6) / 0.4);
       g.fillStyle = '#0009'; g.fillText(f.text, f.x + 1, f.y - t * 16 + 1);
       g.fillStyle = f.color; g.fillText(f.text, f.x, f.y - t * 16);
       out.push(f);
@@ -624,6 +724,143 @@ export class Stage {
 }
 
 // ---------------------------------------------------------------- helpers
+
+/** A wreck remembers where its turret landed (blown off, rotated) and how charred it is. */
+function wreckDecal(x, y, h, seat, born) {
+  const ang = rnd(0, TAU), dist = rnd(9, 15);
+  return { kind: 'wreck', x, y, h, seat, born, tx: Math.cos(ang) * dist, ty: Math.sin(ang) * dist, tr: rnd(-1.6, 1.6) };
+}
+
+/** Light comes from the top-left of the screen: return a local-space gradient axis for rotation a. */
+function lightAxis(a, len) {
+  // world direction (-1,-1)/sqrt2 rotated into the tank's frame
+  const c = Math.cos(-a), s = Math.sin(-a), wx = -Math.SQRT1_2, wy = -Math.SQRT1_2;
+  const lx = wx * c - wy * s, ly = wx * s + wy * c;
+  return [lx * len, ly * len, -lx * len, -ly * len];
+}
+
+/**
+ * Top-down tank, facing +x after rotation a, origin at the hull centre.
+ * Proportions follow the hitbox (tankLength x tankWidth): two track runs, a
+ * hull with a sloped glacis and an engine deck, a low turret set slightly
+ * back, a barrel with a muzzle brake. wreck = charred colours, turret blown off.
+ */
+function drawTank(g, a, seat, odo, recoil, wreck, d) {
+  const col = wreck ? '#3b3f3b' : SEAT_COLORS[seat];
+  const mid = wreck ? '#2e322f' : SEAT_MID[seat];
+  const dark = wreck ? '#1d201e' : SEAT_DARK[seat];
+  const light = wreck ? '#4a4f4a' : SEAT_LIGHT[seat];
+
+  // soft contact shadow, world-space offset (light from top-left)
+  g.save();
+  g.translate(2.2, 3.2); g.rotate(a);
+  g.fillStyle = '#00000038'; roundRect(g, -HL - 1.5, -HW - 1.5, HL * 2 + 3, HW * 2 + 3, 6); g.fill();
+  g.fillStyle = '#00000055'; roundRect(g, -HL, -HW, HL * 2, HW * 2, 4); g.fill();
+  g.restore();
+
+  g.save();
+  g.rotate(a);
+  const TW = 5.6; // track width
+  // tracks
+  for (const side of [-1, 1]) {
+    const y0 = side < 0 ? -HW : HW - TW;
+    g.fillStyle = wreck ? '#151716' : '#161a18';
+    roundRect(g, -HL, y0, HL * 2, TW, 2.4); g.fill();
+    g.save();
+    roundRect(g, -HL, y0, HL * 2, TW, 2.4); g.clip();
+    g.fillStyle = wreck ? '#262927' : '#353d38';
+    const off = ((odo % 3.2) + 3.2) % 3.2;
+    for (let xx = -HL - 3.2 + off; xx < HL; xx += 3.2) g.fillRect(xx, y0 + 0.7, 1.7, TW - 1.4);
+    g.restore();
+  }
+  // hull: sloped front corners, rounded rear
+  const x0 = -HL + 1, x1 = HL - 1, y0 = -HW + 3.2, y1 = HW - 3.2, ch = 3.4;
+  const hull = () => {
+    g.beginPath();
+    g.moveTo(x0 + 2, y0);
+    g.lineTo(x1 - ch, y0); g.lineTo(x1, y0 + ch);
+    g.lineTo(x1, y1 - ch); g.lineTo(x1 - ch, y1);
+    g.lineTo(x0 + 2, y1); g.quadraticCurveTo(x0, y1, x0, y1 - 2);
+    g.lineTo(x0, y0 + 2); g.quadraticCurveTo(x0, y0, x0 + 2, y0);
+    g.closePath();
+  };
+  const [ax, ay, bx, by] = lightAxis(a, HL);
+  const hg = g.createLinearGradient(ax, ay, bx, by);
+  hg.addColorStop(0, light); hg.addColorStop(0.45, col); hg.addColorStop(1, mid);
+  hull(); g.fillStyle = hg; g.fill();
+  g.strokeStyle = dark; g.lineWidth = 0.9; g.stroke();
+  // glacis plate line + engine deck slats
+  g.strokeStyle = hexA('#000000', wreck ? 0.35 : 0.22); g.lineWidth = 0.8;
+  g.beginPath(); g.moveTo(x1 - ch - 1.5, y0 + 1.2); g.lineTo(x1 - ch - 1.5, y1 - 1.2); g.stroke();
+  for (let i = 0; i < 3; i++) { const xx = x0 + 2.6 + i * 1.9; g.beginPath(); g.moveTo(xx, -4.6); g.lineTo(xx, 4.6); g.stroke(); }
+
+  if (wreck) {
+    // a trace of team paint survives, so you can still tell whose wreck it is
+    hull(); g.fillStyle = hexA(SEAT_DARK[seat], 0.4); g.fill();
+    // scorched cracks; the turret lies where the blast threw it
+    g.strokeStyle = '#0b0d0c'; g.lineWidth = 1.2;
+    g.beginPath(); g.moveTo(-5, -3); g.lineTo(1, 1); g.lineTo(-1, 5); g.moveTo(4, -5); g.lineTo(2, 0); g.stroke();
+    g.restore();
+    if (d) {
+      g.save();
+      g.translate(d.tx, d.ty); g.rotate(a + d.tr);
+      drawTurret(g, a + d.tr, '#2c302d', '#373b38', '#181a19', 0, true);
+      g.restore();
+    }
+    return;
+  }
+  // barrel + turret (turret drawn over the barrel root)
+  g.restore();
+  g.save();
+  g.rotate(a);
+  drawTurret(g, a, col, light, dark, recoil, false, mid);
+  g.restore();
+}
+
+function drawTurret(g, a, col, light, dark, recoil, wreck, mid = dark) {
+  const rec = recoil * 3.2;
+  const bl = RULES.barrelLength;
+  // barrel: gunmetal tube with a top highlight, muzzle brake at the tip
+  g.fillStyle = '#121614';
+  roundRect(g, 2 - rec, -2.1, bl - 1.5, 4.2, 1.2); g.fill();
+  g.fillStyle = wreck ? '#2a2d2b' : '#4a534d';
+  roundRect(g, 2.6 - rec, -1.5, bl - 2.7, 3, 1); g.fill();
+  g.fillStyle = hexA('#ffffff', wreck ? 0.06 : 0.18);
+  g.fillRect(3 - rec, -1.3, bl - 4, 0.8);
+  g.fillStyle = '#121614';
+  roundRect(g, bl - 3.2 - rec, -2.7, 3.6, 5.4, 1); g.fill();
+  g.fillStyle = wreck ? '#2a2d2b' : '#3b433e';
+  g.fillRect(bl - 2.6 - rec, -2.1, 2.4, 4.2);
+  // turret: low rounded block set back from centre, world-lit bevel
+  const tx = -2.4, tw = 12.6, th = 11.4;
+  const [ax, ay, bx, by] = lightAxis(a, 7);
+  const tg = g.createLinearGradient(ax + tx, ay, bx + tx, by);
+  tg.addColorStop(0, light); tg.addColorStop(0.5, col); tg.addColorStop(1, mid);
+  g.fillStyle = '#0000004d'; roundRect(g, tx - tw / 2 + 0.8, -th / 2 + 1.1, tw, th, 3.6); g.fill();
+  g.fillStyle = tg; roundRect(g, tx - tw / 2, -th / 2, tw, th, 3.6); g.fill();
+  g.strokeStyle = dark; g.lineWidth = 0.9; roundRect(g, tx - tw / 2, -th / 2, tw, th, 3.6); g.stroke();
+  // mantlet where the barrel enters, and the commander's hatch
+  g.fillStyle = hexA('#000000', 0.25); g.fillRect(tx + tw / 2 - 1.6, -2.6, 1.6, 5.2);
+  g.strokeStyle = hexA('#000000', 0.3); g.lineWidth = 0.8;
+  g.beginPath(); g.arc(tx - 1.6, -2.2, 2, 0, TAU); g.stroke();
+}
+
+/**
+ * Reconstruct where a shot bounced between two ticks: intersect the incoming ray
+ * (from the previous position along the old heading) with the outgoing ray traced
+ * back from the new position. Head-on reversals fall back to the travel distance.
+ */
+function bouncePoint(px, py, ph, sx, sy, sh, speed) {
+  const dx0 = COS[ph], dy0 = SIN[ph], dx1 = COS[sh], dy1 = SIN[sh];
+  const ex = sx - px, ey = sy - py;
+  const den = dx0 * dy1 - dy0 * dx1;
+  if (Math.abs(den) > 0.08) {
+    const t = (ex * dy1 - ey * dx1) / den;
+    if (t >= -0.5 && t <= speed + 0.5) return [px + dx0 * t, py + dy0 * t];
+  }
+  const along = (speed + ex * dx0 + ey * dy0) / 2;
+  return [px + dx0 * along, py + dy0 * along];
+}
 
 function roundRect(g, x, y, w, h, r) {
   g.beginPath();

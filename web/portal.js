@@ -112,8 +112,14 @@ async function heroStage() {
     try {
       if (!list.length) list = ((await getJson('/api/maze/duel/matches?limit=12')).matches || []).filter((m) => m.playable);
       if (!list.length) { setTimeout(next, 3000); return; }
-      // 优先挑回合多、击杀多的对局：首页要好看
-      list.sort((a, b) => b.kills - a.kills);
+      // 首页要好看：互相击杀、反弹击杀、比分接近的排前面，一方一直自爆的排后面
+      const fun = (m) => {
+        const f = m.seats.map((s) => s.fight || { kills: 0, bounceKills: 0, selfKills: 0 });
+        const sum = (k) => f.reduce((a, x) => a + x[k], 0);
+        const sc = [...m.scores].sort((a, b) => b - a);
+        return sum('kills') + 2 * sum('bounceKills') - 0.8 * sum('selfKills') + 5 * (1 - (sc[0] - sc[1]) / Math.max(1, m.roundResults.length));
+      };
+      list.sort((a, b) => fun(b) - fun(a));
       const pick = list.shift();
       const data = await getJson(`/api/maze/replay?id=${encodeURIComponent(pick.id)}`);
       player = new ReplayPlayer(data.replay);

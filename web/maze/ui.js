@@ -49,7 +49,7 @@ async function refresh({ keepPlaying = true } = {}) {
   renderRoster();
   renderSeatPick();
   if (!keepPlaying || !app.current || app.current.mode !== app.mode) {
-    const first = app.matches.find((m) => m.playable);
+    const first = playlist()[0]; // 先放最好看的一局
     if (first) playMatch(first.id); else showEmpty(true);
   }
   // seeding still running on a fresh server: poll until it settles
@@ -73,6 +73,24 @@ function sparkline(hist) {
   return `<svg class="spark" viewBox="0 -1 96 27" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="${up ? 'var(--green)' : 'var(--accent)'}" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
 }
 
+/**
+ * 一局好不好看：互相击杀多、靠反弹打中的多、比分咬得紧就好看；
+ * 一方一直自爆（弱 bot 送分）就难看。只用来排播放顺序，不影响榜单。
+ */
+export function excitement(m) {
+  const f = m.seats.map((s) => s.fight || { kills: 0, bounceKills: 0, selfKills: 0 });
+  const kills = f.reduce((a, x) => a + x.kills, 0);
+  const bounce = f.reduce((a, x) => a + x.bounceKills, 0);
+  const self = f.reduce((a, x) => a + x.selfKills, 0);
+  const sorted = [...m.scores].sort((a, b) => b - a);
+  const close = 1 - (sorted[0] - (sorted[1] || 0)) / Math.max(1, m.roundResults.length);
+  const names = new Set(m.seats.map((s) => s.bot));
+  return kills + 2 * bounce - 0.8 * self + 5 * close + (names.size > 1 ? 1 : -3);
+}
+function playlist() {
+  return app.matches.filter((m) => m.playable).map((m) => ({ m, x: excitement(m) })).sort((a, b) => b.x - a.x).map((e) => e.m);
+}
+
 function botMeta(id) { return app.roster.find((b) => b.id === id) || { name: id, title: '', tier: '' }; }
 
 function renderRanking() {
@@ -81,9 +99,10 @@ function renderRanking() {
   $('rank-aside').textContent = duel
     ? 'Elo（K=24，起始 1500，按时间顺序结算）· 胜率按整场，回合胜率按回合'
     : '每局按比分排名次，第 1–4 名记 3/2/1/0 分，取平均 · 同一 bot 可同时坐多席';
+  const styleHead = '<th title="击杀里靠撞墙反弹打中的比例 · 阵亡里被自己子弹打死的比例 · 平均每局击杀">打法</th>';
   $('rank-head').innerHTML = duel
-    ? '<tr><th>#</th><th>选手</th><th>Elo</th><th>走势</th><th>胜 / 平 / 负</th><th>胜率</th><th>回合胜率</th><th>平均耗时</th></tr>'
-    : '<tr><th>#</th><th>选手</th><th>平均积分</th><th>头名</th><th>席次</th><th>积分率</th><th>回合胜率</th><th>平均耗时</th></tr>';
+    ? `<tr><th>#</th><th>选手</th><th>Elo</th><th>走势</th><th>胜 / 平 / 负</th><th>胜率</th>${styleHead}<th>平均耗时</th></tr>`
+    : `<tr><th>#</th><th>选手</th><th>平均积分</th><th>头名</th><th>席次</th><th>积分率</th>${styleHead}<th>平均耗时</th></tr>`;
   const rows = app.state.standings;
   if (!rows.length) {
     $('rank-body').innerHTML = `<tr><td class="empty-cell" colspan="8">${app.state.queue.pending ? '种子对局正在后台计算…' : '还没有对局，去「现场开打」打一局。'}</td></tr>`;
@@ -92,16 +111,28 @@ function renderRanking() {
   $('rank-body').innerHTML = rows.map((r, i) => {
     const m = botMeta(r.id);
     const who = `<td class="who"><b>${esc(r.name)}<span class="tier">${esc(m.tier || '')}</span></b><small>${esc(m.title || '')}</small></td>`;
+    const style = styleCell(r);
     if (duel) {
       return `<tr><td class="pos">${i + 1}</td>${who}<td class="big num">${r.rating}</td><td>${sparkline(r.history)}</td>
         <td class="wdl num"><b>${r.wins}</b> / ${r.draws} / ${r.losses}</td>
-        <td><div class="bar"><span><i style="width:${r.winRate * 100}%"></i></span><em>${pct(r.winRate)}</em></div></td>
-        <td class="num">${pct(r.roundRate)}</td><td class="num">${r.avgMs.toFixed(3)} ms</td></tr>`;
+        <td><div class="bar"><span><i style="width:${r.winRate * 100}%"></i></span><em>${pct(r.winRate)}</em></div><small class="sub">回合 ${pct(r.roundRate)}</small></td>
+        ${style}<td class="num">${r.avgMs.toFixed(3)} ms</td></tr>`;
     }
     return `<tr><td class="pos">${i + 1}</td>${who}<td class="big num">${r.avgPoints.toFixed(2)}</td><td class="num">${r.firsts}</td><td class="num">${r.played}</td>
-      <td><div class="bar"><span><i style="width:${(r.avgPoints / 3) * 100}%"></i></span><em>${pct(r.avgPoints / 3)}</em></div></td>
-      <td class="num">${pct(r.roundRate)}</td><td class="num">${r.avgMs.toFixed(3)} ms</td></tr>`;
+      <td><div class="bar"><span><i style="width:${(r.avgPoints / 3) * 100}%"></i></span><em>${pct(r.avgPoints / 3)}</em></div><small class="sub">回合 ${pct(r.roundRate)}</small></td>
+      ${style}<td class="num">${r.avgMs.toFixed(3)} ms</td></tr>`;
   }).join('');
+}
+
+/** 打法指纹：赢法比胜率更能看出算法差别（算反弹的、冲脸的、乱打自爆的）。 */
+function styleCell(r) {
+  if (r.bounceShare === undefined) return '<td class="style-cell">—</td>';
+  const p0 = (x) => `${Math.round(x * 100)}%`;
+  const few = r.killsPerMatch * r.played < 5; // 击杀太少，比例没有意义
+  return `<td class="style-cell"><div class="style">
+    <span class="st-bounce" title="击杀里靠撞墙反弹打中的比例"><i style="width:${few ? 0 : r.bounceShare * 100}%"></i><em>反弹击杀 <b>${few ? '—' : p0(r.bounceShare)}</b></em></span>
+    <span class="st-self${r.selfShare > 0.4 ? ' warn' : ''}" title="阵亡里被自己子弹打死的比例"><i style="width:${r.selfShare * 100}%"></i><em>自爆 <b>${p0(r.selfShare)}</b></em></span>
+  </div><small class="sub">每局击杀 ${r.killsPerMatch.toFixed(1)}</small></td>`;
 }
 
 function ago(iso) {
@@ -121,10 +152,16 @@ function renderMatches() {
     return `<button type="button" class="mcard${app.current && app.current.id === m.id ? ' playing' : ''}" data-id="${m.id}" ${m.playable ? '' : 'disabled title="回放已回收"'}>
       <div class="mc-top"><span>${ago(m.at)}${m.auto ? ' · 种子局' : ''}</span><span class="num">#${esc(String(m.seed))}</span></div>
       ${rows}
-      <div class="mc-foot"><span>${m.roundResults.length} 回合</span><span>${m.kills} 击杀</span><span>${(m.ticks / TPS).toFixed(0)} 秒</span>${timeouts ? `<span>${timeouts} 超时</span>` : ''}</div>
+      <div class="mc-foot"><span>${m.roundResults.length} 回合</span>${cardKills(m)}<span>${(m.ticks / TPS).toFixed(0)} 秒</span>${timeouts ? `<span>${timeouts} 超时</span>` : ''}</div>
     </button>`;
   }).join('');
   for (const b of grid.querySelectorAll('.mcard')) b.addEventListener('click', () => { playMatch(b.dataset.id); $('stage-wrap').scrollIntoView({ behavior: 'smooth', block: 'center' }); });
+}
+
+function cardKills(m) {
+  if (!m.seats.every((s) => s.fight)) return `<span>${m.kills} 击杀</span>`;
+  const k = m.seats.reduce((a, s) => a + s.fight.kills, 0), b = m.seats.reduce((a, s) => a + s.fight.bounceKills, 0), sk = m.seats.reduce((a, s) => a + s.fight.selfKills, 0);
+  return `<span>${k} 击杀${b ? ` · <b class="gold">⟲${b}</b>` : ''}</span>${sk ? `<span>${sk} 自爆</span>` : ''}`;
 }
 
 function renderRoster() {
@@ -187,6 +224,14 @@ function renderMatchPanel() {
   v.classList.toggle('bad', !p.timeline.verified);
   v.textContent = p.timeline.verified ? '✓ 哈希校验通过' : `✗ ${p.timeline.reason}`;
   v.title = p.timeline.verified ? '浏览器重算的每个检查点和终局哈希都与服务器一致' : '';
+  // 本局打法：谁靠反弹、谁在自爆，一眼看出来
+  const f = m.seats.map(() => ({ k: 0, b: 0, s: 0 }));
+  for (const k of p.timeline.kills) {
+    if (k.killer === k.victim) f[k.victim].s++;
+    else { f[k.killer].k++; if (k.weapon === 'bullet' && k.bounces > 0) f[k.killer].b++; }
+  }
+  $('mp-fight').innerHTML = m.seats.map((s, i) => `<li style="--seat:${SEAT_COLORS[i]}"><i></i><b>${esc(s.name)}</b>
+    <span>击杀 <em>${f[i].k}</em></span><span>反弹 <em>${f[i].b}</em></span><span${f[i].s ? ' class="warn"' : ''}>自爆 <em>${f[i].s}</em></span></li>`).join('');
   $('mp-rounds').innerHTML = p.timeline.rounds.map((r, i) => {
     const col = r.winner === null ? 'var(--line-strong)' : SEAT_COLORS[r.winner];
     const tip = r.winner === null ? (r.reason === 'timeout' ? '超时平局' : '同归于尽') : `${m.seats[r.winner].name} 胜`;
@@ -229,9 +274,12 @@ function feed(e, tick) {
   const m = app.current;
   const li = document.createElement('li');
   const k = m.seats[e.killer].name, v = m.seats[e.victim].name;
+  const nb = (e.weapon === 'bullet' || e.weapon === 'laser') ? e.bounces || 0 : 0;
+  const badge = nb ? `<span class="bn" title="撞墙反弹 ${nb} 次后命中">⟲${nb}</span>` : '';
   li.innerHTML = e.killer === e.victim
-    ? `<b style="color:${SEAT_COLORS[e.victim]}">${esc(v)}</b><span class="w">被自己的${WEAPON_NAME[e.weapon] || e.weapon}击中</span>`
-    : `<b style="color:${SEAT_COLORS[e.killer]}">${esc(k)}</b><span class="w">${WEAPON_NAME[e.weapon] || e.weapon} ▸</span><b style="color:${SEAT_COLORS[e.victim]}">${esc(v)}</b>`;
+    ? `<b style="color:${SEAT_COLORS[e.victim]}">${esc(v)}</b><span class="w">被自己的${WEAPON_NAME[e.weapon] || e.weapon}击中</span>${badge}`
+    : `<b style="color:${SEAT_COLORS[e.killer]}">${esc(k)}</b><span class="w">${WEAPON_NAME[e.weapon] || e.weapon}${badge} ▸</span><b style="color:${SEAT_COLORS[e.victim]}">${esc(v)}</b>`;
+  if (nb >= 2 && e.killer !== e.victim) li.classList.add('hot');
   li.addEventListener('click', () => jump(Math.max(0, tick - TPS * 2)));
   const list = $('feed');
   list.prepend(li);
@@ -307,7 +355,7 @@ function frame(t) {
 }
 
 function nextMatch() {
-  const list = app.matches.filter((m) => m.playable);
+  const list = playlist();
   if (!list.length) return;
   const i = list.findIndex((m) => app.current && m.id === app.current.id);
   playMatch(list[(i + 1) % list.length].id);

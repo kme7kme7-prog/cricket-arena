@@ -36,7 +36,7 @@ export class ReplayPlayer {
       for (let i = 0; i < this.players; i++) acts[i] = this.acts[i][t];
       const evs = step(st, acts);
       for (const e of evs) {
-        if (e.type === 'kill') this.timeline.kills.push({ tick: st.tick, victim: e.victim, killer: e.killer, weapon: e.weapon });
+        if (e.type === 'kill') this.timeline.kills.push({ tick: st.tick, victim: e.victim, killer: e.killer, weapon: e.weapon, bounces: e.bounces || 0 });
         else if (e.type === 'roundEnd') {
           const r = this.timeline.rounds[this.timeline.rounds.length - 1];
           r.end = st.tick; r.winner = e.winner; r.reason = e.reason;
