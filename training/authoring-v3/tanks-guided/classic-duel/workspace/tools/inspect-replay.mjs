@@ -4,7 +4,7 @@ import zlib from 'node:zlib';
 import * as D from '../engine/driver.mjs';
 
 function parseArgs(argv) {
-  const args = {seat: 0, turn: 0, every: 60, timeline: false, json: false};
+  const args = {seat: 0, turn: 0, every: 60, timeline: false, json: false, 'show-input': false};
   for (let i = 0; i < argv.length; i++) {
     if (!argv[i].startsWith('--')) continue;
     const raw = argv[i].slice(2);
@@ -16,11 +16,12 @@ function parseArgs(argv) {
     if (argv[i + 1] && !argv[i + 1].startsWith('--')) args[raw] = argv[++i];
     else args[raw] = true;
   }
-  if (!args.replay) throw new Error('用法: node tools/inspect-replay.mjs --replay <path> [--turn N] [--seat S] [--timeline] [--every N] [--json]');
+  if (!args.replay) throw new Error('用法: node tools/inspect-replay.mjs --replay <path> [--turn N] [--seat S] [--timeline] [--every N] [--show-input] [--json]');
   args.seat = Number(args.seat);
   args.turn = Number(args.turn);
   args.every = Number(args.every);
   args.timeline = !!args.timeline;
+  args.showInput = !!(args['show-input'] || args.showInput);
   args.json = !!args.json;
   return args;
 }
@@ -46,12 +47,17 @@ try {
     }
   } else {
     const view = D.viewFrame(replay, args.turn, args.seat);
-    if (args.json) console.log(JSON.stringify({meta: replay.meta, seat: args.seat, turn: args.turn, fingerprint: fp, view}, null, 2));
+    const input = args.showInput && typeof D.inspectInput === 'function' ? D.inspectInput(replay, args.turn, args.seat) : null;
+    if (args.json) console.log(JSON.stringify({meta: replay.meta, seat: args.seat, turn: args.turn, fingerprint: fp, view, ...(input ? {input} : {})}, null, 2));
     else {
       console.log('== ' + view.title + ' ==');
       console.log(view.summary);
       console.log(view.ascii);
       console.log('席 ' + args.seat + ' 指纹: ' + JSON.stringify(fp));
+      if (input) {
+        console.log('== 席 ' + args.seat + ' @' + args.turn + ' 实收状态（--show-input）==');
+        console.log(JSON.stringify(input, null, 2));
+      }
     }
   }
 } catch (error) {

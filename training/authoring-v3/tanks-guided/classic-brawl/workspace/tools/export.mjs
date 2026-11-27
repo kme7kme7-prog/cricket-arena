@@ -54,7 +54,7 @@ function pickReplays(dir, candidate) {
         const file = info ? path.join(path.dirname(entry.file), ...info.file.split('/')) : null;
         if (!file || !fs.existsSync(file)) continue;
         seen.add(kind);
-        chosen.push({kind, stage, seed: entry.report.seed, size: entry.report.size, id: game.id, file, game});
+        chosen.push({kind, stage, batch: entry.batch, seed: entry.report.seed, size: entry.report.size, id: game.id, file, game});
       }
     }
   }
@@ -154,7 +154,7 @@ function writePackage({entryName, dir, sha, cfg, readiness, missing, forced, tes
   const competitiveness = {
     challenge: summarizeRows(challengeReports),
     holdout: summarizeRows(holdoutRows),
-    note: '得分率是作者本机公开练习的两两比较得分，主持端会独立重跑；duel-guided v1.0 holdout 用候选派生种子覆盖 9 对手 × 3 尺寸 × 双席 rotate，不能跨作品直接比较。',
+    note: '得分率是作者本机公开练习的两两比较得分，主持端会独立重跑；holdout 用候选派生种子按 3 档 × 3 地图/组别 × 全席轮换，不能跨作品直接比较。',
   };
 
   const iteration = [];
@@ -190,6 +190,8 @@ function writePackage({entryName, dir, sha, cfg, readiness, missing, forced, tes
       .map(([k, b]) => k + ' ' + pct(b.rate)).join(' / '),
     '- 留出总体: ' + pct(competitiveness.holdout.rate) + '（' + competitiveness.holdout.games + ' 局，95% 噪声带 ±' +
       (competitiveness.holdout.noise_band_95 === null || competitiveness.holdout.noise_band_95 === undefined ? '-' : (competitiveness.holdout.noise_band_95 * 100).toFixed(1)) + ' 分）',
+    '- 留出分档（入门/中位线/强敌）: ' + pct(competitiveness.holdout.byTier?.rookie?.rate) + ' / ' +
+      pct(competitiveness.holdout.byTier?.midline?.rate) + ' / ' + pct(competitiveness.holdout.byTier?.strong?.rate),
     '- 逐陪练: ' + Object.entries(competitiveness.challenge.byOpponent).sort((a, b) => a[0] < b[0] ? -1 : 1)
       .map(([id, b]) => id + ' ' + pct(b.rate)).join('，'),
     '',
@@ -264,7 +266,7 @@ function writePackage({entryName, dir, sha, cfg, readiness, missing, forced, tes
   fs.mkdirSync(replayDir, {recursive: true});
   for (const item of pickReplays(dir, sha)) {
     const data = readReplay(item.file);
-    const name = item.stage + '-' + item.seed + '-' + item.size + '-' + item.id + '.json';
+    const name = item.kind + '-' + item.stage + '-' + (item.batch || (item.seed + '-' + item.size)) + '-' + item.id + '.json';
     const payload = {schema: 'cricket-arena/authoring-replay/1', source_sha256: sha, kind: item.kind,
       stage: item.stage, seed: item.seed, size: item.size, id: item.id, turns: data.turns,
       winner: data.winner, reason: data.reason, ranks: data.ranks, seats: data.seats,
@@ -359,6 +361,14 @@ function writePackage({entryName, dir, sha, cfg, readiness, missing, forced, tes
   if (fs.existsSync(latestFile)) {
     try { previous = readJson(latestFile); } catch { previous = null; }
   }
+  const tierBrief = summary => ({
+    games: summary?.games ?? 0,
+    rate: summary?.rate ?? null,
+    by_tier: Object.fromEntries(['rookie', 'midline', 'strong'].map(t => [t, {
+      games: summary?.byTier?.[t]?.games ?? 0,
+      rate: summary?.byTier?.[t]?.rate ?? null,
+    }])),
+  });
   const tmpLatest = latestFile + '.' + process.pid + '.tmp';
   fs.writeFileSync(tmpLatest, JSON.stringify({
     schema: 'cricket-arena/authoring-latest/1',
@@ -370,6 +380,8 @@ function writePackage({entryName, dir, sha, cfg, readiness, missing, forced, tes
     export_dir: path.relative(dir, finalExport).split(path.sep).join('/'),
     zip: path.relative(dir, zip).split(path.sep).join('/'),
     zip_sha256: zipSha,
+    challenge_summary: tierBrief(competitiveness.challenge),
+    holdout_summary: tierBrief(competitiveness.holdout),
     supersedes: previous && previous.source_sha256 !== sha ? previous.source_sha256 : null,
     note: '此文件指向当前有效导出；被 supersede 的旧导出只是历史记录，不应再作为交付候选。',
   }, null, 2) + '\n');

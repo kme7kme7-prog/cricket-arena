@@ -103,6 +103,8 @@ function rebuildMap(replay,tick){
   return base;
 }
 
+const DIR_ARROW=['↑','→','↓','←'];
+
 export function viewFrame(replay,tick,seat){
   const t=Math.max(0,Math.min(replay.frames.length-1,tick??0));
   const frame=replay.frames[t],map=rebuildMap(replay,t);
@@ -118,11 +120,31 @@ export function viewFrame(replay,tick,seat){
   }
   for(const b of frame.bullets||[])if(canvas[b.y])canvas[b.y][b.x]='•';
   const rows=canvas.map(r=>r.join('')).join('\n');
-  const me=SIDES[seat||0],tk=frame.tanks[me],sc=(replay.meta.scores||[])[seat||0];
+  const me=SIDES[seat||0],tk=frame.tanks[me];
   const summary='tick '+frame.tick+' | 席 '+(seat||0)+'('+me+') 命 '+tk.lives+' 甲 '+tk.hp+' | '+
-    SIDES.map(id=>id+':'+frame.tanks[id].lives+'命'+(frame.tanks[id].onField?'':' ×')).join(' ')+
-    ' | 缩圈 '+JSON.stringify(zone);
+    SIDES.map(id=>{
+      const ft=frame.tanks[id];
+      return id+':'+ft.lives+'命'+(ft.onField?`(${ft.x},${ft.y})${DIR_ARROW[ft.dir]||'?'}`:' ×');
+    }).join(' ')+
+    ' | dir:0↑1→2↓3← | 缩圈 '+JSON.stringify(zone);
   return {title:(replay.meta.seats||[]).join(' / ')+' @'+frame.tick,summary,ascii:rows};
+}
+
+export function inspectInput(replay,tick,seat){
+  const m=replay?.meta||{};
+  const moves=replay?.moves||[];
+  const target=Math.max(0,Math.min(Math.max(0,moves.length-1),tick??0));
+  const state=createBrawl(m.mapId,(m.seed||0)>>>0);
+  for(let t=0;t<target&&t<moves.length;t++){
+    const actions=Object.fromEntries(SIDES.map((id,i)=>[id,moves[t][i]]));
+    const stepped=stepBrawl(state,actions);
+    if(stepped.end)break;
+    state.tick+=1;
+  }
+  const s=seat||0;
+  const view=buildBrawlPlayerState(state,SIDES[s]);
+  const {map,...rest}=view;
+  return {...rest,map:`${map.length}x${map[0].length} (omitted)`,chosenAction:moves[target]?.[s]??null};
 }
 
 export function timeline(replay,every=60){
@@ -152,7 +174,7 @@ export function fingerprint(replay,seat){
 }
 
 export function starterSource(){return `// 四人乱斗 bot：同步 decide(state) -> {move, fire, intent?}
-// move ∈ up/right/down/left/stay；state 含 self/radar/arena/scores，见 MECHANICS.md。
+// move ∈ up/right/down/left/stay；state 含 self/opponents/scoreboard/radar/arena，见 engine/API.md。
 const DIRS = ['up','right','down','left'];
 function decide(state) {
   const me = state.self, zone = state.arena && state.arena.safeZone;

@@ -80,14 +80,21 @@ function scoring(){
   }catch{return {};}
 }
 
-// 战斗指纹：击杀/反弹击杀/自爆/超时回合（供计分 tiebreak、feedback、check-bot）。
+// 战斗指纹：击杀/反弹击杀/自爆（含武器细分）/超时回合（供计分 tiebreak、feedback、check-bot）。
 export function fightStats(events,n=SEATS){
-  const out=Array.from({length:n},()=>({kills:0,bounceKills:0,selfDeaths:0,deaths:0,timeoutRounds:0,rounds:0}));
+  const out=Array.from({length:n},()=>({kills:0,bounceKills:0,selfDeaths:0,
+    selfByWeapon:{bullet:0,gatling:0,laser:0,missile:0,mine:0,frag:0,other:0},
+    deaths:0,timeoutRounds:0,rounds:0}));
   for(const e of events){
     const kind=e.type||e.kind;
     if(kind==='kill'){
       out[e.victim].deaths++;
-      if(e.killer===e.victim)out[e.victim].selfDeaths++;
+      if(e.killer===e.victim){
+        out[e.victim].selfDeaths++;
+        const rawW=e.weapon==='piece'?'frag':(e.weapon||'other');
+        const key=Object.prototype.hasOwnProperty.call(out[e.victim].selfByWeapon,rawW)?rawW:'other';
+        out[e.victim].selfByWeapon[key]++;
+      }
       else{out[e.killer].kills++;if(e.bounces>0)out[e.killer].bounceKills++;}
     }
     if(kind==='roundEnd'&&e.reason==='timeout')for(const o of out)o.timeoutRounds++;
@@ -244,12 +251,30 @@ export function timeline(replay,every=500){
   return merged;
 }
 
+export function inspectInput(replay,tick,seat){
+  const want=Math.max(0,Math.min(replay.ticks||0,tick??0));
+  let seen=null;
+  const res=replayMatch({format:replay.format,rulesVersion:replay.rulesVersion,seed:replay.seed,
+    config:replay.config,actEvery:1,ticks:want,actions:replay.actions,
+    checkpoints:[],result:{finalHash:''}},{onTick:s=>{if(s.tick===want)seen=s;}});
+  if(!seen)seen=res.state;
+  if(!seen)return {error:'tick 超出回放范围'};
+  const s=seat||0;
+  const view=getView(seen,s);
+  const rawCode=replay.actions?.[s]?.[want]??null;
+  return {tick:view.tick,round:view.round,roundTick:view.roundTick,scores:view.scores,
+    me:view.me,tanks:view.tanks,shots:view.shots,mines:view.mines,crates:view.crates,
+    maze:{cols:view.maze.cols,rows:view.maze.rows,cell:view.maze.cell},
+    chosenActionMask:rawCode!==null?CODE.indexOf(rawCode):null};
+}
+
 export function fingerprint(replay,seat){
   const f=fightStats(replay.events||[],SEATS)[seat]||{};
   const bs=(replay.meta.botStats||[])[seat]||{};
   return {turns:replay.meta.turns,calls:bs.calls||0,avgMs:bs.avgMs||0,timeouts:bs.timeouts||0,
     errors:bs.errors||0,kills:f.kills||0,bounceKills:f.bounceKills||0,deaths:f.deaths||0,
-    selfDeaths:f.selfDeaths||0,timeoutRounds:f.timeoutRounds||0,scores:(replay.meta.scores||[])[seat]||0};
+    selfDeaths:f.selfDeaths||0,selfByWeapon:f.selfByWeapon||{},
+    timeoutRounds:f.timeoutRounds||0,scores:(replay.meta.scores||[])[seat]||0};
 }
 
 export function starterSource(){return `// 迷宫坦克 bot：export function act(view, seat) -> 5-bit 动作掩码

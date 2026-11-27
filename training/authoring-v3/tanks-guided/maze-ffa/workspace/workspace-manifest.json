@@ -3,12 +3,12 @@
   "rules": "cricket-arena/maze-tanks-1.1.0/ffa",
   "node": ">=22",
   "core_sha256": "81af56102e516bbc203c928c056150ce2ea26be0b559d578d4dbe5f014df61a0",
-  "runtime_sha256": "a70cb14ebda09f52b7a241eb349c5c22069c7f72d6700760dde5a7acc2767fc3",
+  "runtime_sha256": "35d2197a5e1ca4a3da941a269eaf6916ff11c1eb4c9e4b096a259e12ff1e72b8",
   "runtime_hashes": {
     "API.md": "503670ea3030c2eea06e4b3071d55d067896f9e48a58abc12570a92fa307e042",
     "budget.mjs": "4ecbef0b14e20632f08cb32acbd30c4929db34e30dd3a9b658ef469263d8c51d",
     "child.mjs": "14d8c0a56e799442c7f22ec134d592d933213c107085657eef22784758cbca08",
-    "driver.mjs": "a16d7bc9fd7364ff09a65c5ce479bab62617eaef803588d17202ca19c90a6f39",
+    "driver.mjs": "34aa4e8a7b8c73dccc77e3e54b26f3cf956367dbeac9d8a8f475c5f4ea5673a9",
     "host.mjs": "97b61ddf5335a4da57ca1a147cf6f1284d7cdcd6ecf439928e6e7e191d3de81f",
     "match.mjs": "5639a44387088b4ef55fabc755f699727b82d9bc8334110a8a30fd164f019637",
     "maze/engine/detmath.js": "e1fd47465e9a8bfb85b186c23bf3cc83fd5d276b74a593e1f39716be170d4c8d",
@@ -101,7 +101,7 @@
     },
     {
       "path": "AGENTS.md",
-      "sha256": "bd85c434396c6ca829dc0cdc2cc66c46e2e23c475aa81828c1c2f6bc05be8274"
+      "sha256": "82eba0aa944ac65a93c57f3eef8c745dba9ccf92482c9c58992f0b04c210103a"
     },
     {
       "path": "bot-authoring/完整提示词.md",
@@ -113,7 +113,7 @@
     },
     {
       "path": "bot-authoring/authoring-policy.json",
-      "sha256": "d7e4edd39545ba54081705def3b3a4529c5e1d9b28520426b5ef3a00af365d1e"
+      "sha256": "44381727924e94e511bac8b54ee9bf75a444995d290b49e97fcd0a11d9edbab2"
     },
     {
       "path": "bot-authoring/opponents/apex-striker.js",
@@ -165,7 +165,7 @@
     },
     {
       "path": "engine/driver.mjs",
-      "sha256": "a16d7bc9fd7364ff09a65c5ce479bab62617eaef803588d17202ca19c90a6f39"
+      "sha256": "34aa4e8a7b8c73dccc77e3e54b26f3cf956367dbeac9d8a8f475c5f4ea5673a9"
     },
     {
       "path": "engine/host.mjs",
@@ -173,7 +173,7 @@
     },
     {
       "path": "engine/manifest.json",
-      "sha256": "dd4a9f88504d68c3795d6bcaf6591590f971e8c5c7ae8a46c74ea20fb0af6441"
+      "sha256": "c33e9bb09f41e06214daa06b5ec12fc685ec368d42899b4f60a26ddceb6ad7db"
     },
     {
       "path": "engine/match.mjs",
@@ -217,7 +217,7 @@
     },
     {
       "path": "MECHANICS.md",
-      "sha256": "8eb82affd388036899c182a695ecc5cf57553ee107ef7cc63a8f30e91e25ebc5"
+      "sha256": "259bbecc002566ddaaae4d5d60815d02314f597e23ef32f58400e1a86c44cc3c"
     },
     {
       "path": "package.json",
@@ -245,11 +245,11 @@
     },
     {
       "path": "tools/evaluate.mjs",
-      "sha256": "7c50cf6136f643880b5184a8df98e41fc4b2023b549c138ebdce8af62d059214"
+      "sha256": "4ea707e37e4b105a0a213ccf2eadf30e4fc0c6964cc8905b6feaa284b62385e1"
     },
     {
       "path": "tools/export.mjs",
-      "sha256": "b28dafaa7fd3d838a06fb22feceea4966ba5e758a5633b10b8c612c655467323"
+      "sha256": "ad9bb752ea6b2310172cc28f99adb8efc204fdee193badc0d963c9f96d48f5ee"
     },
     {
       "path": "tools/feedback.mjs",
@@ -261,7 +261,7 @@
     },
     {
       "path": "tools/inspect-replay.mjs",
-      "sha256": "4c50ef6a7aa15e16d1ba3b3983efb436935e63d66296772d9edd3a655b1be5e5"
+      "sha256": "57e47b3bd1dffaec4830257decfc9941792a361ee1568acd4c7887b0604542af"
     },
     {
       "path": "tools/lib/analysis.mjs",
@@ -277,7 +277,7 @@
     },
     {
       "path": "tools/lib/diagnose.mjs",
-      "sha256": "7359bfd1a223d6d2ad99a1e0c1946c09e2d81f6a6ea239f804dbadc93ac65974"
+      "sha256": "ca289e2f9f397c8c3c020e262ef91b48f3c0f395aa86c518a7ebf702ffe66ed1"
     },
     {
       "path": "tools/lib/export-verify.mjs",

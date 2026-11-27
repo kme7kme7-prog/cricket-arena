@@ -51,11 +51,11 @@ const VARIANTS = {
       {id: 'duel-patrol', name: '巡逻哨兵', tier: 'rookie', group: 'rookie', file: 'duel-patrol.js'},
       {id: 'duel-guard', name: '守家卫兵', tier: 'rookie', group: 'rookie', file: 'duel-guard.js'},
       {id: 'duel-raider', name: '突击手', tier: 'midline', group: 'midline', file: 'duel-raider.js'},
-      {id: 'duel-defender', name: '稳健守卫', tier: 'midline', group: 'midline', file: 'duel-defender.js'},
+      {id: 'duel-hunter', name: '猎杀强手', tier: 'midline', group: 'midline', file: 'duel-hunter.js'},
       {id: 'duel-flanker', name: '侧翼穿插', tier: 'midline', group: 'midline', file: 'duel-flanker.js'},
-      {id: 'duel-hunter', name: '猎杀强手', tier: 'strong', group: 'strong', file: 'duel-hunter.js'},
       {id: 'duel-sieger', name: '攻城专家', tier: 'strong', group: 'strong', file: 'duel-sieger.js'},
       {id: 'duel-tactician', name: '综合战术家', tier: 'strong', group: 'strong', file: 'duel-tactician.js'},
+      {id: 'duel-raptor', name: '猛禽战术家', tier: 'strong', group: 'strong', file: 'duel-raptor.js'},
     ],
     latinSquare: {
       rookie: [[101, 'm1'], [202, 'm2'], [303, 'm3']],
@@ -140,7 +140,7 @@ const VARIANTS = {
 function makePolicy(v) {
   const obj = {
     schema: 'cricket-arena/authoring-policy/3',
-    version: v.rules + '/guided-v1.0',
+    version: v.rules + '/guided-v1.1',
     seats: v.seats,
     minIterationGames: v.minIterationGames,
     practice: {cap: v.practiceCap, seed: 11, size: v.maps[0]},
@@ -202,6 +202,7 @@ node tools/compare.mjs --entry <作品> --a best --b current
 node tools/feedback.mjs --entry <作品>
 node tools/status.mjs --entry <作品>
 node tools/inspect-replay.mjs --replay <path> --turn 60 --seat 0
+node tools/inspect-replay.mjs --replay <path> --turn 60 --seat 0 --show-input
 node tools/export.mjs --entry <作品>
 node tools/verify-export.mjs --entry <作品>
 \`\`\`
@@ -254,25 +255,51 @@ function decide(state) {
   // 返回 { move, fire, intent? }
   // move ∈ 'up' | 'right' | 'down' | 'left' | 'stay'
   // fire: boolean
-  // intent: 可选调试标签字符串
+  // intent: 可选调试标签字符串（advance/flank/hold/pursue/retreat/resupply/defend/siege）
   return { move: 'up', fire: false, intent: 'advance' };
 }
 \`\`\`
 
-${isBrawl ? `## 观察对象 \`state\` 字段（4 人乱斗 2.6.0）
+方向编码（\`dir\` 字段）：\`0 = up (↑)\`、\`1 = right (→)\`、\`2 = down (↓)\`、\`3 = left (←)\`。
+可用 \`node tools/inspect-replay.mjs --replay <path> --turn <N> --seat <S> --show-input\` 直接打印引擎该拍送给 \`decide(state)\` 的实收 JSON。
 
-- \`state.tick\`, \`state.maxTicks\`（600）, \`state.map\`（26×26 整数二维数组：\`0=空地 1=砖墙 2=钢墙 3=水域 4=草丛 5=基地\`）
-- \`state.self\`：\`{ id, x, y, dir, lives, hp, onField, fireCooldown, respawnTimer, invulnTimer }\`（坦克占 2×2 格，\`(x,y)\` 为左上角）
-- \`state.radar\`：视野内目标 \`{ tanks, bullets }\`（草丛隐身与视野范围由核心 \`radar.js\` 决定）
-- \`state.arena\`：\`{ safeZone: { min, max }, nextShrinkTick, zoneDamage }\`（缩圈毒区边界；越界会持续扣血！）
-- \`state.scores\`：各席当前得分、击杀与阵亡统计
-` : `## 观察对象 \`state\` 字段（1v1 经典对决 2.3.0）
+${isBrawl ? `## 观察对象 \`state\` 字段（4 人乱斗 2.6.0，与 \`engine/tank/core/brawl.js\` 严格一致）
 
-- \`state.tick\`, \`state.maxTicks\`（1800）, \`state.map\`（26×26 整数二维数组：\`0=空地 1=砖墙 2=钢墙 3=水域 4=草丛 5=基地\`）
-- \`state.self\`：\`{ side, x, y, dir, lives, onField, fireCooldown, respawnTimer, invulnTimer }\`（坦克占 2×2 格，\`(x,y)\` 为左上角）
-- \`state.base\` / \`state.enemyBase\`：双方基地坐标与血量 \`{ x, y, hp }\`（满血 5，归零即判负）
-- \`state.radar\`：己方坦克视野内敌军与子弹 \`{ tanks, bullets }\`
-- \`state.baseRadar\`：己方基地周边预警雷达 \`{ tanks, bullets }\`
+- **顶层字段**：
+  - \`state.mode\`：恒为 \`'brawl'\`
+  - \`state.tick\`：当前拍数（\`0..599\`，总上限在 \`state.arena.totalTicks === 600\`；**没有** \`state.maxTicks\`！）
+  - \`state.mapId\`：\`'crossroads' | 'islands' | 'ruins'\`
+  - \`state.map\`：\`26×26\` 整数二维数组（\`0=空地 1=砖墙 2=钢墙 3=水域 4=草丛\`）
+  - \`state.random\`：确定性非负整数随机数（由引擎按 \`seed/tick/id\` 派生）
+- \`state.self\`：
+  \`{ id, x, y, dir, lives, hp, maxHp, onField, respawnTicks, invincibleTicks, fireCooldown, hurtTicks, rapidTicks }\`
+  - 坦克占 \`2×2\` 格，\`(x, y)\` 为左上角；注意字段名为 \`respawnTicks\` / \`invincibleTicks\`（不是 \`respawnTimer\` / \`invulnTimer\`）。
+- \`state.opponents\`（3 名对手数组）与 \`state.scoreboard\`（全部 4 席数组，**不是** \`state.scores\`）：
+  每项 \`{ id, points, damage, kills, deaths, status, lives, respawnTicks }\`
+- \`state.radar\`：
+  - \`radar.tanks\`：视野内敌车数组 \`{ id, x, y, dir, hp, maxHp, invincibleTicks, hurtTicks, rapidTicks }\`（切比雪夫距 \`<= 6\` 且未踩草，或距 \`<= 2\` 近距反隐，或敌方刚开火 \`8\` 拍内暴露，或 \`arena.radarPulse === true\`）
+  - \`radar.bullets\`：切比雪夫距 \`<= 6\` 的在飞子弹 \`{ x, y, dir }\`（不含归属）
+- \`state.arena\`：
+  \`{ mode: 'brawl', totalTicks: 600, phase: 'skirmish'|'collapse'|'finale', safeZone: { min, max, nextShrinkTick, nextMin }, radarPulse, supply, nextDropTick }\`
+  - \`supply\` 为 \`null\` 或 \`{ id, x, y, type: 'repair'|'rapid', appearTick, expireTick, available }\`（\`2×2\` 区域）
+` : `## 观察对象 \`state\` 字段（1v1 经典对决 2.3.0，与 \`engine/tank/core/sim.js\` 严格一致）
+
+- **顶层字段**：
+  - \`state.tick\`：当前拍数（\`0..1799\`，单局上限固定 \`1800\`；**没有** \`state.maxTicks\`！）
+  - \`state.mapId\`：\`'m1' | 'm2' | 'm3'\`
+  - \`state.map\`：\`26×26\` 整数二维数组（\`0=空地 1=砖墙 2=钢墙 3=水域 4=草丛 5=基地\`）
+  - \`state.random\`：确定性非负整数随机数
+- \`state.self\`：
+  \`{ x, y, dir, lives, respawnTicks, invincibleTicks, fireCooldown }\`
+  - 坦克占 \`2×2\` 格，\`(x, y)\` 为左上角；阵亡复活期间 \`respawnTicks > 0\`（字段不是 \`respawnTimer\` / \`invulnTimer\`，也没有 \`side\` / \`onField\`；可用 \`base.y > 13\` 区分 A/B 阵营）。
+- \`state.enemy\`：\`{ lives, respawnTicks }\`
+- \`state.base\`（己方基地）：\`{ x, y, hp, maxHp, shieldTicks, lastHitTick, alert }\`（\`2×2\`，满血 \`5\`；A 基地 \`(12,24)\`，B 基地 \`(12,0)\`）
+- \`state.enemyBase\`（敌方基地）：\`{ x, y, hp, maxHp, shieldTicks, lastHitTick }\`
+- \`state.radar\`：己方坦克视野内敌军与子弹（切比雪夫距 \`<= 6\`；敌方任一格踩草即隐身）
+  - \`radar.tanks\`：\`[{ x, y, dir, invincibleTicks }]\`
+  - \`radar.bullets\`：\`[{ x, y, dir }]\`
+- \`state.baseRadar\`：己方基地近距预警雷达（\`range: 5\`，可穿透草丛发现贴家敌人）
+  - \`{ range: 5, tanks: [{ x, y, dir, invincibleTicks }], bullets: [{ x, y, dir }] }\`
 `}
 ## 沙箱规则
 
@@ -293,16 +320,73 @@ ${isBrawl ? `## 观察对象 \`state\` 字段（4 人乱斗 2.6.0）
 ` : isBrawl ? `# 规则说明 — ${v.title}
 
 - **赛制**：4 人坦克自由乱斗（登记原版内核 \`2.6.0\`），单局上限 **600 ticks**。
-- **棋盘与地图**：26×26 网格，3 张公开图 \`crossroads\`、\`islands\`、\`ruins\`；砖墙可轰毁，钢墙不可毁，水域阻挡坦克不阻挡子弹，草丛提供视野遮蔽。
-- **缩圈机制**：随 tick 推进安全区 \`safeZone\` 逐步向中心收缩，停留在圈外会持续掉血；迫使中后期正面交火，避免无限苟活。
-- **胜负与排名**：由登记核心 \`rankBrawl\` 按存活命数、击杀得分等计算 1–4 名；单批次 4 席轮换（\`rotate\`）消除出生点位置偏差。
-- **评分**：每局与同场另外 3 席两两比较（胜 1、平 0.5、负 0）；全量公开挑战 **108 局**（3 档 × 3 种子 × 3 地图 × 4 席），留出 **36 局**。
+- **棋盘与地图**：26×26 网格，3 张公开图 \`crossroads\`、\`islands\`、\`ruins\`；砖墙可轰毁，钢墙不可毁，水域阻挡坦克不阻挡子弹，草丛提供视野遮蔽（切比雪夫距 \`<= 2\` 仍可见，开火暴露 \`8\` 拍）。
+- **生命、装甲与得分**：每人 \`3\` 命、每命 \`2\` 点装甲（\`hp=2\`）；受击后进入 \`hurtTicks=4\` 拍受击无敌窗（期间炮弹直接被吸收不扣血）；复活带 \`invincibleTicks=16\` 拍保护（主动开火会立即解除）。命中敌车 **+1 分**，击毁（hp→0）额外 **+2 分**（单杀共 +3 分）。
+- **缩圈与补给**：\`t=200\` 起安全区 \`safeZone\` 首次收缩至 \`[2..23]\`，此后每 \`50\` 拍内缩 1 格至极限 \`[9..16]\`，圈外每 \`10\` 拍扣 1 点装甲；\`t=30\` 起每 \`100\` 拍投放补给（预告 15 拍后落地，\`rapid\` 速射与 \`repair\` 维修交替）；\`t=450\` 起周期全图雷达扫场，\`t>=500\` 终局雷达常亮。
+- **胜负与排名（\`rankBrawl\` 严格顺序）**：
+  \`[未故障, lives > 0（存活优先）, points, kills, lives, hp]\`
+  - **关键规则**：出局者（\`lives === 0\`）无论前期刷分多高，排名都严格低于任何仍存活的选手！
+- **评分**：单批次 4 席轮换（\`rotate\`）消除出生点偏差；每局与同场另外 3 席两两比较（胜 1、平 0.5、负 0）；全量公开挑战 **108 局**，留出 **36 局**。
 ` : `# 规则说明 — ${v.title}
 
 - **赛制**：1v1 经典基地攻防坦克对决（内核 \`2.3.0\`），单局上限 **1800 ticks**。
-- **棋盘与地图**：26×26 网格，3 张对称攻防图 \`m1\`、\`m2\`、\`m3\`；双方各有 1 座基地（满血 5）与多条生命。
-- **胜负条件**：摧毁对方基地（hp 归零）或耗尽对方全部生命立即获胜；1800 ticks 到顶时按剩余生命裁决（相同为平局）。
+- **棋盘与地图**：26×26 网格，3 张对称攻防图 \`m1\`、\`m2\`、\`m3\`；双方各有 1 座 \`2×2\` 基地（满血 \`5\`，受击后 \`12\` 拍护盾吸收炮弹）与 \`5\` 条生命（1 击即毁，\`40\` 拍后复活并带 \`16\` 拍无敌保护，主动开火立刻解除保护）。
+- **胜负条件**：摧毁对方基地（hp 归零）或耗尽对方全部 5 条生命立即获胜；1800 ticks 到顶时按剩余生命裁决（相同为平局）。
 - **评分**：单批次同 \`(seed, map, opponent)\` 交换 A/B 阵营打 2 局（胜 1、平 0.5、负 0）；全量公开挑战 **162 局**（9 对手 × 3 种子 × 3 地图 × 2 席），留出 **54 局**。
+`;
+
+  const tankGeometry = isMaze ? `## 推荐 5 步迭代主线（迷宫坦克）
+
+1. **导航与脱困**：用 \`view.maze.distance\` / \`open\` 寻路，避免贴墙卡角或原地打转。
+2. **安全射击与防自爆**：发射前沿 \`heading\` 做射线/多跳反弹预演，避免近墙自弹回杀；优先压低 \`feedback\` 中的「每局(7回合)均自爆」（含 \`bullet/gatling/laser/missile/mine/frag\` 武器细分）。
+3. **弹道躲避**：预测场上 \`shots\`（含反弹）与 \`mines\` 未来轨迹，横移/后撤避险。
+4. **道具策略**：区分 5 种武器价值（\`laser\` 瞬发斩杀、\`gatling\` 走廊封锁、\`missile\` 绕墙追踪、\`frag\` 手动二次引爆、\`mine\` 路口封锁），避免无收益硬冲道具。
+5. **残局收割与压制**：记住整局决胜顺序为 \`[回合胜场, 击杀, -阵亡, 存活回合]\`，面对蹲角目标敢于用反弹角或导弹破防，避免无谓超时平局。
+
+## 噪声提示
+
+\`--sweep version\`（12 局）95% 噪声带约 **±25–29 分**，仅作快速冒烟检查；任何策略取舍请用 \`--sweep iteration\`（36 局）或 \`--sweep full\`（108 局）配合 \`compare.mjs\` 判断。
+` : `## 核心战斗几何与结算顺序（读完少踩 80% 坑！）
+
+### 1. 偏置炮口（Corner Muzzle）与 +1 单向射击位
+
+坦克占 \`2×2\` 格 \`[x..x+1] × [y..y+1]\`，但 1×1 子弹**不是从中心发出**，而是永远从较小坐标一侧射出（见 \`sim.js:muzzleCell\`）：
+
+| 朝向 \`dir\` | 弹道所在列/行 | 子弹出生格 |
+| --- | --- | --- |
+| \`0 (up ↑)\` | 列 \`x\` | \`(x, y - 1)\` |
+| \`1 (right →)\` | 行 \`y\` | \`(x + 2, y)\` |
+| \`2 (down ↓)\` | 列 \`x\` | \`(x, y + 2)\` |
+| \`3 (left ←)\` | 行 \`y\` | \`(x - 1, y)\` |
+
+**命中充要条件**：我方炮弹能命中目标 \`tgt\`（2×2 坦克或基地）当且仅当：
+- 竖直射击：\`me.x - tgt.x ∈ {0, 1}\`（且之间无钢墙）
+- 水平射击：\`me.y - tgt.y ∈ {0, 1}\`（且之间无钢墙）
+
+**+1 单向无伤位推论**：若 \`me.x === tgt.x + 1\`（竖直对线）或 \`me.y === tgt.y + 1\`（水平对线），我方弹列/弹行命中对方，但对方在任何朝向下射出的弹列/弹行（\`tgt.x\` / \`tgt.y\`）都**打不到我方**！实战对枪与卡位应优先抢占 \`+1\` 偏移位并回避 \`-1\` 劣势位。
+
+### 2. 单拍结算顺序、免费转向与 4 格有效弹程
+
+1. **先开火后移动**：引擎每拍先执行 \`applyFire\`（按本拍前的 \`dir\` 和位置发射；若此时有 \`invincibleTicks > 0\` 会立刻解除无敌），再执行 \`applyMove\`。
+2. **原地免费转向**：即使前方被墙/水域/敌车挡住无法移动，\`applyMove\` 仍会把 \`tank.dir\` 更新为指令方向。
+3. **单拍 4 格覆盖**：\`runBulletPhase\` 先判定子弹当前出生格，再连走 \`BULLET_SPEED = 3\` 步——开火当拍覆盖炮口起共 **4 格**；贴脸紧邻开火无法靠移动闪避。
+${isBrawl ? `
+### 3. 四人乱斗专属节奏与数值
+
+- 数值：\`lives=3\`、\`hp=2\`、\`fireCooldown=6\`（速射 \`rapidTicks=80\` 内降为 \`4\`）、\`maxBullets=2\`、\`respawnTicks=20\`、\`invincibleTicks=16\`、\`hurtTicks=4\`（敌方 \`hurtTicks > 0\` 时炮弹会被吸收，勿浪费冷却）。
+- 缩圈：\`t=200\` 跳至 \`margin=2\`（安全区 \`[2..23]\`），此后每 \`50\` 拍 \`+1\` 至 \`maxMargin=9\`（\`[9..16]\`）；圈外每 \`10\` 拍扣 1 点装甲。注意 2×2 坦克安全判定为 \`x >= min && y >= min && x + 1 <= max && y + 1 <= max\`。
+- 雷达与补给：视野切比雪夫距 \`<= 6\`（草丛仅在距 \`<= 2\` 可见）；开火全局暴露 \`8\` 拍；\`t=450\` 起每 \`50\` 拍全图扫场 \`20\` 拍，\`t >= 500\` 常亮；补给 \`t=30\` 起每 \`100\` 拍预告（15 拍落地、80 拍过期）。
+- 排名：\`rankBrawl\` 严格优先存活（\`lives > 0\`），再比 \`points\`（命中 +1、击毁 +2）、\`kills\`、\`lives\`、\`hp\`。
+` : `
+### 3. 经典对决专属节奏与地图提示
+
+- 数值：\`lives=5\`、\`BASE_HP=5\`、\`BASE_SHIELD_TICKS=12\`（基地受击后 12 拍护盾吸收伤害，攻城应卡护盾窗输出）、\`FIRE_COOLDOWN=8\`、\`MAX_BULLETS=1\`、\`RESPAWN_TICKS=40\`、\`INVINCIBLE_TICKS=16\`。
+- 视野与回防：坦克雷达半径 \`RADAR_RANGE=6\`（踩草即隐身），基地雷达半径仅 \`BASE_RADAR_RANGE=5\`（能透草）。等 \`baseRadar\` 报警再从前线回防往往来不及，建议持续记忆敌方最后目击位置并在敌失踪于我方半场时提前回撤。
+- 地图提示：\`m2\` 中线两侧存在仅单向可达的封闭口袋，选取防守锚点前应先做 BFS 可达性验证。
+`}
+## 噪声提示
+
+\`--sweep version\`（${v.minIterationGames} 局）95% 噪声带约 **±25–29 分**，仅作快速冒烟；策略取舍请使用 \`--sweep iteration\` 或 \`--sweep full\` 配合 \`compare.mjs\`。
 `;
 
   const mechanics = `# 机制速查 — ${v.title}
@@ -316,15 +400,17 @@ ${isBrawl ? `## 观察对象 \`state\` 字段（4 人乱斗 2.6.0）
   - \`full\`：${v.fullDesc}
   - \`holdout\`：候选派生种子 ${v.holdoutGames} 局
 - **回放与诊断**：
-  - \`node tools/inspect-replay.mjs --replay <path> --turn <N> --seat <S>\`（ASCII 战局）
+  - \`node tools/inspect-replay.mjs --replay <path> --turn <N> --seat <S>\`（ASCII 战局与朝向图例）
+  - \`node tools/inspect-replay.mjs --replay <path> --turn <N> --seat <S> --show-input\`（打印该拍 bot 实收完整状态 JSON）
   - \`node tools/inspect-replay.mjs --replay <path> --timeline --every 60\`（关键节点时间线）
-  - \`node tools/feedback.mjs --entry <作品>\`（行为指纹与弱项归因）
+  - \`node tools/feedback.mjs --entry <作品>\`（行为指纹、结束原因分布与弱项归因）
   - \`node tools/compare.mjs --entry <作品> --a best --b current\`（同条件 paired 对比与 95% 显著性检验）
 - **固定公开陪练**：
   - 入门：${v.opponents.filter(o => o.tier === 'rookie').map(o => '`' + o.id + '`').join(' / ')}
   - 中位线：${v.opponents.filter(o => o.tier === 'midline').map(o => '`' + o.id + '`').join(' / ')}
   - 强敌：${v.opponents.filter(o => o.tier === 'strong').map(o => '`' + o.id + '`').join(' / ')}
-`;
+
+${tankGeometry}`;
 
   const startGuide = `# 开始任务 — ${v.title}
 

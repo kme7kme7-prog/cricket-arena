@@ -99,6 +99,8 @@ function rebuildMap(replay,tick){
   return base;
 }
 
+const DIR_ARROW=['↑','→','↓','←'];
+
 export function viewFrame(replay,tick,seat){
   const t=Math.max(0,Math.min(replay.frames.length-1,tick??0));
   const frame=replay.frames[t],map=rebuildMap(replay,t);
@@ -109,14 +111,35 @@ export function viewFrame(replay,tick,seat){
       if(canvas[tank.y+dy])canvas[tank.y+dy][tank.x+dx]=i===seat?'◆':(side==='A'?'Ⓐ':'Ⓑ');
     }
     const base=frame.bases[side];
-    if(base&&base.hp>0)canvas[base.y][base.x]='Ⓑ'===side?'♁':'♁';
+    if(base&&base.hp>0)canvas[base.y][base.x]='♁';
   }
   for(const b of frame.bullets||[])if(canvas[b.y])canvas[b.y][b.x]='•';
   const rows=canvas.map(r=>r.join('')).join('\n');
-  const self=frame.tanks[SIDES[seat]]||frame.tanks.A;
-  const summary='tick '+t+' | 席 '+seat+'('+SIDES[seat]+') 命 '+self.lives+' 冷却 '+self.fireCooldown+
-    ' | 基地 A '+frame.bases.A.hp+' B '+frame.bases.B.hp+' | '+(replay.meta.reason||'');
+  const s=seat||0;
+  const self=frame.tanks[SIDES[s]]||frame.tanks.A;
+  const foe=frame.tanks[SIDES[1-s]]||frame.tanks.B;
+  const fmt=tk=>tk.onField?`(${tk.x},${tk.y})${DIR_ARROW[tk.dir]||'?'}`:`off(r${tk.respawnTicks})`;
+  const summary='tick '+t+' | 席 '+s+'('+SIDES[s]+') '+fmt(self)+' 命 '+self.lives+' 冷却 '+self.fireCooldown+
+    ' | 敌('+SIDES[1-s]+') '+fmt(foe)+' 命 '+foe.lives+
+    ' | 基地 A '+frame.bases.A.hp+' B '+frame.bases.B.hp+' | dir:0↑1→2↓3← | '+(replay.meta.reason||'');
   return {title:(replay.meta.seats||[]).join(' / ')+' @'+t,summary,ascii:rows};
+}
+
+export function inspectInput(replay,tick,seat){
+  const m=replay?.meta||{};
+  const moves=replay?.moves||[];
+  const target=Math.max(0,Math.min(Math.max(0,moves.length-1),tick??0));
+  const state=createBattle(m.mapId,'classic');
+  state.seed=(m.seed||0)>>>0;
+  for(let t=0;t<target&&t<moves.length;t++){
+    const stepped=stepTick(state,moves[t][0],moves[t][1]);
+    if(stepped.end)break;
+    state.tick+=1;
+  }
+  const s=seat||0;
+  const view=buildPlayerState(state,SIDES[s]);
+  const {map,...rest}=view;
+  return {...rest,map:`${map.length}x${map[0].length} (omitted)`,chosenAction:moves[target]?.[s]??null};
 }
 
 export function timeline(replay,every=60){
@@ -124,7 +147,7 @@ export function timeline(replay,every=60){
   for(const [t,frame] of replay.frames.entries()){
     if(t%every&&t!==replay.frames.length-1)continue;
     out.push({t,seats:SIDES.map((s,i)=>({seat:i,lives:frame.tanks[s].lives,onField:frame.tanks[s].onField,
-      baseHp:frame.bases[s].hp,x:frame.tanks[s].x,y:frame.tanks[s].y}))});
+      baseHp:frame.bases[s].hp,x:frame.tanks[s].x,y:frame.tanks[s].y,dir:frame.tanks[s].dir}))});
   }
   return out;
 }
@@ -134,11 +157,14 @@ export function fingerprint(replay,seat){
   let fires=0,moved=0;
   for(const act of moves){if(act[seat].fire)fires++;if(act[seat].move!=='stay')moved++;}
   const last=replay.frames.at(-1);
-  const kills=(replay.events||[]).filter(e=>/death|kill|击毁|击杀/.test(e.kind||e.type||'')).length;
+  const mySide=SIDES[seat],foeSide=SIDES[1-seat];
+  const ev=replay.events||[];
+  const kills=ev.filter(e=>e.kind==='death'&&e.side===foeSide).length;
+  const deaths=ev.filter(e=>e.kind==='death'&&e.side===mySide).length;
   return {turns:moves.length,fires,fireRate:moves.length?fires/moves.length:0,
-    moves:moved,moveRate:moves.length?moved/moves.length:0,kills,
-    enemyBaseDamage:5-last.bases[SIDES[1-seat]].hp,ownBaseDamage:5-last.bases[SIDES[seat]].hp,
-    selfLives:last.tanks[SIDES[seat]].lives,foeLives:last.tanks[SIDES[1-seat]].lives};
+    moves:moved,moveRate:moves.length?moved/moves.length:0,kills,deaths,
+    enemyBaseDamage:5-last.bases[foeSide].hp,ownBaseDamage:5-last.bases[mySide].hp,
+    selfLives:last.tanks[mySide].lives,foeLives:last.tanks[foeSide].lives};
 }
 
 export function starterSource(){return `// 双人坦克 bot：同步 decide(state) -> {move, fire, intent?}

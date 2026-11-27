@@ -1,6 +1,6 @@
 {
   "schema": "cricket-arena/authoring-policy/3",
-  "version": "cricket-arena/tank-duel-2.3.0/guided-v1.0",
+  "version": "cricket-arena/tank-duel-2.3.0/guided-v1.1",
   "seats": 2,
   "minIterationGames": 18,
   "practice": {

@@ -9,9 +9,9 @@ const base = path.dirname(fileURLToPath(import.meta.url));
 const sha = data => createHash('sha256').update(data).digest('hex');
 
 const TARGETS = [
-  {variant: 'classic-duel', zipName: 'tank-duel-guided-v1.0.zip'},
-  {variant: 'classic-brawl', zipName: 'tank-brawl-guided-v1.0.zip'},
-  {variant: 'maze-ffa', zipName: 'maze-tanks-ffa-guided-v1.0.zip'},
+  {variant: 'classic-duel', zipName: 'tank-duel-guided-v1.1.zip'},
+  {variant: 'classic-brawl', zipName: 'tank-brawl-guided-v1.1.zip'},
+  {variant: 'maze-ffa', zipName: 'maze-tanks-ffa-guided-v1.1.zip'},
 ];
 
 function runChecker(workspace) {

@@ -22,6 +22,7 @@ node tools/compare.mjs --entry <作品> --a best --b current
 node tools/feedback.mjs --entry <作品>
 node tools/status.mjs --entry <作品>
 node tools/inspect-replay.mjs --replay <path> --turn 60 --seat 0
+node tools/inspect-replay.mjs --replay <path> --turn 60 --seat 0 --show-input
 node tools/export.mjs --entry <作品>
 node tools/verify-export.mjs --entry <作品>
 ```

@@ -77,7 +77,16 @@ try {
     const replayFile = path.join(replayDir, fs.readdirSync(replayDir)[0]);
     const ir1 = run('inspect-replay.mjs', ['--replay', replayFile, '--turn', '10', '--seat', '0']);
     const ir2 = run('inspect-replay.mjs', ['--replay', replayFile, '--timeline', '--every', '200']);
-    check(m.key + ': inspect-replay renders frame & timeline', ir1.status === 0 && ir2.status === 0 && (ir1.stdout || '').includes('指纹'), 'r1=' + ir1.status + ' r2=' + ir2.status);
+    const ir3 = run('inspect-replay.mjs', ['--replay', replayFile, '--turn', '10', '--seat', '0', '--show-input', '--json']);
+    let ir3Json = null;
+    try { ir3Json = JSON.parse(ir3.stdout || '{}'); } catch {}
+    const inputOk = m.key === 'maze-ffa'
+      ? (ir3Json?.input?.me?.seat === 0 && typeof ir3Json?.fingerprint?.selfByWeapon === 'object')
+      : (typeof ir3Json?.input?.self?.x === 'number' && typeof ir3Json?.input?.radar === 'object');
+    const duelKillsOk = m.key !== 'classic-duel' || (typeof ir3Json?.fingerprint?.kills === 'number' && typeof ir3Json?.fingerprint?.deaths === 'number');
+    check(m.key + ': inspect-replay renders frame, timeline & --show-input',
+      ir1.status === 0 && ir2.status === 0 && ir3.status === 0 && (ir1.stdout || '').includes('指纹') && inputOk && duelKillsOk,
+      'r1=' + ir1.status + ' r2=' + ir2.status + ' r3=' + ir3.status + ' in=' + inputOk + ' dk=' + duelKillsOk);
 
     // Modify bot behavior -> evaluate -> compare
     const botPath = path.join(ws, 'entries/smoke-bot/bot.js');
@@ -103,8 +112,15 @@ try {
     const exp = spawnSync(process.execPath, [path.join(ws, 'tools/export.mjs'), '--entry', 'smoke-bot', '--force'],
       {cwd: ws, encoding: 'utf8', timeout: 120000, env: {...process.env, F4F_TEST_POLICY: polFile}});
     const vex = run('verify-export.mjs', ['--entry', 'smoke-bot']);
-    check(m.key + ': forced export + verify-export PASS', exp.status === 0 && vex.status === 0 && (vex.stdout || '').includes('PASS host intake'),
-      'exp=' + exp.status + ' vex=' + vex.status + ' ' + (exp.stderr || vex.stderr || '').slice(0, 140));
+    const latestPath = path.join(ws, 'entries/smoke-bot/submissions/latest.json');
+    const latestJson = fs.existsSync(latestPath) ? JSON.parse(fs.readFileSync(latestPath, 'utf8')) : null;
+    const latestSummaryOk = !!(latestJson?.holdout_summary?.by_tier?.rookie && latestJson?.challenge_summary?.by_tier?.rookie);
+    const replayIndexPath = latestJson ? path.join(ws, 'entries/smoke-bot', latestJson.export_dir, 'replay/index.json') : null;
+    const replayIndex = replayIndexPath && fs.existsSync(replayIndexPath) ? JSON.parse(fs.readFileSync(replayIndexPath, 'utf8')) : null;
+    const replayNamesUnique = !replayIndex || new Set((replayIndex.replays || []).map(r => r.file)).size === (replayIndex.replays || []).length;
+    check(m.key + ': forced export + verify-export PASS + unique replays + holdout_summary',
+      exp.status === 0 && vex.status === 0 && (vex.stdout || '').includes('PASS host intake') && latestSummaryOk && replayNamesUnique,
+      'exp=' + exp.status + ' vex=' + vex.status + ' sum=' + latestSummaryOk + ' uniq=' + replayNamesUnique + ' ' + (exp.stderr || vex.stderr || '').slice(0, 140));
   }
 } finally {
   fs.rmSync(tmp, {recursive: true, force: true});

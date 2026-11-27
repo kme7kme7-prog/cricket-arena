@@ -67,6 +67,14 @@ export function analyzeGames(games, cfg = {}) {
   }
   const fps = games.map(g => g.fp).filter(Boolean);
   const fpAvg = key => avg(fps.map(f => f[key]).filter(v => typeof v === 'number' && Number.isFinite(v)));
+  const selfByWeapon = {};
+  for (const f of fps) {
+    if (f.selfByWeapon && typeof f.selfByWeapon === 'object') {
+      for (const [w, n] of Object.entries(f.selfByWeapon)) {
+        if (typeof n === 'number' && n > 0) selfByWeapon[w] = (selfByWeapon[w] || 0) + n;
+      }
+    }
+  }
   const worstLoss = games.filter(g => !g.won).sort((a, b) => (a.rate - b.rate) || (a.turns - b.turns))[0] || null;
   return {
     games: games.length,
@@ -83,6 +91,7 @@ export function analyzeGames(games, cfg = {}) {
       ownBaseDamage: fpAvg('ownBaseDamage'),
       bounceKills: fpAvg('bounceKills'),
       selfDeaths: fpAvg('selfDeaths'),
+      selfByWeapon,
       timeoutRounds: fpAvg('timeoutRounds'),
     },
     worstLoss,
@@ -99,19 +108,27 @@ export function narrate(games, cfg = {}, pre = null) {
   const mapText = Object.entries(a.byMap).sort((x, y) => x[0].localeCompare(y[0]))
     .map(([k, v]) => k + ' ' + pct(v.rate)).join('，');
   if (mapText) lines.push('  · 按地图/组别：' + mapText);
+  const reasonText = Object.entries(a.byReason || {}).sort((x, y) => y[1] - x[1])
+    .map(([k, v]) => k + '=' + v).join('，');
+  if (reasonText) lines.push('  · 结束原因分布：' + reasonText);
   const b = a.behavior;
+  const isMaze = Array.isArray(D.CAPS) && D.CAPS[0] === 7;
+  const unit = isMaze ? '每局(7回合)均' : '场均';
   if (b.sample > 0) {
     const parts = [];
     if (b.fireRate !== null) parts.push('开火率 ' + pct(b.fireRate));
     if (b.moveRate !== null) parts.push('移动率 ' + pct(b.moveRate));
-    if (b.kills !== null) parts.push('场均击杀 ' + b.kills.toFixed(2));
-    if (b.deaths !== null) parts.push('场均阵亡 ' + b.deaths.toFixed(2));
+    if (b.kills !== null) parts.push(unit + '击杀 ' + b.kills.toFixed(2));
+    if (b.deaths !== null) parts.push(unit + '阵亡 ' + b.deaths.toFixed(2));
     if (b.enemyBaseDamage !== null) parts.push('对敌基地伤害 ' + b.enemyBaseDamage.toFixed(2) + '/5');
     if (b.ownBaseDamage !== null) parts.push('己基地受伤 ' + b.ownBaseDamage.toFixed(2) + '/5');
     if (b.zoneHits !== null && b.zoneHits > 0) parts.push('场均毒圈伤 ' + b.zoneHits.toFixed(2));
-    if (b.bounceKills !== null) parts.push('场均反弹杀 ' + b.bounceKills.toFixed(2));
-    if (b.selfDeaths !== null && b.selfDeaths > 0) parts.push('场均自爆 ' + b.selfDeaths.toFixed(2));
-    if (b.timeoutRounds !== null && b.timeoutRounds > 0) parts.push('场均超时平局回合 ' + b.timeoutRounds.toFixed(2));
+    if (b.bounceKills !== null) parts.push(unit + '反弹杀 ' + b.bounceKills.toFixed(2));
+    if (b.selfDeaths !== null && b.selfDeaths > 0) {
+      const wb = Object.entries(b.selfByWeapon || {}).sort((x, y) => y[1] - x[1]).map(([k, v]) => k + '=' + v).join(', ');
+      parts.push(unit + '自爆 ' + b.selfDeaths.toFixed(2) + (wb ? '（累计 ' + wb + '）' : ''));
+    }
+    if (b.timeoutRounds !== null && b.timeoutRounds > 0) parts.push(unit + '超时平局回合 ' + b.timeoutRounds.toFixed(2));
     if (parts.length) lines.push('  · 行为指纹（' + b.sample + ' 局回放）：' + parts.join('，'));
   }
   const weakRivals = Object.entries(a.byRival)

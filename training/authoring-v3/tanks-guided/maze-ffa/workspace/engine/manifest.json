@@ -2,7 +2,7 @@
   "version": "cricket-arena/maze-tanks-1.1.0/ffa",
   "core_file": "maze/engine/engine.js",
   "core_sha256": "81af56102e516bbc203c928c056150ce2ea26be0b559d578d4dbe5f014df61a0",
-  "runtime_sha256": "a70cb14ebda09f52b7a241eb349c5c22069c7f72d6700760dde5a7acc2767fc3",
+  "runtime_sha256": "35d2197a5e1ca4a3da941a269eaf6916ff11c1eb4c9e4b096a259e12ff1e72b8",
   "runtime_files": [
     "budget.mjs",
     "child.mjs",
@@ -22,7 +22,7 @@
     "API.md": "503670ea3030c2eea06e4b3071d55d067896f9e48a58abc12570a92fa307e042",
     "budget.mjs": "4ecbef0b14e20632f08cb32acbd30c4929db34e30dd3a9b658ef469263d8c51d",
     "child.mjs": "14d8c0a56e799442c7f22ec134d592d933213c107085657eef22784758cbca08",
-    "driver.mjs": "a16d7bc9fd7364ff09a65c5ce479bab62617eaef803588d17202ca19c90a6f39",
+    "driver.mjs": "34aa4e8a7b8c73dccc77e3e54b26f3cf956367dbeac9d8a8f475c5f4ea5673a9",
     "host.mjs": "97b61ddf5335a4da57ca1a147cf6f1284d7cdcd6ecf439928e6e7e191d3de81f",
     "match.mjs": "5639a44387088b4ef55fabc755f699727b82d9bc8334110a8a30fd164f019637",
     "maze/engine/detmath.js": "e1fd47465e9a8bfb85b186c23bf3cc83fd5d276b74a593e1f39716be170d4c8d",

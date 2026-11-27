@@ -145,18 +145,30 @@ function lossEntries(done) {
   return out;
 }
 
-function compact(done) {
+function compact(done, args = {}) {
   const rows = done.map(item => ({report: item.report}));
   const score = summarizeRows(rows);
   const faults = done.reduce((n, item) => n + (item.report.faults || []).length, 0);
   const cached = done.filter(item => item.report.cached).length;
   const fresh = done.length - cached;
+  const reasons = {};
+  for (const item of done) {
+    for (const g of item.report.games || []) {
+      const r = g.reason || 'unknown';
+      reasons[r] = (reasons[r] || 0) + 1;
+    }
+  }
   console.log('\n== 本次紧凑汇总 ==');
   console.log(line('总体', score));
   for (const tier of TIERS) console.log(line({rookie: '入门', midline: '中位线', strong: '强敌'}[tier], score.byTier[tier]));
   console.log(line('实战均分（中强）', score.competitive));
   for (const mapId of D.MAPS) if (score.bySize[mapId]?.games) console.log(line('map ' + mapId, score.bySize[mapId]));
+  const reasonText = Object.entries(reasons).sort((a, b) => b[1] - a[1]).map(([k, v]) => k + '=' + v).join(', ');
+  if (reasonText) console.log('  结束原因: ' + reasonText);
   console.log('  技术故障 ' + faults + '；缓存复用 ' + cached + ' 批，本轮新跑 ' + fresh + ' 批');
+  if (args.sweep === 'version') {
+    console.log('  注意：--sweep version 仅 ' + score.games + ' 局冒烟（噪声带约 ±25–29 分），只适合快速验证改动生效；正式取舍请跑 --sweep iteration / full + compare.mjs。');
+  }
   const losses = lossEntries(done);
   if (losses.length) {
     const shown = losses.slice(0, 12).map(x => x.id + '@' + x.size + ' vs ' + x.opp + ' r#' + x.rank + ' t' + x.turns + ' (' + x.reason + ')');
@@ -192,7 +204,7 @@ async function main() {
   }
   async function worker() { while (cursor < jobs.length) await one(jobs[cursor++]); }
   await Promise.all(Array.from({length: Math.min(concurrency, jobs.length)}, worker));
-  if (jobs.length > 1) { console.log('（sweep 用时 ' + ((Date.now() - started) / 1000).toFixed(0) + ' 秒）'); compact(completed); }
+  if (jobs.length > 1) { console.log('（sweep 用时 ' + ((Date.now() - started) / 1000).toFixed(0) + ' 秒）'); compact(completed, args); }
   else if (completed.length) {
     const losses = lossEntries(completed);
     if (losses.length) console.log('non-wins (' + losses.length + '): ' + losses.map(x => x.id + '@' + x.size + ' vs ' + x.opp + ' r#' + x.rank + ' t' + x.turns + ' (' + x.reason + ')').join('；'));

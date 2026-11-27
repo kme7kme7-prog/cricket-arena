@@ -39,13 +39,13 @@
       "sha256": "b012bf0adeb1549bfe4eea5f3d7a7b851e7c26e6c9e69f86530e33321f13b78f"
     },
     {
-      "id": "duel-defender",
-      "name": "稳健守卫",
+      "id": "duel-hunter",
+      "name": "猎杀强手",
       "api": "modern",
       "group": "midline",
       "tier": "midline",
-      "path": "bot-authoring/opponents/duel-defender.js",
-      "sha256": "73cea4ba726b88b8b26a872f9593a71bdcac3b76d4ad91d461f3c5bc800ef476"
+      "path": "bot-authoring/opponents/duel-hunter.js",
+      "sha256": "cd068948a4403fa30858e4a2ab33f4ce1767f2c8e1dd2a9ed98a7163a615fa5b"
     },
     {
       "id": "duel-flanker",
@@ -55,15 +55,6 @@
       "tier": "midline",
       "path": "bot-authoring/opponents/duel-flanker.js",
       "sha256": "27456533bdeea29ad058cf7d17fba3523ff5b070758e675301b6de74f32d6516"
-    },
-    {
-      "id": "duel-hunter",
-      "name": "猎杀强手",
-      "api": "modern",
-      "group": "strong",
-      "tier": "strong",
-      "path": "bot-authoring/opponents/duel-hunter.js",
-      "sha256": "cd068948a4403fa30858e4a2ab33f4ce1767f2c8e1dd2a9ed98a7163a615fa5b"
     },
     {
       "id": "duel-sieger",
@@ -82,6 +73,15 @@
       "tier": "strong",
       "path": "bot-authoring/opponents/duel-tactician.js",
       "sha256": "a69f20c22ca2559d7cf296143f86c7baedebe0d1aed6f687a512917f894ce064"
+    },
+    {
+      "id": "duel-raptor",
+      "name": "猛禽战术家",
+      "api": "modern",
+      "group": "strong",
+      "tier": "strong",
+      "path": "bot-authoring/opponents/duel-raptor.js",
+      "sha256": "502909cb3e0070cd2c6c763d0bca1d35867f9f6397bc58dcdfa2e3eafd7ad52d"
     }
   ]
 }
