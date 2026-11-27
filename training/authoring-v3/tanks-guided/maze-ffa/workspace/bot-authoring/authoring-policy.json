@@ -1,0 +1,123 @@
+{
+  "schema": "cricket-arena/authoring-policy/3",
+  "version": "cricket-arena/maze-tanks-1.1.0/ffa/guided-v1.0",
+  "seats": 4,
+  "minIterationGames": 12,
+  "practice": {
+    "cap": 7,
+    "seed": 11,
+    "size": "set-a"
+  },
+  "iteration": {
+    "seed": 101,
+    "size": "set-b"
+  },
+  "iterationSweep": {
+    "games": 36,
+    "latinSquare": {
+      "rookie": [
+        [
+          101,
+          "set-a"
+        ],
+        [
+          202,
+          "set-b"
+        ],
+        [
+          303,
+          "set-c"
+        ]
+      ],
+      "midline": [
+        [
+          101,
+          "set-b"
+        ],
+        [
+          202,
+          "set-c"
+        ],
+        [
+          303,
+          "set-a"
+        ]
+      ],
+      "strong": [
+        [
+          101,
+          "set-c"
+        ],
+        [
+          202,
+          "set-a"
+        ],
+        [
+          303,
+          "set-b"
+        ]
+      ]
+    }
+  },
+  "challenge": {
+    "cap": 7,
+    "minValidGames": 108,
+    "minSeeds": 3,
+    "minBehavioralSources": 5,
+    "sizes": [
+      "set-a",
+      "set-b",
+      "set-c"
+    ],
+    "requiredSeats": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "seeds": {
+      "list": [
+        101,
+        202,
+        303
+      ]
+    }
+  },
+  "holdout": {
+    "cap": 7,
+    "mode": "rotate",
+    "games": 36,
+    "sizes": [
+      "set-a",
+      "set-b",
+      "set-c"
+    ],
+    "tiers": [
+      "rookie",
+      "midline",
+      "strong"
+    ],
+    "poolStart": 10000,
+    "poolEnd": 999999,
+    "jobs": "auto"
+  },
+  "plateau": {
+    "confidence": 1.96,
+    "iterations": 5,
+    "minDivergenceRate": 0.15,
+    "minDivergedGames": 3
+  },
+  "limits": {
+    "maxCandidates": 48,
+    "softBudgetMinutes": 90
+  },
+  "scoring": {
+    "primary": "roundWins",
+    "tiebreak": [
+      "kills",
+      "-deaths",
+      "survival"
+    ],
+    "note": "主机侧可配置决胜顺序（不修改冻结引擎）：先比 7 回合胜场数，同分再依次比击杀数、少阵亡、存活回合数；鼓励主动击杀、遏制消极蹲角。"
+  }
+}

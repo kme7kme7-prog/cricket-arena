@@ -1,0 +1,357 @@
+{
+  "schema": "cricket-arena/authoring-workspace/3",
+  "rules": "cricket-arena/tank-duel-2.3.0",
+  "node": ">=22",
+  "core_sha256": "2bede56304c5e946925ae6dc642761ee47ae88afeee19245d9c638792fdbf65c",
+  "runtime_sha256": "21d9250b2f974932c01462d3a56606f850d1166302ffb7542f78e8105314a1ef",
+  "runtime_hashes": {
+    "API.md": "780c216faa3b5fd3f9c2e2d7fab49be5c4d6db88a67f45db2be1114cd982a672",
+    "budget.mjs": "4ecbef0b14e20632f08cb32acbd30c4929db34e30dd3a9b658ef469263d8c51d",
+    "child.mjs": "14d8c0a56e799442c7f22ec134d592d933213c107085657eef22784758cbca08",
+    "driver.mjs": "92bb0d2a89d60b08d236f09b4bbf8f68a59a274c44845093fb7826f3c4f3bd33",
+    "host.mjs": "97b61ddf5335a4da57ca1a147cf6f1284d7cdcd6ecf439928e6e7e191d3de81f",
+    "match.mjs": "5639a44387088b4ef55fabc755f699727b82d9bc8334110a8a30fd164f019637",
+    "tank/core/brawl-maps.js": "d91a486fc381088b2d07ed8a768f33fdd5576240d9f9a054f87c880148f38a2d",
+    "tank/core/brawl.js": "430939e50d8e6fefb06542c677ea4b773380ee24904d2f316e21500e4826a70f",
+    "tank/core/constants.js": "5566360732415884044a72cbb07dcb5779856e70d94ac2918a644311a50171fe",
+    "tank/core/judge.js": "e4b46d4ec8e84aba4eefc761339057c4d87e4699e7ab5e87017f70eca8343ccc",
+    "tank/core/maps.js": "a715891d0ce3e0ceb56230f35f77afbec62519ab11b8ea517ef0e2893ab9f985",
+    "tank/core/prng.js": "5ce37384acd2375053dcc9e5738ddd90e63803fd13dc267546933d191e69123c",
+    "tank/core/radar.js": "a09819dadb779fdabdc7e0ddfa278df333a51e7090a2a89e77008c6245d411d4",
+    "tank/core/showcase.js": "d611c04b8b3e128c5ef73b5b3fada5739e5757251460377b6d8c8a3a7b212080",
+    "tank/core/sim.js": "2bede56304c5e946925ae6dc642761ee47ae88afeee19245d9c638792fdbf65c",
+    "tank/runner/brawl-replay.js": "9c912db4e8819311a248a1180285f85580d5948a4935bb420bb62c4ecb6631e4",
+    "tank/runner/match-runner.js": "9c28cc0a6efabc68b6c1b027611d0fb5ab930f853ba7fc6120c334c4a179c3d0",
+    "tank/runner/strict-adapter.js": "45fe33a28dbee80bb448889896a36f5ef1ff420163078fdc9643ca2789737006",
+    "tank/sandbox/bot-worker.js": "75e98411cfa41764de8dfd131c7227276e606e42fc88cc47bf3968bb5ada1067",
+    "tank/sandbox/sandbox-check.js": "1d88237733b848c15712eb9ddde533adaac2abb07b6a1ace1f7a915804eecf7c"
+  },
+  "opponents": [
+    {
+      "id": "duel-rookie",
+      "name": "入门新兵",
+      "api": "modern",
+      "group": "rookie",
+      "tier": "rookie",
+      "sha256": "cd5bff57e1dacf2c76c36781dad93ba21758841f5ea6cae3ffe1da4ed3ef04ec"
+    },
+    {
+      "id": "duel-patrol",
+      "name": "巡逻哨兵",
+      "api": "modern",
+      "group": "rookie",
+      "tier": "rookie",
+      "sha256": "7087a228e6bcbcada6ac5fe9a1efc1940df3f6e1cec7d9cbec2e566e3e21afc8"
+    },
+    {
+      "id": "duel-guard",
+      "name": "守家卫兵",
+      "api": "modern",
+      "group": "rookie",
+      "tier": "rookie",
+      "sha256": "f9fdd5d41ddda09b635345d83002db11933609bda12a41316488d49371a0a917"
+    },
+    {
+      "id": "duel-raider",
+      "name": "突击手",
+      "api": "modern",
+      "group": "midline",
+      "tier": "midline",
+      "sha256": "b012bf0adeb1549bfe4eea5f3d7a7b851e7c26e6c9e69f86530e33321f13b78f"
+    },
+    {
+      "id": "duel-defender",
+      "name": "稳健守卫",
+      "api": "modern",
+      "group": "midline",
+      "tier": "midline",
+      "sha256": "73cea4ba726b88b8b26a872f9593a71bdcac3b76d4ad91d461f3c5bc800ef476"
+    },
+    {
+      "id": "duel-flanker",
+      "name": "侧翼穿插",
+      "api": "modern",
+      "group": "midline",
+      "tier": "midline",
+      "sha256": "27456533bdeea29ad058cf7d17fba3523ff5b070758e675301b6de74f32d6516"
+    },
+    {
+      "id": "duel-hunter",
+      "name": "猎杀强手",
+      "api": "modern",
+      "group": "strong",
+      "tier": "strong",
+      "sha256": "cd068948a4403fa30858e4a2ab33f4ce1767f2c8e1dd2a9ed98a7163a615fa5b"
+    },
+    {
+      "id": "duel-sieger",
+      "name": "攻城专家",
+      "api": "modern",
+      "group": "strong",
+      "tier": "strong",
+      "sha256": "2ed0d13a7beb5760a1a1930568600d3b74f8b30e92105936d0610bc866003490"
+    },
+    {
+      "id": "duel-tactician",
+      "name": "综合战术家",
+      "api": "modern",
+      "group": "strong",
+      "tier": "strong",
+      "sha256": "a69f20c22ca2559d7cf296143f86c7baedebe0d1aed6f687a512917f894ce064"
+    }
+  ],
+  "files": [
+    {
+      "path": "开始任务.md",
+      "sha256": "932c501cbc54955a6835a422ac804fbc4eb9f98fb7f3a51c6043efdc9283265d"
+    },
+    {
+      "path": "AGENTS.md",
+      "sha256": "4088f463321b3cea18081853ae05bc628e4f3af7bc4ccdabcfa92e124a45d86d"
+    },
+    {
+      "path": "bot-authoring/完整提示词.md",
+      "sha256": "e6f1ff05d8c7933b66b851bbe93c06beef204e9288d1c06f87a710c65467406f"
+    },
+    {
+      "path": "bot-authoring/训练对手清单.json",
+      "sha256": "ee5da3be8fff218f6d818767ec88a9f1a52674d092d4fa4c92e28bc3f238264c"
+    },
+    {
+      "path": "bot-authoring/authoring-policy.json",
+      "sha256": "e2efdfbf3c4dec649a24ebccdf6a96a46649d1fd2ea970ea6101b01dc531f994"
+    },
+    {
+      "path": "bot-authoring/opponents/duel-defender.js",
+      "sha256": "73cea4ba726b88b8b26a872f9593a71bdcac3b76d4ad91d461f3c5bc800ef476"
+    },
+    {
+      "path": "bot-authoring/opponents/duel-flanker.js",
+      "sha256": "27456533bdeea29ad058cf7d17fba3523ff5b070758e675301b6de74f32d6516"
+    },
+    {
+      "path": "bot-authoring/opponents/duel-guard.js",
+      "sha256": "f9fdd5d41ddda09b635345d83002db11933609bda12a41316488d49371a0a917"
+    },
+    {
+      "path": "bot-authoring/opponents/duel-hunter.js",
+      "sha256": "cd068948a4403fa30858e4a2ab33f4ce1767f2c8e1dd2a9ed98a7163a615fa5b"
+    },
+    {
+      "path": "bot-authoring/opponents/duel-patrol.js",
+      "sha256": "7087a228e6bcbcada6ac5fe9a1efc1940df3f6e1cec7d9cbec2e566e3e21afc8"
+    },
+    {
+      "path": "bot-authoring/opponents/duel-raider.js",
+      "sha256": "b012bf0adeb1549bfe4eea5f3d7a7b851e7c26e6c9e69f86530e33321f13b78f"
+    },
+    {
+      "path": "bot-authoring/opponents/duel-rookie.js",
+      "sha256": "cd5bff57e1dacf2c76c36781dad93ba21758841f5ea6cae3ffe1da4ed3ef04ec"
+    },
+    {
+      "path": "bot-authoring/opponents/duel-sieger.js",
+      "sha256": "2ed0d13a7beb5760a1a1930568600d3b74f8b30e92105936d0610bc866003490"
+    },
+    {
+      "path": "bot-authoring/opponents/duel-tactician.js",
+      "sha256": "a69f20c22ca2559d7cf296143f86c7baedebe0d1aed6f687a512917f894ce064"
+    },
+    {
+      "path": "engine/API.md",
+      "sha256": "780c216faa3b5fd3f9c2e2d7fab49be5c4d6db88a67f45db2be1114cd982a672"
+    },
+    {
+      "path": "engine/budget.mjs",
+      "sha256": "4ecbef0b14e20632f08cb32acbd30c4929db34e30dd3a9b658ef469263d8c51d"
+    },
+    {
+      "path": "engine/child.mjs",
+      "sha256": "14d8c0a56e799442c7f22ec134d592d933213c107085657eef22784758cbca08"
+    },
+    {
+      "path": "engine/driver.mjs",
+      "sha256": "92bb0d2a89d60b08d236f09b4bbf8f68a59a274c44845093fb7826f3c4f3bd33"
+    },
+    {
+      "path": "engine/host.mjs",
+      "sha256": "97b61ddf5335a4da57ca1a147cf6f1284d7cdcd6ecf439928e6e7e191d3de81f"
+    },
+    {
+      "path": "engine/manifest.json",
+      "sha256": "93dc62b1029a2fae9cc6cd4075a48c353852bf9caa4218b6b07b05bcddd865f2"
+    },
+    {
+      "path": "engine/match.mjs",
+      "sha256": "5639a44387088b4ef55fabc755f699727b82d9bc8334110a8a30fd164f019637"
+    },
+    {
+      "path": "engine/tank/core/brawl-maps.js",
+      "sha256": "d91a486fc381088b2d07ed8a768f33fdd5576240d9f9a054f87c880148f38a2d"
+    },
+    {
+      "path": "engine/tank/core/brawl.js",
+      "sha256": "430939e50d8e6fefb06542c677ea4b773380ee24904d2f316e21500e4826a70f"
+    },
+    {
+      "path": "engine/tank/core/constants.js",
+      "sha256": "5566360732415884044a72cbb07dcb5779856e70d94ac2918a644311a50171fe"
+    },
+    {
+      "path": "engine/tank/core/judge.js",
+      "sha256": "e4b46d4ec8e84aba4eefc761339057c4d87e4699e7ab5e87017f70eca8343ccc"
+    },
+    {
+      "path": "engine/tank/core/maps.js",
+      "sha256": "a715891d0ce3e0ceb56230f35f77afbec62519ab11b8ea517ef0e2893ab9f985"
+    },
+    {
+      "path": "engine/tank/core/prng.js",
+      "sha256": "5ce37384acd2375053dcc9e5738ddd90e63803fd13dc267546933d191e69123c"
+    },
+    {
+      "path": "engine/tank/core/radar.js",
+      "sha256": "a09819dadb779fdabdc7e0ddfa278df333a51e7090a2a89e77008c6245d411d4"
+    },
+    {
+      "path": "engine/tank/core/showcase.js",
+      "sha256": "d611c04b8b3e128c5ef73b5b3fada5739e5757251460377b6d8c8a3a7b212080"
+    },
+    {
+      "path": "engine/tank/core/sim.js",
+      "sha256": "2bede56304c5e946925ae6dc642761ee47ae88afeee19245d9c638792fdbf65c"
+    },
+    {
+      "path": "engine/tank/runner/brawl-replay.js",
+      "sha256": "9c912db4e8819311a248a1180285f85580d5948a4935bb420bb62c4ecb6631e4"
+    },
+    {
+      "path": "engine/tank/runner/match-runner.js",
+      "sha256": "9c28cc0a6efabc68b6c1b027611d0fb5ab930f853ba7fc6120c334c4a179c3d0"
+    },
+    {
+      "path": "engine/tank/runner/strict-adapter.js",
+      "sha256": "45fe33a28dbee80bb448889896a36f5ef1ff420163078fdc9643ca2789737006"
+    },
+    {
+      "path": "engine/tank/sandbox/bot-worker.js",
+      "sha256": "75e98411cfa41764de8dfd131c7227276e606e42fc88cc47bf3968bb5ada1067"
+    },
+    {
+      "path": "engine/tank/sandbox/sandbox-check.js",
+      "sha256": "1d88237733b848c15712eb9ddde533adaac2abb07b6a1ace1f7a915804eecf7c"
+    },
+    {
+      "path": "entries/README.md",
+      "sha256": "fea7819e272932d571e007467c91313f4d4bf2326841139a5f3d6dcfa0baea6a"
+    },
+    {
+      "path": "MECHANICS.md",
+      "sha256": "cfec1cc0ebbcf558d90bf0f1f448418fc7f767b2d0446dd426f164d19b2ce2cd"
+    },
+    {
+      "path": "package.json",
+      "sha256": "13cad79ebed28643224f3c58043ba50f50f7f4cdf47b8d617c07ee04bbdebbb1"
+    },
+    {
+      "path": "README.md",
+      "sha256": "932c501cbc54955a6835a422ac804fbc4eb9f98fb7f3a51c6043efdc9283265d"
+    },
+    {
+      "path": "RULES.md",
+      "sha256": "5fc41e25aa597002ce574381026215d8707b9c64ea733a614f84943ac92f4854"
+    },
+    {
+      "path": "tools/check-bot.mjs",
+      "sha256": "bfa76416d611ebfc12fb1853c9f06192c0b41d794aeb3337cf0d9ab2c9ad78d9"
+    },
+    {
+      "path": "tools/check-workspace.mjs",
+      "sha256": "4ddb48a94844faa6448d95344fcaead7a288456849a3f7cb25cf825045516d69"
+    },
+    {
+      "path": "tools/compare.mjs",
+      "sha256": "438e8f04c15b375b2d00554805550522f81174014798725666269676f392ab66"
+    },
+    {
+      "path": "tools/evaluate.mjs",
+      "sha256": "7c50cf6136f643880b5184a8df98e41fc4b2023b549c138ebdce8af62d059214"
+    },
+    {
+      "path": "tools/export.mjs",
+      "sha256": "b28dafaa7fd3d838a06fb22feceea4966ba5e758a5633b10b8c612c655467323"
+    },
+    {
+      "path": "tools/feedback.mjs",
+      "sha256": "ba7ba09a16e90ddf015a678279f3c8d720d899e60af731f815b7cf27765b54d2"
+    },
+    {
+      "path": "tools/init.mjs",
+      "sha256": "d865307db0fcaefc20f8254411e5aa1b93044d5bbe208ea444ec7e14b31a4036"
+    },
+    {
+      "path": "tools/inspect-replay.mjs",
+      "sha256": "4c50ef6a7aa15e16d1ba3b3983efb436935e63d66296772d9edd3a655b1be5e5"
+    },
+    {
+      "path": "tools/lib/analysis.mjs",
+      "sha256": "16251aa2fbefc34a2276f812c56d06aa9700603c1cdca2e0db8b6808e01d007c"
+    },
+    {
+      "path": "tools/lib/batch.mjs",
+      "sha256": "c3d40df43fd9ff95c8de9457fb4288e7033cf2522838d270daf657f609584fa3"
+    },
+    {
+      "path": "tools/lib/common.mjs",
+      "sha256": "4261689e267404ec85aa8687315622d46d5784e4e7996c833683f237eccf4719"
+    },
+    {
+      "path": "tools/lib/diagnose.mjs",
+      "sha256": "7359bfd1a223d6d2ad99a1e0c1946c09e2d81f6a6ea239f804dbadc93ac65974"
+    },
+    {
+      "path": "tools/lib/export-verify.mjs",
+      "sha256": "934e7550d4356e5c2ea40460b26aadc04825a60b94e43082956aaded951e94bb"
+    },
+    {
+      "path": "tools/lib/freeze.mjs",
+      "sha256": "c8c033f82f8fdc17619c1f1fcd9732cf7bb20bc16fe4d9bd7cedfeaa4555a2ba"
+    },
+    {
+      "path": "tools/lib/holdout.mjs",
+      "sha256": "348d6afd3b0af693c6684c6dae6bfaaff8d129e25544015ad5903ba17036cd47"
+    },
+    {
+      "path": "tools/lib/host.mjs",
+      "sha256": "ac38edd1a4324bf925f3fe68f45a4d31c9092ed854f37c76ec45cb77129b1c5a"
+    },
+    {
+      "path": "tools/lib/inspect.mjs",
+      "sha256": "58b1cb428aac73a353dde80143116a21c8d754a4bc5226b1c147ffcd35cadbcc"
+    },
+    {
+      "path": "tools/lib/scores.mjs",
+      "sha256": "6e20f6b6feec109cc17ee73f67397cee6928860a8bd29d03ae393d38b4df95e1"
+    },
+    {
+      "path": "tools/lib/store.mjs",
+      "sha256": "6671d63a2e325503898302f994767f2269d81c7f227de5368c9a592ae3ce1211"
+    },
+    {
+      "path": "tools/lib/timing.mjs",
+      "sha256": "55d86b90c3cf46c5327f773d6780b7870edea75a2362ea618471c5b52b1fb140"
+    },
+    {
+      "path": "tools/lib/zip.mjs",
+      "sha256": "fb854575d46412062148b1397f0c195e8b61e572a688ef8781e7f810595afaa2"
+    },
+    {
+      "path": "tools/status.mjs",
+      "sha256": "48f05378ef18e23b22f77fe5bdf0bca0defe18d38048d2cafdd08a79f15242a1"
+    },
+    {
+      "path": "tools/verify-export.mjs",
+      "sha256": "878127e72b43a2e13bc005b7a0742a12e5011ebb62d88c1e8a3fbf4bd7498fd3"
+    }
+  ]
+}

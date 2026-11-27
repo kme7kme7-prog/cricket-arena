@@ -1,0 +1,87 @@
+{
+  "schema": "cricket-arena/authoring-opponents/2",
+  "rules": "cricket-arena/maze-tanks-1.1.0/ffa",
+  "opponents": [
+    {
+      "id": "random",
+      "name": "随机混沌",
+      "api": "modern",
+      "group": "rookie",
+      "tier": "rookie",
+      "path": "bot-authoring/opponents/random.js",
+      "sha256": "b3d8e0e54639164948dbb535063d7087ec716783eefa1106143691aeda2f16f0"
+    },
+    {
+      "id": "crawler",
+      "name": "慢速漫游",
+      "api": "modern",
+      "group": "rookie",
+      "tier": "rookie",
+      "path": "bot-authoring/opponents/crawler.js",
+      "sha256": "975a0259b5761ac448382397de4547fa3df9e18d003a30bb1be5fb26394d2967"
+    },
+    {
+      "id": "camper-bait",
+      "name": "蹲角靶标",
+      "api": "modern",
+      "group": "rookie",
+      "tier": "rookie",
+      "path": "bot-authoring/opponents/camper-bait.js",
+      "sha256": "fe6d6a165e2cbe486b43d8936fab74024f7513db37666127edf9cb3c9a021c49"
+    },
+    {
+      "id": "hunter",
+      "name": "直冲猎手",
+      "api": "modern",
+      "group": "midline",
+      "tier": "midline",
+      "path": "bot-authoring/opponents/hunter.js",
+      "sha256": "06dbf62def6e73a0342e247be325e471f94182ceea91300bedf7414cd81dca1c"
+    },
+    {
+      "id": "crate-runner",
+      "name": "道具争夺者",
+      "api": "modern",
+      "group": "midline",
+      "tier": "midline",
+      "path": "bot-authoring/opponents/crate-runner.js",
+      "sha256": "e678eb615cb8d409adcfa642da8db049c69d3bc395c8fbd7504b0b17e5f47871"
+    },
+    {
+      "id": "flanker",
+      "name": "侧翼闪避者",
+      "api": "modern",
+      "group": "midline",
+      "tier": "midline",
+      "path": "bot-authoring/opponents/flanker.js",
+      "sha256": "37255cca94be3c0f560ce8bfaec1e139045a21f719e84c2168e5a1b0042f1079"
+    },
+    {
+      "id": "ricochet",
+      "name": "几何反弹手",
+      "api": "modern",
+      "group": "strong",
+      "tier": "strong",
+      "path": "bot-authoring/opponents/ricochet.js",
+      "sha256": "60d9c298d036601b086c9884a03b30a6521c46f598b88606c8aa89eb91aea00d"
+    },
+    {
+      "id": "apex-striker",
+      "name": "顶点突击手",
+      "api": "modern",
+      "group": "strong",
+      "tier": "strong",
+      "path": "bot-authoring/opponents/apex-striker.js",
+      "sha256": "9ac3911ac21568da5eb75985c72efafd012f5f5556d5722431c131281dc00d58"
+    },
+    {
+      "id": "vortex-sniper",
+      "name": "预判狙击手",
+      "api": "modern",
+      "group": "strong",
+      "tier": "strong",
+      "path": "bot-authoring/opponents/vortex-sniper.js",
+      "sha256": "728651872a7b995b4a5b951303035c138a3ad38b741c9e6a5da11315f504d300"
+    }
+  ]
+}

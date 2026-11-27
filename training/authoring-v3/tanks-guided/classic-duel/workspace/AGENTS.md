@@ -1,0 +1,34 @@
+# 工作区边界 — 经典双人坦克（Classic Duel Tanks 2.3.0）
+
+这是一场持续迭代的坦克 AI 赛事，不是一次性接口题。第一版能跑只是训练开始。
+
+## 交卷硬门槛清单（`export` 达成 `ready:true` 所需全部证据）
+
+1. **迭代深度**：至少 **5 个行为不同**且各自实测 `>= 18` 局挑战的候选版本（仅改注释或纯噪声抖动不计行为不同）。
+2. **全量覆盖**：最终候选完成全部 **162 局**公开挑战（162 局全量（9 对手 × 3 种子 × 3 地图 × 2 席）），且 **0 技术故障**。
+3. **留出复核**：`export.mjs` 自动冻结最终候选并在候选派生种子上跑完 **54 局**留出，且 **0 技术故障**。
+4. **诚实测量**：`version`（18 局冒烟（seed 101 / m2 × 9 对手 × 2 席））与 `iteration`（54 局拉丁方（3 档 × 3 对手 × 3 地图-种子格 × 2 席））仅用于迭代筛选，小幅波动通常落在噪声带内；关键取舍用 `compare.mjs` 看 paired 显著性，最终以 `full` 与 `holdout` 为准。
+
+## 统一循环
+
+```bash
+node tools/init.mjs <作品代号>
+node tools/check-bot.mjs --entry <作品>
+node tools/evaluate.mjs --entry <作品> --stage challenge --sweep version
+node tools/evaluate.mjs --entry <作品> --stage challenge --sweep iteration
+node tools/evaluate.mjs --entry <作品> --stage challenge --sweep full
+node tools/evaluate.mjs --entry <作品> --stage challenge --focus map=m1,tier=strong
+node tools/compare.mjs --entry <作品> --a best --b current
+node tools/feedback.mjs --entry <作品>
+node tools/status.mjs --entry <作品>
+node tools/inspect-replay.mjs --replay <path> --turn 60 --seat 0
+node tools/export.mjs --entry <作品>
+node tools/verify-export.mjs --entry <作品>
+```
+
+## 性能与安全红线
+
+- 单步墙钟预算 **50ms**；在 `evaluate --jobs` 多进程并行负载下存在 CPU 竞争，建议将 `check-bot.mjs` 单步最大耗时控制在 **< 20ms**（理想 < 5ms）。
+- 只写 `entries/<作品代号>/`。不修改引擎、规则、工具、陪练、清单或 manifest，不访问网络，不做 git 操作。
+- 严禁针对公开种子 `101/202/303` 编写硬编码特化或逆向种子绕过不确定性；正式评审与留出均使用独立种子。
+- 允许阅读陪练思路，禁止克隆结构。每个有意义版本在 `strategy.md` 与 `iteration-log.jsonl` 记录 假设 → 改动 → 结果 → 下一个假设。

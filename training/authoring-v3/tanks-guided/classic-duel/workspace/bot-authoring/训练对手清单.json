@@ -1,0 +1,87 @@
+{
+  "schema": "cricket-arena/authoring-opponents/2",
+  "rules": "cricket-arena/tank-duel-2.3.0",
+  "opponents": [
+    {
+      "id": "duel-rookie",
+      "name": "入门新兵",
+      "api": "modern",
+      "group": "rookie",
+      "tier": "rookie",
+      "path": "bot-authoring/opponents/duel-rookie.js",
+      "sha256": "cd5bff57e1dacf2c76c36781dad93ba21758841f5ea6cae3ffe1da4ed3ef04ec"
+    },
+    {
+      "id": "duel-patrol",
+      "name": "巡逻哨兵",
+      "api": "modern",
+      "group": "rookie",
+      "tier": "rookie",
+      "path": "bot-authoring/opponents/duel-patrol.js",
+      "sha256": "7087a228e6bcbcada6ac5fe9a1efc1940df3f6e1cec7d9cbec2e566e3e21afc8"
+    },
+    {
+      "id": "duel-guard",
+      "name": "守家卫兵",
+      "api": "modern",
+      "group": "rookie",
+      "tier": "rookie",
+      "path": "bot-authoring/opponents/duel-guard.js",
+      "sha256": "f9fdd5d41ddda09b635345d83002db11933609bda12a41316488d49371a0a917"
+    },
+    {
+      "id": "duel-raider",
+      "name": "突击手",
+      "api": "modern",
+      "group": "midline",
+      "tier": "midline",
+      "path": "bot-authoring/opponents/duel-raider.js",
+      "sha256": "b012bf0adeb1549bfe4eea5f3d7a7b851e7c26e6c9e69f86530e33321f13b78f"
+    },
+    {
+      "id": "duel-defender",
+      "name": "稳健守卫",
+      "api": "modern",
+      "group": "midline",
+      "tier": "midline",
+      "path": "bot-authoring/opponents/duel-defender.js",
+      "sha256": "73cea4ba726b88b8b26a872f9593a71bdcac3b76d4ad91d461f3c5bc800ef476"
+    },
+    {
+      "id": "duel-flanker",
+      "name": "侧翼穿插",
+      "api": "modern",
+      "group": "midline",
+      "tier": "midline",
+      "path": "bot-authoring/opponents/duel-flanker.js",
+      "sha256": "27456533bdeea29ad058cf7d17fba3523ff5b070758e675301b6de74f32d6516"
+    },
+    {
+      "id": "duel-hunter",
+      "name": "猎杀强手",
+      "api": "modern",
+      "group": "strong",
+      "tier": "strong",
+      "path": "bot-authoring/opponents/duel-hunter.js",
+      "sha256": "cd068948a4403fa30858e4a2ab33f4ce1767f2c8e1dd2a9ed98a7163a615fa5b"
+    },
+    {
+      "id": "duel-sieger",
+      "name": "攻城专家",
+      "api": "modern",
+      "group": "strong",
+      "tier": "strong",
+      "path": "bot-authoring/opponents/duel-sieger.js",
+      "sha256": "2ed0d13a7beb5760a1a1930568600d3b74f8b30e92105936d0610bc866003490"
+    },
+    {
+      "id": "duel-tactician",
+      "name": "综合战术家",
+      "api": "modern",
+      "group": "strong",
+      "tier": "strong",
+      "path": "bot-authoring/opponents/duel-tactician.js",
+      "sha256": "a69f20c22ca2559d7cf296143f86c7baedebe0d1aed6f687a512917f894ce064"
+    }
+  ]
+}

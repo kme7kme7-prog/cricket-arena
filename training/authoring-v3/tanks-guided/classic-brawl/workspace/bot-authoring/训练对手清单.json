@@ -1,0 +1,87 @@
+{
+  "schema": "cricket-arena/authoring-opponents/2",
+  "rules": "cricket-arena/tank-brawl-2.6.0",
+  "opponents": [
+    {
+      "id": "rookie-01",
+      "name": "乱斗新兵 A",
+      "api": "modern",
+      "group": "rookie",
+      "tier": "rookie",
+      "path": "bot-authoring/opponents/rookie-01.js",
+      "sha256": "ab90bf43b53d0b86c7feced02247a931f9687147cb42f695ea60ba51bff2c401"
+    },
+    {
+      "id": "rookie-02",
+      "name": "乱斗巡逻 B",
+      "api": "modern",
+      "group": "rookie",
+      "tier": "rookie",
+      "path": "bot-authoring/opponents/rookie-02.js",
+      "sha256": "bcbec179c5e6daa4375e7dd55ca5b78dfa5a9d76450d7e4ff58a1fd304324b12"
+    },
+    {
+      "id": "rookie-03",
+      "name": "乱斗守卫 C",
+      "api": "modern",
+      "group": "rookie",
+      "tier": "rookie",
+      "path": "bot-authoring/opponents/rookie-03.js",
+      "sha256": "f8f82357aa08a8265ef5d57b9f3e03703493a2f97fddf0a75694a1bc6339f34a"
+    },
+    {
+      "id": "midline-01",
+      "name": "中位基线 A",
+      "api": "modern",
+      "group": "midline",
+      "tier": "midline",
+      "path": "bot-authoring/opponents/midline-01.js",
+      "sha256": "a1243119b1e638a9793c5a938d2137a8590bbdef7b30e8d7ea4ed5ace27109dd"
+    },
+    {
+      "id": "midline-02",
+      "name": "中位基线 B",
+      "api": "modern",
+      "group": "midline",
+      "tier": "midline",
+      "path": "bot-authoring/opponents/midline-02.js",
+      "sha256": "c662455833f49d95fcdb5a20f83e6b08d20c6920af5c19122e847004f5e9c122"
+    },
+    {
+      "id": "midline-03",
+      "name": "中位基线 C",
+      "api": "modern",
+      "group": "midline",
+      "tier": "midline",
+      "path": "bot-authoring/opponents/midline-03.js",
+      "sha256": "89d5de36add33cb93992d4041a8d639094da20a05051f21f7c8d409ae9359088"
+    },
+    {
+      "id": "strong-01",
+      "name": "强敌侧切手",
+      "api": "modern",
+      "group": "strong",
+      "tier": "strong",
+      "path": "bot-authoring/opponents/strong-01.js",
+      "sha256": "4bd46442bdb18ef875d75dce94b2fea3e3bef44e6b54a696f468c90779a673c1"
+    },
+    {
+      "id": "strong-02",
+      "name": "强敌尖刀手",
+      "api": "modern",
+      "group": "strong",
+      "tier": "strong",
+      "path": "bot-authoring/opponents/strong-02.js",
+      "sha256": "63344d51ad12a043594c66549d998fa0a9922be126270353f5129cb9cb46fe91"
+    },
+    {
+      "id": "strong-03",
+      "name": "强敌控场家",
+      "api": "modern",
+      "group": "strong",
+      "tier": "strong",
+      "path": "bot-authoring/opponents/strong-03.js",
+      "sha256": "e8547db153df1d8dfa6c331e0458e89a37010eb2ffff5349e1ad5866c586670f"
+    }
+  ]
+}

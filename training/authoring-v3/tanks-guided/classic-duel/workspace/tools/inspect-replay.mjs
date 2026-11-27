@@ -1,0 +1,60 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import zlib from 'node:zlib';
+import * as D from '../engine/driver.mjs';
+
+function parseArgs(argv) {
+  const args = {seat: 0, turn: 0, every: 60, timeline: false, json: false};
+  for (let i = 0; i < argv.length; i++) {
+    if (!argv[i].startsWith('--')) continue;
+    const raw = argv[i].slice(2);
+    if (raw.includes('=')) {
+      const at = raw.indexOf('=');
+      args[raw.slice(0, at)] = raw.slice(at + 1);
+      continue;
+    }
+    if (argv[i + 1] && !argv[i + 1].startsWith('--')) args[raw] = argv[++i];
+    else args[raw] = true;
+  }
+  if (!args.replay) throw new Error('用法: node tools/inspect-replay.mjs --replay <path> [--turn N] [--seat S] [--timeline] [--every N] [--json]');
+  args.seat = Number(args.seat);
+  args.turn = Number(args.turn);
+  args.every = Number(args.every);
+  args.timeline = !!args.timeline;
+  args.json = !!args.json;
+  return args;
+}
+
+function loadReplay(file) {
+  const abs = path.resolve(file);
+  const buf = fs.readFileSync(abs);
+  const raw = abs.endsWith('.gz') ? zlib.gunzipSync(buf).toString('utf8') : buf.toString('utf8');
+  return JSON.parse(raw);
+}
+
+try {
+  const args = parseArgs(process.argv.slice(2));
+  const replay = loadReplay(args.replay);
+  const fp = D.fingerprint(replay, args.seat);
+  if (args.timeline) {
+    const rows = D.timeline(replay, args.every);
+    if (args.json) console.log(JSON.stringify({meta: replay.meta, seat: args.seat, fingerprint: fp, timeline: rows}, null, 2));
+    else {
+      console.log('== 回放时间线 == ' + (replay.meta?.seats || []).join(' / ') + ' (' + (replay.meta?.reason || '') + ')');
+      console.log('席 ' + args.seat + ' 指纹: ' + JSON.stringify(fp));
+      for (const row of rows) console.log('  t=' + String(row.t).padStart(4) + '  ' + JSON.stringify(row));
+    }
+  } else {
+    const view = D.viewFrame(replay, args.turn, args.seat);
+    if (args.json) console.log(JSON.stringify({meta: replay.meta, seat: args.seat, turn: args.turn, fingerprint: fp, view}, null, 2));
+    else {
+      console.log('== ' + view.title + ' ==');
+      console.log(view.summary);
+      console.log(view.ascii);
+      console.log('席 ' + args.seat + ' 指纹: ' + JSON.stringify(fp));
+    }
+  }
+} catch (error) {
+  console.error(error.message);
+  process.exitCode = 1;
+}
