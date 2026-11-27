@@ -57,7 +57,7 @@ function pickReplays(dir, candidate) {
         const file = info ? path.join(path.dirname(entry.file), ...info.file.split('/')) : null;
         if (!file || !fs.existsSync(file)) continue;
         seen.add(kind);
-        chosen.push({kind, stage, seed: entry.report.seed, size: entry.report.size, id: game.id, file, game});
+        chosen.push({kind, stage, batch: entry.batch, seed: entry.report.seed, size: entry.report.size, id: game.id, file, game});
       }
     }
   }
@@ -267,7 +267,7 @@ function writePackage({entryName, dir, sha, cfg, readiness, missing, forced, tes
   fs.mkdirSync(replayDir, {recursive: true});
   for (const item of pickReplays(dir, sha)) {
     const data = readReplay(item.file);
-    const name = item.stage + '-' + item.seed + '-' + item.size + '-' + item.id + '.json';
+    const name = item.kind + '-' + item.stage + '-' + (item.batch || (item.seed + '-' + item.size)) + '-' + item.id + '.json';
     const payload = {schema: 'cricket-arena/authoring-replay/1', source_sha256: sha, kind: item.kind,
       stage: item.stage, seed: item.seed, size: item.size, id: item.id, turns: data.turns,
       winner: data.winner, reason: data.reason, ranks: data.ranks, seats: data.seats,

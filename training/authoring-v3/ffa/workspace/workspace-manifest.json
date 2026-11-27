@@ -246,7 +246,7 @@
     },
     {
       "path": "tools/export.mjs",
-      "sha256": "a19871bfbebcae453253a75ff0ab060a46623465d292c877eb8440c6cbc41255"
+      "sha256": "d6d512c103c7cfec435320850129016c1500af02070285861bb7300494ca854f"
     },
     {
       "path": "tools/feedback.mjs",
