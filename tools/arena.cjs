@@ -54,6 +54,18 @@ const STORE = process.env.ARENA_STORE
 const PORT = Number(process.env.PORT || 8100);
 const HOST = process.env.HOST || '127.0.0.1';
 
+// Maze Tanks（第三个游戏）。平台层在 games/maze-tanks/platform/，懒创建：
+// 只有真正起服务时才建（会在空库时排一批种子对局），被 require 时不动。
+const MAZE_ROOT = path.join(ROOT, 'games', 'maze-tanks');
+let mazeArena = null;
+function maze() {
+  if (!mazeArena) {
+    const {createMazeArena} = require(path.join(MAZE_ROOT, 'platform', 'arena.cjs'));
+    mazeArena = createMazeArena({storeDir: STORE, autoSeed: process.env.MAZE_AUTOSEED !== '0'});
+  }
+  return mazeArena;
+}
+
 const ACTION_TIMEOUT_MS = 2000;
 const MATCH_TIMEOUT_MS = 60000;
 
@@ -668,7 +680,20 @@ function serveStatic(res, p) {
   //   /generals/ffa/      → web/ffa/index.html      四人混战
   //
   // 老端点 /classic/ /ladder/ /ffa/ /watch/ 仍然照旧能用，一个都没删。
+  // Maze Tanks 的浏览器端直接用游戏目录里的同一份引擎重算回放（逐字节确定，
+  // 和服务器算出的哈希一致）。只开放 engine/、runner/runner.js 和 bots/。
+  const mazeEngine = /^\/maze-engine\/((?:engine\/[\w-]+\.js)|(?:runner\/runner\.js)|(?:bots\/[\w-]+\.mjs))$/.exec(rel);
+  if (mazeEngine) {
+    const file = path.join(MAZE_ROOT, mazeEngine[1]);
+    if (fs.existsSync(file)) {
+      res.writeHead(200, {'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache'});
+      res.end(fs.readFileSync(file));
+      return;
+    }
+  }
+
   const PAGE_ALIAS = {
+    '/maze/': '/maze/index.html',
     '/tanks/': '/tanks/index.html',
     '/generals/': '/generals/index.html',
     '/generals/standard/': '/watch/index.html',
@@ -895,12 +920,16 @@ async function handleApi(req, res, url, store) {
   // 多游戏平台的两级路由：/api/games、/api/tanks/brawl/*、/api/generals/:mode/*。
   // 坦克的调度与榜单在 games/tanks/ 下，将军棋的别名直接复用上面两个实现，
   // 不在这里重新计分。
+  // Maze Tanks：/api/maze/*（榜单、对局、回放），实现在 games/maze-tanks/platform/。
+  if (p.startsWith('/api/maze/') && await maze().mount({json, res, url, req, readBody})) return;
+
   if (await gamesApi.mountGamesApi({
     json, res, url, store, req,
     computeElo,
     ffaStandings: ffaArena.ffaStandings,
     loadRoster,
     readBody,
+    mazeStats: () => maze().stats(),
   })) return;
 
   if (p === '/api/bots') {
@@ -1108,6 +1137,8 @@ if (require.main === module) {
     console.log('cricket-arena arena on http://' + HOST + ':' + PORT + '/');
     console.log('  static root : ' + WEB);
     console.log('  store       : ' + STORE);
+    // Maze Tanks 平台层：空库时会在后台排一批种子对局（真实计算）。
+    try { maze(); } catch (error) { console.error('maze-tanks 平台层加载失败：', error.message); }
     // 没有任何节点心跳时也要把任务队列排好，打开 /api/nodes 就能看到队列在动。
     nodesApi.startTicker({store, loadRoster});
     // 先探一遍选手库：把「不是这种对局的稿件」挑出来，不要排进队列。

@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maze Tanks</title>
+<style>
+  :root { --bg: #e9e6df; --panel: #fbfaf7; --ink: #222; --mute: #777; --line: #d6d2c8; --accent: #3b6fd1; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font: 14px/1.4 system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; }
+  #app { display: grid; grid-template-columns: 300px 1fr; height: 100%; }
+  aside { background: var(--panel); border-right: 1px solid var(--line); padding: 12px; overflow-y: auto; }
+  main { display: grid; grid-template-rows: auto 1fr auto; min-width: 0; }
+  h1 { font-size: 18px; margin: 0 0 8px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--mute); margin: 16px 0 6px; }
+  label { display: block; margin: 6px 0 2px; color: var(--mute); font-size: 12px; }
+  select, input[type=text], input[type=number] { width: 100%; padding: 5px 6px; border: 1px solid var(--line); border-radius: 4px; background: #fff; font: inherit; }
+  button { padding: 6px 10px; border: 1px solid var(--line); border-radius: 4px; background: #fff; font: inherit; cursor: pointer; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button:disabled { opacity: .5; cursor: default; }
+  .row { display: flex; gap: 6px; align-items: center; }
+  .row > * { flex: 1; }
+  .seat { border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; margin-bottom: 6px; background: #fff; }
+  .chip { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+  #hud { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  .pcard { border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; background: #fff; min-width: 150px; }
+  .pcard b { font-size: 20px; margin-left: 6px; }
+  .pcard small { color: var(--mute); display: block; }
+  #status { margin-left: auto; align-self: center; color: var(--mute); }
+  canvas { width: 100%; height: 100%; display: block; }
+  #bottom { padding: 6px 12px; border-top: 1px solid var(--line); background: var(--panel); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  #seek { flex: 1; min-width: 160px; }
+  #feed { font-size: 12px; color: var(--mute); max-height: 180px; overflow-y: auto; }
+  .keys { font-size: 12px; color: var(--mute); }
+  kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 3px; padding: 0 4px; background: #fff; font-size: 11px; }
+  #banner { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); background: rgba(255,255,255,.92); border: 1px solid var(--line); padding: 10px 20px; border-radius: 8px; font-size: 22px; font-weight: 600; pointer-events: none; display: none; }
+  #stage { position: relative; min-height: 0; }
+  @media (max-width: 760px) { #app { grid-template-columns: 1fr; grid-template-rows: auto 1fr; } aside { max-height: 45vh; border-right: 0; border-bottom: 1px solid var(--line); } }
+</style>
+</head>
+<body>
+<div id="app">
+  <aside>
+    <h1>Maze Tanks</h1>
+    <h2>新对局</h2>
+    <div class="row">
+      <div><label>玩家数</label><select id="players"><option>2</option><option>3</option><option>4</option></select></div>
+      <div><label>回合数</label><input id="rounds" type="number" min="1" value="7"></div>
+    </div>
+    <label>种子（留空则随机）</label>
+    <input id="seed" type="text" placeholder="random">
+    <h2>席位</h2>
+    <div id="seats"></div>
+    <label>加载本地 bot 文件（.mjs，会加入上方列表）</label>
+    <input id="botfile" type="file" accept=".mjs,.js">
+    <div class="row" style="margin-top:10px"><button id="start" class="primary">开始</button></div>
+    <div class="keys" style="margin-top:8px">
+      键位 1：<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 移动，<kbd>Q</kbd> 开火<br>
+      键位 2：方向键移动，<kbd>M</kbd> 开火<br>
+      键位 3：<kbd>I</kbd><kbd>J</kbd><kbd>K</kbd><kbd>L</kbd> 移动，<kbd>U</kbd> 开火<br>
+      <kbd>P</kbd> 暂停
+    </div>
+    <h2>回放</h2>
+    <input id="replayfile" type="file" accept=".json">
+    <div class="row" style="margin-top:6px"><button id="download" disabled>下载本局回放</button></div>
+    <h2>战报</h2>
+    <div id="feed"></div>
+  </aside>
+  <main>
+    <div id="hud"><span id="status">选好席位后点「开始」</span></div>
+    <div id="stage"><canvas id="cv"></canvas><div id="banner"></div></div>
+    <div id="bottom">
+      <button id="pause">暂停</button>
+      <label style="margin:0">速度</label>
+      <select id="speed" style="width:auto"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option><option value="16">16×</option></select>
+      <input id="seek" type="range" min="0" max="0" value="0" disabled>
+      <span id="tick" style="color:var(--mute);font-size:12px"></span>
+    </div>
+  </main>
+</div>
+<script type="module" src="./app.js"></script>
+</body>
+</html>

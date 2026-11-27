@@ -43,6 +43,18 @@ const CATALOGUE = [
         endpoint: '/api/tanks/brawl/state'},
     ],
   },
+  {
+    id: 'maze',
+    name: '迷宫坦克',
+    blurb: '物理弹道，反弹击杀',
+    href: '/maze/',
+    modes: [
+      {id: 'duel', name: '1v1 对决', rules: 'cricket-arena/maze-tanks-1.0.0/duel',
+        endpoint: '/api/maze/duel/state'},
+      {id: 'ffa', name: '四人乱斗', rules: 'cricket-arena/maze-tanks-1.0.0/ffa',
+        endpoint: '/api/maze/ffa/state'},
+    ],
+  },
 ];
 
 // A game is available when its engine is actually on disk. Checking the file
@@ -50,6 +62,9 @@ const CATALOGUE = [
 function engineReady(gameId) {
   if (gameId === 'generals') {
     return fs.existsSync(path.join(ROOT, 'starter-standard', 'training', 'core', 'standard.js'));
+  }
+  if (gameId === 'maze') {
+    return fs.existsSync(path.join(ROOT, 'games', 'maze-tanks', 'engine', 'engine.js'));
   }
   if (gameId === 'tanks') {
     return fs.existsSync(path.join(ROOT, 'games', 'tanks', 'engine', 'core', 'brawl.js'));
@@ -93,7 +108,7 @@ function loadTankModule() {
 
 function mountGamesApi({
   json, res, url, store, req,
-  computeElo, ffaStandings, loadRoster, readBody,
+  computeElo, ffaStandings, loadRoster, readBody, mazeStats,
 } = {}) {
   const p = url.pathname;
 
@@ -114,6 +129,17 @@ function mountGamesApi({
 
     const games = CATALOGUE.map((game) => {
       const available = engineReady(game.id);
+      // 迷宫坦克有自己的存储（回放只存动作），数字从它的平台层取。
+      if (game.id === 'maze') {
+        const st = available && typeof mazeStats === 'function' ? mazeStats() : null;
+        return {
+          id: game.id, name: game.name, blurb: game.blurb, href: game.href, available: Boolean(st),
+          modes: game.modes.map((m) => ({id: m.id, name: m.name, rules: m.rules,
+            played: st ? st.modes[m.id].played : 0, entrants: st ? st.modes[m.id].entrants : 0})),
+          matches: st ? st.matches : 0,
+          entrants: st ? st.entrants : 0,
+        };
+      }
       const {matches: played, entrants} = available
         ? tally(matches, game)
         : {matches: 0, entrants: 0};

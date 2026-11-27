@@ -1,0 +1,29 @@
+{
+  "note": "Maze Tanks 选手库。file 相对于 games/maze-tanks/。sha256 在加载时实测，不在这里登记。",
+  "bots": [
+    {
+      "id": "ricochet",
+      "file": "bots/ricochet.mjs",
+      "name": "Ricochet",
+      "title": "弹道师",
+      "style": "算尽反弹：模拟最多 4 次反弹的弹道，打得中、不伤己才开火；推演 9 种走法躲子弹，和对手保持两格距离。",
+      "tier": "强"
+    },
+    {
+      "id": "hunter",
+      "file": "bots/hunter.mjs",
+      "name": "Hunter",
+      "title": "猎手",
+      "style": "沿最短路冲脸：看见就打，一次反弹以内找机会；开火前查回弹，卡住了随机脱困。",
+      "tier": "中"
+    },
+    {
+      "id": "random",
+      "file": "bots/random.mjs",
+      "name": "Random",
+      "title": "漫游者",
+      "style": "随机保持一个动作一阵子，偶尔开火。下限基准，也是模糊测试。",
+      "tier": "弱"
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "name": "maze-tanks",
+  "private": true,
+  "type": "module",
+  "description": "Deterministic maze-tank bot arena (pure JS, zero dependencies)"
+}
