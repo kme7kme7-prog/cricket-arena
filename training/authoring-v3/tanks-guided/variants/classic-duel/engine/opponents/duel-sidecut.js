@@ -1,4 +1,5 @@
-// provenance: games/tanks/bots/sidecut-grok.js
+// 经典双人坦克对决（2.3.0）公开陪练 · 强敌 · 侧切奇袭手（单向射界微操与基地攻防适配）
+var __innerDecide = (function() {
 'use strict';
 
 // 主线：单向射界。炮从车身左列或上排射出。
@@ -846,4 +847,185 @@ function muzzle(x, y, dir) {
 function clamp(v, a, b) {
   if (b < a) return a;
   return v < a ? a : v > b ? b : v;
+}
+
+
+return decide;
+})();
+
+function __findBaseApproach(map, bx, by) {
+  var best = null, bestD = 999;
+  for (var dy = -5; dy <= 5; dy++) {
+    for (var dx = -5; dx <= 5; dx++) {
+      var x = bx + dx, y = by + dy;
+      if (x < 1 || y < 1 || x > 23 || y > 23) continue;
+      var ok = true;
+      for (var oy = 0; oy < 2 && ok; oy++) {
+        for (var ox = 0; ox < 2 && ok; ox++) {
+          var t = map[y + oy][x + ox];
+          if (t === 1 || t === 2 || t === 3 || t === 5) ok = false;
+        }
+      }
+      if (!ok) continue;
+      var d = Math.abs(x - bx) + Math.abs(y - by);
+      if (d >= 2 && d < bestD) { bestD = d; best = {x: x, y: y}; }
+    }
+  }
+  return best || {x: bx, y: Math.max(2, Math.min(22, by))};
+}
+
+function __lineHitsOwnBase(self, base, map) {
+  var d = self.dir;
+  var dx = d === 1 ? 1 : d === 3 ? -1 : 0;
+  var dy = d === 2 ? 1 : d === 0 ? -1 : 0;
+  var bx = d === 1 ? self.x + 2 : d === 3 ? self.x - 1 : self.x;
+  var by = d === 2 ? self.y + 2 : d === 0 ? self.y - 1 : self.y;
+  for (var step = 0; step < 26; step++) {
+    var x = bx + dx * step, y = by + dy * step;
+    if (x < 0 || y < 0 || x >= 26 || y >= 26) return false;
+    if (x >= base.x && x <= base.x + 1 && y >= base.y && y <= base.y + 1) return true;
+    var t = map[y][x];
+    if (t === 1 || t === 2) return false;
+  }
+  return false;
+}
+
+function __canDirectSiege(self, eBase, map) {
+  if (eBase.shieldTicks > 1) return -1;
+  var dirs = [
+    {d: 0, dx: 0, dy: -1, sx: self.x, sy: self.y - 1},
+    {d: 1, dx: 1, dy: 0, sx: self.x + 2, sy: self.y},
+    {d: 2, dx: 0, dy: 1, sx: self.x, sy: self.y + 2},
+    {d: 3, dx: -1, dy: 0, sx: self.x - 1, sy: self.y},
+  ];
+  for (var i = 0; i < 4; i++) {
+    var info = dirs[i];
+    var bricks = 0;
+    for (var s = 0; s < 14; s++) {
+      var x = info.sx + info.dx * s, y = info.sy + info.dy * s;
+      if (x < 0 || y < 0 || x >= 26 || y >= 26) break;
+      if (x >= eBase.x && x <= eBase.x + 1 && y >= eBase.y && y <= eBase.y + 1) {
+        if (bricks <= 1) return info.d;
+        break;
+      }
+      var t = map[y][x];
+      if (t === 2) break;
+      if (t === 1) { bricks++; if (bricks > 1) break; }
+    }
+  }
+  return -1;
+}
+
+function decide(state) {
+  var self = state.self;
+  var base = state.base;
+  var eBase = state.enemyBase;
+  if (self.respawnTicks > 0) return {move: 'stay', fire: false, intent: 'hold'};
+
+  var myId = base.y > 12 ? 'A' : 'B';
+  var foeId = myId === 'A' ? 'B' : 'A';
+
+  var tanks = [];
+  var seenT = Object.create(null);
+  function addTank(t) {
+    var k = t.x + ',' + t.y;
+    if (seenT[k]) return;
+    seenT[k] = 1;
+    tanks.push({id: foeId, x: t.x, y: t.y, dir: t.dir, hp: 1, maxHp: 1, invincibleTicks: t.invincibleTicks || 0, hurtTicks: 0, rapidTicks: 0});
+  }
+  var rt = (state.radar && state.radar.tanks) || [];
+  var bt = (state.baseRadar && state.baseRadar.tanks) || [];
+  for (var i = 0; i < rt.length; i++) addTank(rt[i]);
+  for (var i = 0; i < bt.length; i++) addTank(bt[i]);
+
+  var bullets = [];
+  var seenB = Object.create(null);
+  function addBul(b) {
+    var k = b.x + ',' + b.y + ',' + b.dir;
+    if (seenB[k]) return;
+    seenB[k] = 1;
+    bullets.push({x: b.x, y: b.y, dir: b.dir});
+  }
+  var rb = (state.radar && state.radar.bullets) || [];
+  var bb = (state.baseRadar && state.baseRadar.bullets) || [];
+  for (var i = 0; i < rb.length; i++) addBul(rb[i]);
+  for (var i = 0; i < bb.length; i++) addBul(bb[i]);
+
+  var bMap = new Array(26);
+  for (var y = 0; y < 26; y++) {
+    var row = state.map[y].slice();
+    for (var x = 0; x < 26; x++) {
+      if (row[x] === 5) {
+        var isOwn = (x >= base.x && x <= base.x + 1 && y >= base.y && y <= base.y + 1);
+        row[x] = isOwn ? 2 : 1;
+      }
+    }
+    bMap[y] = row;
+  }
+
+  var needDefend = bt.length > 0 || base.alert || (base.lastHitTick >= 0 && state.tick - base.lastHitTick <= 45);
+  var macroTarget;
+  if (needDefend) {
+    macroTarget = bt.length > 0 ? {x: bt[0].x, y: bt[0].y} : {x: base.x, y: base.y > 12 ? base.y - 3 : base.y + 3};
+  } else if (state.enemy.respawnTicks > 6 || tanks.length === 0) {
+    macroTarget = __findBaseApproach(state.map, eBase.x, eBase.y);
+  } else {
+    macroTarget = {x: tanks[0].x, y: tanks[0].y};
+  }
+
+  var brawlState = {
+    mode: 'brawl',
+    tick: Math.min(590, state.tick % 420),
+    mapId: state.mapId,
+    map: bMap,
+    random: state.random,
+    self: {
+      id: myId, x: self.x, y: self.y, dir: self.dir,
+      lives: self.lives, hp: 1, maxHp: 1, onField: true,
+      respawnTicks: self.respawnTicks, invincibleTicks: self.invincibleTicks,
+      fireCooldown: self.fireCooldown, hurtTicks: 0, rapidTicks: 0,
+    },
+    opponents: [{
+      id: foeId, points: 0, damage: 0, kills: 0, deaths: 5 - state.enemy.lives,
+      status: state.enemy.lives > 0 ? 'alive' : 'eliminated',
+      lives: state.enemy.lives, respawnTicks: state.enemy.respawnTicks,
+    }],
+    scoreboard: [
+      {id: myId, points: (5 - state.enemy.lives) * 3 + (5 - eBase.hp) * 2, damage: 0, kills: 5 - state.enemy.lives, deaths: 5 - self.lives, status: 'alive', lives: self.lives, respawnTicks: 0},
+      {id: foeId, points: (5 - self.lives) * 3 + (5 - base.hp) * 2, damage: 0, kills: 5 - self.lives, deaths: 5 - state.enemy.lives, status: 'alive', lives: state.enemy.lives, respawnTicks: state.enemy.respawnTicks},
+    ],
+    radar: {tanks: tanks, bullets: bullets},
+    arena: {
+      mode: 'brawl', totalTicks: 600, phase: 'skirmish',
+      safeZone: {min: 0, max: 25, nextShrinkTick: 999, nextMin: 0},
+      radarPulse: tanks.length > 0,
+      supply: {id: 1, x: macroTarget.x, y: macroTarget.y, type: 'rapid', appearTick: 0, expireTick: 999, available: true},
+      nextDropTick: 999,
+    },
+  };
+
+  var act = __innerDecide(brawlState) || {move: 'stay', fire: false};
+  var move = act.move || 'stay';
+  var fire = !!act.fire;
+
+  var hasDangerBullet = false;
+  for (var i = 0; i < bullets.length; i++) {
+    var b = bullets[i];
+    if (Math.abs(b.x - self.x) <= 6 && Math.abs(b.y - self.y) <= 6) { hasDangerBullet = true; break; }
+  }
+  if (!needDefend && !hasDangerBullet && tanks.length === 0) {
+    var siegeDir = __canDirectSiege(self, eBase, state.map);
+    if (siegeDir >= 0) {
+      var dNames = ['up', 'right', 'down', 'left'];
+      if (self.dir === siegeDir && self.fireCooldown === 0) {
+        fire = true;
+      } else if (self.dir !== siegeDir) {
+        move = dNames[siegeDir];
+        fire = false;
+      }
+    }
+  }
+
+  if (fire && __lineHitsOwnBase(self, base, state.map)) fire = false;
+  return {move: move, fire: fire, intent: needDefend ? 'defend' : (act.intent || 'advance')};
 }

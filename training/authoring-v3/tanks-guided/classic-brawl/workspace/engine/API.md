@@ -30,10 +30,24 @@ function decide(state) {
   每项 `{ id, points, damage, kills, deaths, status, lives, respawnTicks }`
 - `state.radar`：
   - `radar.tanks`：视野内敌车数组 `{ id, x, y, dir, hp, maxHp, invincibleTicks, hurtTicks, rapidTicks }`（切比雪夫距 `<= 6` 且未踩草，或距 `<= 2` 近距反隐，或敌方刚开火 `8` 拍内暴露，或 `arena.radarPulse === true`）
-  - `radar.bullets`：切比雪夫距 `<= 6` 的在飞子弹 `{ x, y, dir }`（不含归属）
+  - `radar.bullets`：切比雪夫距 `<= 6` 的在飞子弹 `{ x, y, dir }`（**重要：不含 `owner` 归属字段！己方射出的子弹在后续拍也会出现在 `radar.bullets` 中**，请自行追踪己方发射的子弹航迹以免误闪己弹）
 - `state.arena`：
   `{ mode: 'brawl', totalTicks: 600, phase: 'skirmish'|'collapse'|'finale', safeZone: { min, max, nextShrinkTick, nextMin }, radarPulse, supply, nextDropTick }`
   - `supply` 为 `null` 或 `{ id, x, y, type: 'repair'|'rapid', appearTick, expireTick, available }`（`2×2` 区域）
+
+### 雷达探测规则速查
+
+| 条件 | 是否可见 `radar.tanks` | 备注 |
+|---|---|---|
+| 切比雪夫距 `<= 6` 且敌车未踩草 | 是 | 以两车左上角坐标之差 `max(|dx|,|dy|)` 计 |
+| 切比雪夫距 `<= 2`（近距反隐） | 是 | 即使踩草也可见 |
+| 敌方刚开火 `8` 拍内 | 是 | 全图暴露 |
+| `arena.radarPulse === true` | 是 | `t>=450` 周期扫场，`t>=500` 常亮 |
+| 其余情况 | 否 | 需靠记忆/预测追踪 |
+
+### 回放动作格式与确定性随机数
+- 回放 `replay.moves[t][seat]` 按席位索引 `0..3` 对应 `A/B/C/D`，保存该拍规范化后的 `{ move, fire, intent? }`。
+- `state.random` 为引擎按 `(seed, tick, side)` 派生的确定性非负整数，跨回放严格复现。
 
 ## 沙箱规则
 

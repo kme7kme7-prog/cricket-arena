@@ -71,13 +71,10 @@ async function runPlan(runDir, digest, recoveries) {
     if (!broken.length || round === 2) return data;
     for (const row of broken) {
       const attempt = path.join(runDir, row.job.id);
-      const receipt = path.join(attempt, 'exit.json');
       const archived = path.join(runDir, 'recoveries', row.job.id + '-round' + (round + 1));
       fs.mkdirSync(path.dirname(archived), {recursive: true});
       if (fs.existsSync(attempt)) fs.cpSync(attempt, archived, {recursive: true});
-      fs.rmSync(receipt, {force: true});
-      fs.rmSync(path.join(attempt, 'replay.json'), {force: true});
-      fs.rmSync(path.join(attempt, 'verified.json'), {force: true});
+      fs.rmSync(attempt, {recursive: true, force: true});
       recoveries.push({id: row.job.id, fault: row.fault, round: round + 1});
     }
   }

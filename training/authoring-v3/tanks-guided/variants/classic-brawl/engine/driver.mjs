@@ -6,6 +6,7 @@ import {normalizeAction} from './tank/core/judge.js';
 import {checkBotSource} from './tank/sandbox/sandbox-check.js';
 import {createStrictLocalAdapter} from './tank/runner/strict-adapter.js';
 import {createHash} from 'node:crypto';
+import {performance} from 'node:perf_hooks';
 
 export const VARIANT='cricket-arena/tank-brawl-2.6.0';
 export const SEATS=4;
@@ -38,6 +39,7 @@ export async function playJob({job,seats,cap}){
     catch(err){throw errorOf(err,i,0,'load');}
   }
   const moves=[],frames=[],events=[];
+  const stats=SIDES.map(()=>({calls:0,totalMs:0,maxMs:0}));
   frames.push(snapshotBrawl(state,[],[]));
   let end=null;
   try{
@@ -46,8 +48,11 @@ export async function playJob({job,seats,cap}){
       for(const [i,id] of SIDES.entries()){
         let raw={move:'stay',fire:false};
         if(state.tanks[id].onField){
+          const t0=performance.now();
           try{raw=normalizeAction(adapters[i].decide(buildBrawlPlayerState(state,id)));}
           catch(err){throw errorOf(err,i,state.tick+1,'decide');}
+          const dt=performance.now()-t0;
+          stats[i].calls++;stats[i].totalMs+=dt;if(dt>stats[i].maxMs)stats[i].maxMs=dt;
         }
         actions[id]=raw;
       }
@@ -67,8 +72,9 @@ export async function playJob({job,seats,cap}){
   const winners=(end.winners||[]).filter(w=>SIDES.includes(w)).map(w=>SIDES.indexOf(w));
   const winner=winners.length===1?winners[0]:null;
   const alive=SIDES.map((id,i)=>state.tanks[id].lives>0?i:-1).filter(i=>i>=0);
+  const botStats=stats.map(s=>({calls:s.calls,avgMs:s.calls?+(s.totalMs/s.calls).toFixed(2):0,maxMs:+s.maxMs.toFixed(2),timeouts:0,errors:0,disabled:false}));
   const meta={schema:'cricket-arena/tank-brawl-replay/1',mapId:job.map.size,seed:state.seed,turns:frames.length-1,
-    winner,reason:end.reason==='ticks'?'turn-limit':end.reason,ranks,alive,
+    winner,reason:end.reason==='ticks'?'turn-limit':end.reason,ranks,alive,botStats,
     scores:SIDES.map(id=>state.scores[id]),
     entrants:seats.map(e=>({id:e.id,name:e.name,sha256:e.sha256})),seats:seats.map(e=>e.id),faults:[0,0,0,0]};
   return {schema:'cricket-arena/tank-brawl-replay/1',meta,moves,frames,events};

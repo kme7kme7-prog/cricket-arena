@@ -105,6 +105,9 @@ async function main() {
     console.log(result + ' check-bot (' + D.VARIANT + ')');
     if (problem) console.log('*** FAIL 原因：' + problem);
     console.log('map ' + args.map + ' seed ' + args.seed + ' turns ' + replay.meta.turns + ' ranks ' + JSON.stringify(replay.meta.ranks) + ' (' + elapsed.toFixed(0) + 'ms)');
+    if (avgMs !== null || maxMs !== null) {
+      console.log('timing: avg ' + avgMs + 'ms · max ' + maxMs + 'ms (budget ' + BUDGET.actMs + 'ms)');
+    }
     console.log('fingerprint: ' + JSON.stringify(fp));
     for (const w of warnings) console.log('*** 警告：' + w);
   }

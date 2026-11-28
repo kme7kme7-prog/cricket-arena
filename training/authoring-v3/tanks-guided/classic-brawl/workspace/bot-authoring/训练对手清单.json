@@ -30,58 +30,58 @@
       "sha256": "f8f82357aa08a8265ef5d57b9f3e03703493a2f97fddf0a75694a1bc6339f34a"
     },
     {
-      "id": "midline-01",
-      "name": "中位基线 A",
+      "id": "mid-ocelot",
+      "name": "中位游猎手",
       "api": "modern",
       "group": "midline",
       "tier": "midline",
-      "path": "bot-authoring/opponents/midline-01.js",
-      "sha256": "a1243119b1e638a9793c5a938d2137a8590bbdef7b30e8d7ea4ed5ace27109dd"
+      "path": "bot-authoring/opponents/mid-ocelot.js",
+      "sha256": "bf1162483c9783844bda9150bfce9d87210175423cd559c9c119f54b6e46ecf1"
     },
     {
-      "id": "midline-02",
-      "name": "中位基线 B",
+      "id": "mid-polaris",
+      "name": "中位星标手",
       "api": "modern",
       "group": "midline",
       "tier": "midline",
-      "path": "bot-authoring/opponents/midline-02.js",
-      "sha256": "c662455833f49d95fcdb5a20f83e6b08d20c6920af5c19122e847004f5e9c122"
+      "path": "bot-authoring/opponents/mid-polaris.js",
+      "sha256": "b9f8a820aeeb2be0cc4a3314cecd37119ebeaa4334afdbcf677b753b8e4bf024"
     },
     {
-      "id": "midline-03",
-      "name": "中位基线 C",
+      "id": "mid-kestrel",
+      "name": "中位雷霆手",
       "api": "modern",
       "group": "midline",
       "tier": "midline",
-      "path": "bot-authoring/opponents/midline-03.js",
-      "sha256": "89d5de36add33cb93992d4041a8d639094da20a05051f21f7c8d409ae9359088"
+      "path": "bot-authoring/opponents/mid-kestrel.js",
+      "sha256": "649270b398e86188699de13ad5393350cc040fe12a1b71c60aae7a6c7a619337"
     },
     {
-      "id": "strong-01",
-      "name": "强敌侧切手",
+      "id": "strong-prism",
+      "name": "强敌棱镜手",
       "api": "modern",
       "group": "strong",
       "tier": "strong",
-      "path": "bot-authoring/opponents/strong-01.js",
-      "sha256": "4bd46442bdb18ef875d75dce94b2fea3e3bef44e6b54a696f468c90779a673c1"
+      "path": "bot-authoring/opponents/strong-prism.js",
+      "sha256": "77fa0cf0a5bbcb32c3c24c551bde24f4c745dab4171d22283b7ca6125c871eb8"
     },
     {
-      "id": "strong-02",
-      "name": "强敌尖刀手",
+      "id": "strong-parallax",
+      "name": "强敌视差手",
       "api": "modern",
       "group": "strong",
       "tier": "strong",
-      "path": "bot-authoring/opponents/strong-02.js",
-      "sha256": "63344d51ad12a043594c66549d998fa0a9922be126270353f5129cb9cb46fe91"
+      "path": "bot-authoring/opponents/strong-parallax.js",
+      "sha256": "069086ebc13165ec5308ebaa8fdb6928913426842794e33834a4e61af2af64d4"
     },
     {
-      "id": "strong-03",
-      "name": "强敌控场家",
+      "id": "strong-beam",
+      "name": "强敌光束手",
       "api": "modern",
       "group": "strong",
       "tier": "strong",
-      "path": "bot-authoring/opponents/strong-03.js",
-      "sha256": "e8547db153df1d8dfa6c331e0458e89a37010eb2ffff5349e1ad5866c586670f"
+      "path": "bot-authoring/opponents/strong-beam.js",
+      "sha256": "29b96dea7261010f8d044b5099373f237c31dfab1ad46165a7f0442340d30af7"
     }
   ]
 }

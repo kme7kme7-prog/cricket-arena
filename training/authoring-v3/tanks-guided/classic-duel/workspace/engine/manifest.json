@@ -2,7 +2,7 @@
   "version": "cricket-arena/tank-duel-2.3.0",
   "core_file": "tank/core/sim.js",
   "core_sha256": "2bede56304c5e946925ae6dc642761ee47ae88afeee19245d9c638792fdbf65c",
-  "runtime_sha256": "f6c0e74874557540d3c680e0be76f76139877bcd6e07f2594339539b6819b22a",
+  "runtime_sha256": "949186f758b8ab054f6a7fd4effe6c7a9392c1fe07105ae6d4eb186c361a351d",
   "runtime_files": [
     "budget.mjs",
     "child.mjs",
@@ -25,10 +25,10 @@
     "tank/sandbox/sandbox-check.js"
   ],
   "sha256": {
-    "API.md": "2b6d7a33e8b33e027bcfb8baa95edeca7d597842269f0fca37706e390230cff7",
+    "API.md": "4a27c1073f43c61cd10e8a50c6f79e0ff97cd69dbf6ce1ed9aa710b880b7e8e5",
     "budget.mjs": "4ecbef0b14e20632f08cb32acbd30c4929db34e30dd3a9b658ef469263d8c51d",
     "child.mjs": "14d8c0a56e799442c7f22ec134d592d933213c107085657eef22784758cbca08",
-    "driver.mjs": "d4be9bf2008363cedd21feb66804950713f0f5f6783a53009898b2bda3a782da",
+    "driver.mjs": "85eab773d448451e68cf6e458ef337de45ed9ace6f1ec141154841e87bda553c",
     "host.mjs": "97b61ddf5335a4da57ca1a147cf6f1284d7cdcd6ecf439928e6e7e191d3de81f",
     "match.mjs": "5639a44387088b4ef55fabc755f699727b82d9bc8334110a8a30fd164f019637",
     "tank/core/brawl-maps.js": "d91a486fc381088b2d07ed8a768f33fdd5576240d9f9a054f87c880148f38a2d",

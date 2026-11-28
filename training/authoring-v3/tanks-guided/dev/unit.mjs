@@ -37,7 +37,9 @@ try {
     const cbPass = run('check-bot.mjs', ['--entry', 'smoke-bot', '--json']);
     let cbJson = null;
     try { cbJson = JSON.parse(cbPass.stdout || '{}'); } catch {}
-    check(m.key + ': init & check-bot PASS on starter', initR.status === 0 && cbPass.status === 0 && cbJson?.result === 'PASS', 'exit ' + cbPass.status + ' ' + (cbPass.stderr || cbPass.stdout || '').slice(0, 120));
+    const timingOk = typeof cbJson?.avg_ms === 'number' && typeof cbJson?.max_ms === 'number';
+    check(m.key + ': init & check-bot PASS on starter (+timing)', initR.status === 0 && cbPass.status === 0 && cbJson?.result === 'PASS' && timingOk,
+      'exit ' + cbPass.status + ' avg=' + cbJson?.avg_ms + ' max=' + cbJson?.max_ms + ' ' + (cbPass.stderr || cbPass.stdout || '').slice(0, 120));
 
     const inactiveFile = path.join(tmp, m.key + '-inactive.js');
     const illegalFile = path.join(tmp, m.key + '-illegal.js');

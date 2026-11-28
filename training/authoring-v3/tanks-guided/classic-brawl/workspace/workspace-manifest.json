@@ -3,12 +3,12 @@
   "rules": "cricket-arena/tank-brawl-2.6.0",
   "node": ">=22",
   "core_sha256": "430939e50d8e6fefb06542c677ea4b773380ee24904d2f316e21500e4826a70f",
-  "runtime_sha256": "81cdc441ec1c0989edbbd5b54d68cd112e85fad920fee3b5a854d87e1862776a",
+  "runtime_sha256": "721201d5887eace479fcb0c12dd7d5ad0b1696b91f73dd14f91476ff82567ee7",
   "runtime_hashes": {
-    "API.md": "bce6903b8822d5aaa7747b21a97cfd40ce54aad3891acc91bd8ecc1a6ab0267e",
+    "API.md": "e4cd3a7f4e353247bd4fa245c276cbe60dbe0fb9226e9188f6e91d9ae1bc687d",
     "budget.mjs": "4ecbef0b14e20632f08cb32acbd30c4929db34e30dd3a9b658ef469263d8c51d",
     "child.mjs": "14d8c0a56e799442c7f22ec134d592d933213c107085657eef22784758cbca08",
-    "driver.mjs": "d1a5e35e81af776f0a54ec6e5b3d1c05fd97dcbed8128c4feb583ba15addf362",
+    "driver.mjs": "e92235862e9bd4ad75b44fc46047337bbd9ea0681ea0d710992be33cb657abe6",
     "host.mjs": "97b61ddf5335a4da57ca1a147cf6f1284d7cdcd6ecf439928e6e7e191d3de81f",
     "match.mjs": "5639a44387088b4ef55fabc755f699727b82d9bc8334110a8a30fd164f019637",
     "tank/core/brawl-maps.js": "d91a486fc381088b2d07ed8a768f33fdd5576240d9f9a054f87c880148f38a2d",
@@ -52,52 +52,52 @@
       "sha256": "f8f82357aa08a8265ef5d57b9f3e03703493a2f97fddf0a75694a1bc6339f34a"
     },
     {
-      "id": "midline-01",
-      "name": "中位基线 A",
+      "id": "mid-ocelot",
+      "name": "中位游猎手",
       "api": "modern",
       "group": "midline",
       "tier": "midline",
-      "sha256": "a1243119b1e638a9793c5a938d2137a8590bbdef7b30e8d7ea4ed5ace27109dd"
+      "sha256": "bf1162483c9783844bda9150bfce9d87210175423cd559c9c119f54b6e46ecf1"
     },
     {
-      "id": "midline-02",
-      "name": "中位基线 B",
+      "id": "mid-polaris",
+      "name": "中位星标手",
       "api": "modern",
       "group": "midline",
       "tier": "midline",
-      "sha256": "c662455833f49d95fcdb5a20f83e6b08d20c6920af5c19122e847004f5e9c122"
+      "sha256": "b9f8a820aeeb2be0cc4a3314cecd37119ebeaa4334afdbcf677b753b8e4bf024"
     },
     {
-      "id": "midline-03",
-      "name": "中位基线 C",
+      "id": "mid-kestrel",
+      "name": "中位雷霆手",
       "api": "modern",
       "group": "midline",
       "tier": "midline",
-      "sha256": "89d5de36add33cb93992d4041a8d639094da20a05051f21f7c8d409ae9359088"
+      "sha256": "649270b398e86188699de13ad5393350cc040fe12a1b71c60aae7a6c7a619337"
     },
     {
-      "id": "strong-01",
-      "name": "强敌侧切手",
+      "id": "strong-prism",
+      "name": "强敌棱镜手",
       "api": "modern",
       "group": "strong",
       "tier": "strong",
-      "sha256": "4bd46442bdb18ef875d75dce94b2fea3e3bef44e6b54a696f468c90779a673c1"
+      "sha256": "77fa0cf0a5bbcb32c3c24c551bde24f4c745dab4171d22283b7ca6125c871eb8"
     },
     {
-      "id": "strong-02",
-      "name": "强敌尖刀手",
+      "id": "strong-parallax",
+      "name": "强敌视差手",
       "api": "modern",
       "group": "strong",
       "tier": "strong",
-      "sha256": "63344d51ad12a043594c66549d998fa0a9922be126270353f5129cb9cb46fe91"
+      "sha256": "069086ebc13165ec5308ebaa8fdb6928913426842794e33834a4e61af2af64d4"
     },
     {
-      "id": "strong-03",
-      "name": "强敌控场家",
+      "id": "strong-beam",
+      "name": "强敌光束手",
       "api": "modern",
       "group": "strong",
       "tier": "strong",
-      "sha256": "e8547db153df1d8dfa6c331e0458e89a37010eb2ffff5349e1ad5866c586670f"
+      "sha256": "29b96dea7261010f8d044b5099373f237c31dfab1ad46165a7f0442340d30af7"
     }
   ],
   "files": [
@@ -115,23 +115,23 @@
     },
     {
       "path": "bot-authoring/训练对手清单.json",
-      "sha256": "d5558b7817c11fd9d5cef2b4b1c8dd93069c3266e3a860675976cc94cc4d16c9"
+      "sha256": "26ea19c64adee04703cb62f9ac19b2ad29aec544821f616a4ed77f1dcfeae4eb"
     },
     {
       "path": "bot-authoring/authoring-policy.json",
-      "sha256": "881ab1f6fd35252208bf87b7d406d3b2a6f734e4942720563b0196cdd67e46d6"
+      "sha256": "6c9e87543a6e4e398690a6419c1b79501c846835f7dc0752e453fa9038c6d6cc"
     },
     {
-      "path": "bot-authoring/opponents/midline-01.js",
-      "sha256": "a1243119b1e638a9793c5a938d2137a8590bbdef7b30e8d7ea4ed5ace27109dd"
+      "path": "bot-authoring/opponents/mid-kestrel.js",
+      "sha256": "649270b398e86188699de13ad5393350cc040fe12a1b71c60aae7a6c7a619337"
     },
     {
-      "path": "bot-authoring/opponents/midline-02.js",
-      "sha256": "c662455833f49d95fcdb5a20f83e6b08d20c6920af5c19122e847004f5e9c122"
+      "path": "bot-authoring/opponents/mid-ocelot.js",
+      "sha256": "bf1162483c9783844bda9150bfce9d87210175423cd559c9c119f54b6e46ecf1"
     },
     {
-      "path": "bot-authoring/opponents/midline-03.js",
-      "sha256": "89d5de36add33cb93992d4041a8d639094da20a05051f21f7c8d409ae9359088"
+      "path": "bot-authoring/opponents/mid-polaris.js",
+      "sha256": "b9f8a820aeeb2be0cc4a3314cecd37119ebeaa4334afdbcf677b753b8e4bf024"
     },
     {
       "path": "bot-authoring/opponents/rookie-01.js",
@@ -146,20 +146,20 @@
       "sha256": "f8f82357aa08a8265ef5d57b9f3e03703493a2f97fddf0a75694a1bc6339f34a"
     },
     {
-      "path": "bot-authoring/opponents/strong-01.js",
-      "sha256": "4bd46442bdb18ef875d75dce94b2fea3e3bef44e6b54a696f468c90779a673c1"
+      "path": "bot-authoring/opponents/strong-beam.js",
+      "sha256": "29b96dea7261010f8d044b5099373f237c31dfab1ad46165a7f0442340d30af7"
     },
     {
-      "path": "bot-authoring/opponents/strong-02.js",
-      "sha256": "63344d51ad12a043594c66549d998fa0a9922be126270353f5129cb9cb46fe91"
+      "path": "bot-authoring/opponents/strong-parallax.js",
+      "sha256": "069086ebc13165ec5308ebaa8fdb6928913426842794e33834a4e61af2af64d4"
     },
     {
-      "path": "bot-authoring/opponents/strong-03.js",
-      "sha256": "e8547db153df1d8dfa6c331e0458e89a37010eb2ffff5349e1ad5866c586670f"
+      "path": "bot-authoring/opponents/strong-prism.js",
+      "sha256": "77fa0cf0a5bbcb32c3c24c551bde24f4c745dab4171d22283b7ca6125c871eb8"
     },
     {
       "path": "engine/API.md",
-      "sha256": "bce6903b8822d5aaa7747b21a97cfd40ce54aad3891acc91bd8ecc1a6ab0267e"
+      "sha256": "e4cd3a7f4e353247bd4fa245c276cbe60dbe0fb9226e9188f6e91d9ae1bc687d"
     },
     {
       "path": "engine/budget.mjs",
@@ -171,7 +171,7 @@
     },
     {
       "path": "engine/driver.mjs",
-      "sha256": "d1a5e35e81af776f0a54ec6e5b3d1c05fd97dcbed8128c4feb583ba15addf362"
+      "sha256": "e92235862e9bd4ad75b44fc46047337bbd9ea0681ea0d710992be33cb657abe6"
     },
     {
       "path": "engine/host.mjs",
@@ -179,7 +179,7 @@
     },
     {
       "path": "engine/manifest.json",
-      "sha256": "65eb11bdf5c28cdae671b62d29f4fa310d3f6006a4519e8d19151e97815a7d63"
+      "sha256": "62c1a10bbad46b59c592a409ce9f6b22b4770657c7f13010128e886fa3145b8b"
     },
     {
       "path": "engine/match.mjs",
@@ -247,7 +247,7 @@
     },
     {
       "path": "MECHANICS.md",
-      "sha256": "598b51fb14ddd9641cf926f6c21cf989bcb3adc906649cbb9d7c0e6354f53137"
+      "sha256": "f68781074d9fdaf152e59cd1a3643510d4faf254ac30d2b28db1604879763af5"
     },
     {
       "path": "package.json",
@@ -263,7 +263,7 @@
     },
     {
       "path": "tools/check-bot.mjs",
-      "sha256": "bfa76416d611ebfc12fb1853c9f06192c0b41d794aeb3337cf0d9ab2c9ad78d9"
+      "sha256": "dc41175ff73548e7e5c69a85ae455f9ad9d819752cf183aa2246de9b206380fe"
     },
     {
       "path": "tools/check-workspace.mjs",
@@ -299,7 +299,7 @@
     },
     {
       "path": "tools/lib/batch.mjs",
-      "sha256": "c3d40df43fd9ff95c8de9457fb4288e7033cf2522838d270daf657f609584fa3"
+      "sha256": "a538b83b84f909d03203262465c566411c6ff72f321f0e5b68121570c9915e37"
     },
     {
       "path": "tools/lib/common.mjs",

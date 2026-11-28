@@ -1,10 +1,4 @@
-// provenance: games/tanks/bots/parallax-opus.js
-// Parallax —— 四人坦克乱斗 2.6 参赛 bot（单文件、同步、无外部依赖）
-// 主线：弹道几何。引擎每拍“先开火、后移动、再结算炮弹”，且炮线只沿车身左列/上排，
-// 所以（1）只要本拍移动后的车身不在敌方“当前朝向”的四格炮线内，就不会被新开的炮打中；
-// （2）站在对手下排/右列的偏置车道上，我能打到他而他的炮线碰不到我。
-// 其余模块（走位习惯统计、冷却记账、草丛位置推断、缩圈、补给、收割残甲）都服务于这两条。
-
+// 经典四人坦克乱斗（2.6.0）公开陪练 · 强敌 · 视差手（弹道几何与单向火力压制）
 var DX = [0, 1, 0, -1], DY = [-1, 0, 1, 0];
 var MOVES = ['up', 'right', 'down', 'left'];
 var SIDES = 'ABCD';
@@ -828,3 +822,4 @@ function decide(state) {
   } catch (err) { PXD = {err: String(err && err.stack || err)}; }
   try { return fallback(state); } catch (err2) { return {move: 'stay', fire: false, intent: 'hold'}; }
 }
+

@@ -7,6 +7,7 @@ import {GRID,TOTAL_TICKS,TERRAIN_BASE} from './tank/core/constants.js';
 import {checkBotSource} from './tank/sandbox/sandbox-check.js';
 import {createStrictLocalAdapter} from './tank/runner/strict-adapter.js';
 import {createHash} from 'node:crypto';
+import {performance} from 'node:perf_hooks';
 
 export const VARIANT='cricket-arena/tank-duel-2.3.0';
 export const SEATS=2;
@@ -39,6 +40,7 @@ export async function playJob({job,seats,cap}){
     catch(err){throw errorOf(err,i,0,'load');}
   }
   const moves=[],frames=[],events=[];
+  const stats=SIDES.map(()=>({calls:0,totalMs:0,maxMs:0}));
   frames.push(snapshot(state,[],[]));
   let result='',reason='';
   try{
@@ -46,8 +48,11 @@ export async function playJob({job,seats,cap}){
       const actions=[];
       for(const [i,side] of SIDES.entries()){
         let raw;
+        const t0=performance.now();
         try{raw=normalizeAction(adapters[i].decide(buildPlayerState(state,side)));}
         catch(err){throw errorOf(err,i,state.tick+1,'decide');}
+        const dt=performance.now()-t0;
+        stats[i].calls++;stats[i].totalMs+=dt;if(dt>stats[i].maxMs)stats[i].maxMs=dt;
         actions.push(raw);
       }
       const stepped=stepTick(state,actions[0],actions[1]);
@@ -64,8 +69,9 @@ export async function playJob({job,seats,cap}){
   const winner=result==='draw'?null:(result==='A'?0:1);
   const ranks=result==='draw'?[1,1]:(result==='A'?[1,2]:[2,1]);
   const alive=SIDES.map((s,i)=>state.tanks[s].lives>0?i:-1).filter(i=>i>=0);
+  const botStats=stats.map(s=>({calls:s.calls,avgMs:s.calls?+(s.totalMs/s.calls).toFixed(2):0,maxMs:+s.maxMs.toFixed(2),timeouts:0,errors:0,disabled:false}));
   const meta={schema:'cricket-arena/tank-duel-replay/1',mapId:job.map.size,seed:state.seed,turns:frames.length-1,
-    winner,reason:reason==='ticks'?'turn-limit':reason,ranks,alive,
+    winner,reason:reason==='ticks'?'turn-limit':reason,ranks,alive,botStats,
     entrants:seats.map(e=>({id:e.id,name:e.name,sha256:e.sha256})),seats:seats.map(e=>e.id),faults:[0,0]};
   return {schema:'cricket-arena/tank-duel-replay/1',meta,moves,frames,events};
 }

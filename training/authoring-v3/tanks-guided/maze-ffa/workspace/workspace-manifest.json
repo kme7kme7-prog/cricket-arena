@@ -233,7 +233,7 @@
     },
     {
       "path": "tools/check-bot.mjs",
-      "sha256": "bfa76416d611ebfc12fb1853c9f06192c0b41d794aeb3337cf0d9ab2c9ad78d9"
+      "sha256": "dc41175ff73548e7e5c69a85ae455f9ad9d819752cf183aa2246de9b206380fe"
     },
     {
       "path": "tools/check-workspace.mjs",
@@ -269,7 +269,7 @@
     },
     {
       "path": "tools/lib/batch.mjs",
-      "sha256": "c3d40df43fd9ff95c8de9457fb4288e7033cf2522838d270daf657f609584fa3"
+      "sha256": "a538b83b84f909d03203262465c566411c6ff72f321f0e5b68121570c9915e37"
     },
     {
       "path": "tools/lib/common.mjs",

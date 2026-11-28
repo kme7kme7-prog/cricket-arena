@@ -34,6 +34,7 @@ const VARIANTS = {
   'classic-duel': {
     title: '经典双人坦克（Classic Duel Tanks 2.3.0）',
     rules: 'cricket-arena/tank-duel-2.3.0',
+    guidedVersion: 'guided-v1.2',
     coreFile: 'tank/core/sim.js',
     seats: 2,
     maps: ['m1', 'm2', 'm3'],
@@ -50,12 +51,12 @@ const VARIANTS = {
       {id: 'duel-rookie', name: '入门新兵', tier: 'rookie', group: 'rookie', file: 'duel-rookie.js'},
       {id: 'duel-patrol', name: '巡逻哨兵', tier: 'rookie', group: 'rookie', file: 'duel-patrol.js'},
       {id: 'duel-guard', name: '守家卫兵', tier: 'rookie', group: 'rookie', file: 'duel-guard.js'},
-      {id: 'duel-raider', name: '突击手', tier: 'midline', group: 'midline', file: 'duel-raider.js'},
-      {id: 'duel-hunter', name: '猎杀强手', tier: 'midline', group: 'midline', file: 'duel-hunter.js'},
-      {id: 'duel-flanker', name: '侧翼穿插', tier: 'midline', group: 'midline', file: 'duel-flanker.js'},
-      {id: 'duel-sieger', name: '攻城专家', tier: 'strong', group: 'strong', file: 'duel-sieger.js'},
-      {id: 'duel-tactician', name: '综合战术家', tier: 'strong', group: 'strong', file: 'duel-tactician.js'},
-      {id: 'duel-raptor', name: '猛禽战术家', tier: 'strong', group: 'strong', file: 'duel-raptor.js'},
+      {id: 'duel-tactician', name: '综合战术家', tier: 'midline', group: 'midline', file: 'duel-tactician.js'},
+      {id: 'duel-raptor', name: '猛禽战术家', tier: 'midline', group: 'midline', file: 'duel-raptor.js'},
+      {id: 'duel-polaris', name: '星标猎手', tier: 'midline', group: 'midline', file: 'duel-polaris.js'},
+      {id: 'duel-parallax', name: '视差攻城手', tier: 'strong', group: 'strong', file: 'duel-parallax.js'},
+      {id: 'duel-phantom', name: '幻影决斗者', tier: 'strong', group: 'strong', file: 'duel-phantom.js'},
+      {id: 'duel-sidecut', name: '侧切奇袭手', tier: 'strong', group: 'strong', file: 'duel-sidecut.js'},
     ],
     latinSquare: {
       rookie: [[101, 'm1'], [202, 'm2'], [303, 'm3']],
@@ -67,6 +68,7 @@ const VARIANTS = {
   'classic-brawl': {
     title: '经典四人坦克乱斗（Classic Brawl Tanks 2.6.0）',
     rules: 'cricket-arena/tank-brawl-2.6.0',
+    guidedVersion: 'guided-v1.2',
     coreFile: 'tank/core/brawl.js',
     seats: 4,
     maps: ['crossroads', 'islands', 'ruins'],
@@ -83,12 +85,12 @@ const VARIANTS = {
       {id: 'rookie-01', name: '乱斗新兵 A', tier: 'rookie', group: 'rookie', file: 'rookie-01.js'},
       {id: 'rookie-02', name: '乱斗巡逻 B', tier: 'rookie', group: 'rookie', file: 'rookie-02.js'},
       {id: 'rookie-03', name: '乱斗守卫 C', tier: 'rookie', group: 'rookie', file: 'rookie-03.js'},
-      {id: 'midline-01', name: '中位基线 A', tier: 'midline', group: 'midline', file: 'midline-01.js'},
-      {id: 'midline-02', name: '中位基线 B', tier: 'midline', group: 'midline', file: 'midline-02.js'},
-      {id: 'midline-03', name: '中位基线 C', tier: 'midline', group: 'midline', file: 'midline-03.js'},
-      {id: 'strong-01', name: '强敌侧切手', tier: 'strong', group: 'strong', file: 'strong-01.js'},
-      {id: 'strong-02', name: '强敌尖刀手', tier: 'strong', group: 'strong', file: 'strong-02.js'},
-      {id: 'strong-03', name: '强敌控场家', tier: 'strong', group: 'strong', file: 'strong-03.js'},
+      {id: 'mid-ocelot', name: '中位游猎手', tier: 'midline', group: 'midline', file: 'mid-ocelot.js'},
+      {id: 'mid-polaris', name: '中位星标手', tier: 'midline', group: 'midline', file: 'mid-polaris.js'},
+      {id: 'mid-kestrel', name: '中位雷霆手', tier: 'midline', group: 'midline', file: 'mid-kestrel.js'},
+      {id: 'strong-prism', name: '强敌棱镜手', tier: 'strong', group: 'strong', file: 'strong-prism.js'},
+      {id: 'strong-parallax', name: '强敌视差手', tier: 'strong', group: 'strong', file: 'strong-parallax.js'},
+      {id: 'strong-beam', name: '强敌光束手', tier: 'strong', group: 'strong', file: 'strong-beam.js'},
     ],
     latinSquare: {
       rookie: [[101, 'crossroads'], [202, 'islands'], [303, 'ruins']],
@@ -294,28 +296,47 @@ ${isBrawl ? `## 观察对象 \`state\` 字段（4 人乱斗 2.6.0，与 \`engine
   每项 \`{ id, points, damage, kills, deaths, status, lives, respawnTicks }\`
 - \`state.radar\`：
   - \`radar.tanks\`：视野内敌车数组 \`{ id, x, y, dir, hp, maxHp, invincibleTicks, hurtTicks, rapidTicks }\`（切比雪夫距 \`<= 6\` 且未踩草，或距 \`<= 2\` 近距反隐，或敌方刚开火 \`8\` 拍内暴露，或 \`arena.radarPulse === true\`）
-  - \`radar.bullets\`：切比雪夫距 \`<= 6\` 的在飞子弹 \`{ x, y, dir }\`（不含归属）
+  - \`radar.bullets\`：切比雪夫距 \`<= 6\` 的在飞子弹 \`{ x, y, dir }\`（**重要：不含 \`owner\` 归属字段！己方射出的子弹在后续拍也会出现在 \`radar.bullets\` 中**，请自行追踪己方发射的子弹航迹以免误闪己弹）
 - \`state.arena\`：
   \`{ mode: 'brawl', totalTicks: 600, phase: 'skirmish'|'collapse'|'finale', safeZone: { min, max, nextShrinkTick, nextMin }, radarPulse, supply, nextDropTick }\`
   - \`supply\` 为 \`null\` 或 \`{ id, x, y, type: 'repair'|'rapid', appearTick, expireTick, available }\`（\`2×2\` 区域）
+
+### 雷达探测规则速查
+
+| 条件 | 是否可见 \`radar.tanks\` | 备注 |
+|---|---|---|
+| 切比雪夫距 \`<= 6\` 且敌车未踩草 | 是 | 以两车左上角坐标之差 \`max(\|dx\|,\|dy\|)\` 计 |
+| 切比雪夫距 \`<= 2\`（近距反隐） | 是 | 即使踩草也可见 |
+| 敌方刚开火 \`8\` 拍内 | 是 | 全图暴露 |
+| \`arena.radarPulse === true\` | 是 | \`t>=450\` 周期扫场，\`t>=500\` 常亮 |
+| 其余情况 | 否 | 需靠记忆/预测追踪 |
+
+### 回放动作格式与确定性随机数
+- 回放 \`replay.moves[t][seat]\` 按席位索引 \`0..3\` 对应 \`A/B/C/D\`，保存该拍规范化后的 \`{ move, fire, intent? }\`。
+- \`state.random\` 为引擎按 \`(seed, tick, side)\` 派生的确定性非负整数，跨回放严格复现。
 ` : `## 观察对象 \`state\` 字段（1v1 经典对决 2.3.0，与 \`engine/tank/core/sim.js\` 严格一致）
 
 - **顶层字段**：
   - \`state.tick\`：当前拍数（\`0..1799\`，单局上限固定 \`1800\`；**没有** \`state.maxTicks\`！）
   - \`state.mapId\`：\`'m1' | 'm2' | 'm3'\`
   - \`state.map\`：\`26×26\` 整数二维数组（\`0=空地 1=砖墙 2=钢墙 3=水域 4=草丛 5=基地\`）
-  - \`state.random\`：确定性非负整数随机数
+  - \`state.random\`：确定性非负整数随机数（由引擎按 \`seed/tick/side\` 派生）
 - \`state.self\`：
   \`{ x, y, dir, lives, respawnTicks, invincibleTicks, fireCooldown }\`
   - 坦克占 \`2×2\` 格，\`(x, y)\` 为左上角；阵亡复活期间 \`respawnTicks > 0\`（字段不是 \`respawnTimer\` / \`invulnTimer\`，也没有 \`side\` / \`onField\`；可用 \`base.y > 13\` 区分 A/B 阵营）。
 - \`state.enemy\`：\`{ lives, respawnTicks }\`
 - \`state.base\`（己方基地）：\`{ x, y, hp, maxHp, shieldTicks, lastHitTick, alert }\`（\`2×2\`，满血 \`5\`；A 基地 \`(12,24)\`，B 基地 \`(12,0)\`）
 - \`state.enemyBase\`（敌方基地）：\`{ x, y, hp, maxHp, shieldTicks, lastHitTick }\`
-- \`state.radar\`：己方坦克视野内敌军与子弹（切比雪夫距 \`<= 6\`；敌方任一格踩草即隐身）
-  - \`radar.tanks\`：\`[{ x, y, dir, invincibleTicks }]\`
-  - \`radar.bullets\`：\`[{ x, y, dir }]\`
-- \`state.baseRadar\`：己方基地近距预警雷达（\`range: 5\`，可穿透草丛发现贴家敌人）
-  - \`{ range: 5, tanks: [{ x, y, dir, invincibleTicks }], bullets: [{ x, y, dir }] }\`
+- \`state.radar\` 与 \`state.baseRadar\`（**重要：两者的 \`bullets\` 均不含 \`owner\` 归属字段！己方射出的子弹在后续拍也会出现在 \`radar.bullets\` 中**，请自行追踪己方弹道以免误闪己弹）：
+
+| 雷达对象 | 中心与范围 | 穿透草丛 | \`tanks\` 字段 | \`bullets\` 字段 |
+|---|---|---|---|---|
+| \`state.radar\` | 己方坦克，切比雪夫距 \`<= 6\` | **否**（敌车任一格踩草即隐身） | \`[{ x, y, dir, invincibleTicks }]\` | \`[{ x, y, dir }]\`（无 \`owner\`） |
+| \`state.baseRadar\` | 己方基地，\`range: 5\` | **是**（可发现贴家草丛敌人） | \`[{ x, y, dir, invincibleTicks }]\` | \`[{ x, y, dir }]\`（无 \`owner\`） |
+
+### 回放动作格式与确定性随机数
+- 回放 \`replay.moves[t][seat]\` 中 \`seat=0\` 对应 A 阵营、\`seat=1\` 对应 B 阵营，保存该拍规范化后的 \`{ move, fire, intent? }\`。
+- \`state.random\` 由引擎按 \`(seed, tick, side)\` 确定性派生，严禁依赖外部非确定性时间源。
 `}
 ## 沙箱规则
 
@@ -427,11 +448,22 @@ function pointHitsTankOBB(px, py, r, tank) {
 
 **+1 单向无伤位推论**：若 \`me.x === tgt.x + 1\`（竖直对线）或 \`me.y === tgt.y + 1\`（水平对线），我方弹列/弹行命中对方，但对方在任何朝向下射出的弹列/弹行（\`tgt.x\` / \`tgt.y\`）都**打不到我方**！实战对枪与卡位应优先抢占 \`+1\` 偏移位并回避 \`-1\` 劣势位。
 
-### 2. 单拍结算顺序、免费转向与 4 格有效弹程
+### 2. 三段式单拍结算管线（\`1. applyFire → 2. applyMove → 3. runBulletPhase\`）
 
-1. **先开火后移动**：引擎每拍先执行 \`applyFire\`（按本拍前的 \`dir\` 和位置发射；若此时有 \`invincibleTicks > 0\` 会立刻解除无敌），再执行 \`applyMove\`。
-2. **原地免费转向**：即使前方被墙/水域/敌车挡住无法移动，\`applyMove\` 仍会把 \`tank.dir\` 更新为指令方向。
-3. **单拍 4 格覆盖**：\`runBulletPhase\` 先判定子弹当前出生格，再连走 \`BULLET_SPEED = 3\` 步——开火当拍覆盖炮口起共 **4 格**；贴脸紧邻开火无法靠移动闪避。
+引擎每拍**严格按以下三步顺序执行**，写闪避和预判前务必吃透：
+
+1. **阶段 1 · \`applyFire\`（先开火，用本拍移动前的位置和朝向）**：
+   - 若 \`fire: true\` 且冷却为 \`0\` 且在飞己弹未达上限，立即在**移动前的** \`muzzleCell(tank)\` 生成子弹；若此时有 \`invincibleTicks > 0\`，开火会立刻解除无敌保护。
+   - **重要推论**：本拍即使同时输出 \`{ move: 'right', fire: true }\`，子弹仍按**原朝向、原位置**发射，然后本车才向右移动（即可以“边开火边撤出对手射界”！）。
+2. **阶段 2 · \`applyMove\`（再移动，含原地免费转向）**：
+   - 先把 \`tank.dir\` 更新为指令方向（即使前方是墙/水域/敌车无法前进，**转向依然免费生效**），若目标 \`2×2\` 可通行则移动 1 格。
+   - 阶段 1 刚生成的子弹此时还停留在出生格等待推进，**本车在阶段 2 可以先侧移离开危险炮线**！
+3. **阶段 3 · \`runBulletPhase\`（最后结算全部在飞子弹，每拍覆盖 4 格）**：
+   - 对每颗子弹，先检查当前所在格（对新弹就是出生格）的碰撞，再连续推进 \`BULLET_SPEED = 3\` 步（每步 1 格，逐格判对撞/砖墙/钢墙/基地/坦克）。
+   - **实例（为什么闪避前瞻至少要算 2 拍）**：
+     - 敌车在 \`(10, 10)\` 朝右（\`dir=1\`），炮口出生格为 \`(12, 10)\`，本拍阶段 3 会依次扫过 \`(12, 10) → (13, 10) → (14, 10) → (15, 10)\` 共 **4 格**；
+     - 若你在 \`(14, 10)\` 且本拍不做垂直侧移，哪怕你朝敌方前进或原地不动，阶段 3 必中；但若你本拍选择 \`move: 'up'\` 或 \`'down'\`，你在阶段 2 就已移出 \`y=10\` 行，安全躲开本拍新弹！
+     - 而场上已存在的子弹在本拍阶段 3 再推进 3 格，下拍阶段 3 又推进 3 格；若只看 1 拍，常常走到“下拍两格内无路可退”的死角，因此建议至少做 **2–4 拍** 弹道前瞻（并自行剔除己方射出的子弹，因为 \`radar.bullets\` 不含 \`owner\`）。
 ${isBrawl ? `
 ### 3. 四人乱斗专属节奏与数值
 
