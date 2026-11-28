@@ -29,7 +29,7 @@ const CACHE_DIR = process.env.NODE_STATE_DIR
 const CACHE_FILE = path.join(CACHE_DIR, 'probes.json');
 
 const PROBE_TURNS = 120; // 短局就够判定"动不动、报不报错"
-const CACHE_VERSION = 2; // 判据变了就把版本提上去，旧结论作废
+const CACHE_VERSION = 3; // 判据变了就把版本提上去，旧结论作废
 
 function loadCache() {
   if (!fs.existsSync(CACHE_FILE)) return {version: CACHE_VERSION, entries: {}};

@@ -49,17 +49,30 @@ const LABEL = {standard: '双人原版', supply: '双人断粮'};
 const flat = (rows) => (Array.isArray(rows) && Array.isArray(rows[0]) ? rows.flat() : rows);
 
 // show1 稿子读一维 + h/w；字段名沿用 Show1 观赛器的老名字。
-function toShow1View(observation, seat) {
+function toShow1View(observation, seat, maxTurns = 1800) {
   const h = observation.armies.length;
   const w = observation.armies[0].length;
   const flag = (rows) => (rows ? flat(rows).map((v) => (v ? 1 : 0)) : null);
   const owned = flat(observation.owned_cells);
   const opponent = flat(observation.opponent_cells);
-  return {
+  const fog = flag(observation.fog_cells);
+  const visible = observation.visible_cells
+    ? flag(observation.visible_cells)
+    : (fog ? fog.map((f) => (f ? 0 : 1)) : new Array(h * w).fill(1));
+  const view = {
     apiVersion: 'aob-generals-bot/1',
-    mode: 'duel',
+    rulesVersion: 'aob-generals-ffa-1.0.0',
+    mode: 'ffa',
     players: 2,
     player: seat,
+    maxTurns,
+    rules: {
+      generalTrade: false,
+      fogRadius: 1,
+      structureGrowthEvery: 2,
+      landGrowthEvery: 50,
+      diagonalMovement: false,
+    },
     h,
     w,
     turn: observation.timestep ?? 0,
@@ -67,7 +80,8 @@ function toShow1View(observation, seat) {
     owned: flag(observation.owned_cells),
     opponent: flag(observation.opponent_cells),
     neutral: flag(observation.neutral_cells),
-    fog: flag(observation.fog_cells),
+    fog,
+    visible,
     mountains: flag(observation.mountains),
     castles: flag(observation.castles),
     generals: flag(observation.generals),
@@ -79,6 +93,8 @@ function toShow1View(observation, seat) {
     enemy_army: observation.opponent_army_count ?? 0,
     max: {h, w},
   };
+  if (observation.supplied_own_cells) view.supplied = flag(observation.supplied_own_cells);
+  return view;
 }
 
 const viewFor = (observation, seat, source) =>

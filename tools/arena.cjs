@@ -428,17 +428,30 @@ function toNativeView(observation) {
   return observation;
 }
 
-function toShow1View(observation, seat) {
+function toShow1View(observation, seat, maxTurns = 1800) {
   const h = observation.armies.length;
   const w = observation.armies[0].length;
   const counts = (n) => (n > 0 ? 1 : 0);
   const flatBool = (rows) => (rows ? flat(rows).map(counts) : null);
+  const fog = flatBool(observation.fog_cells);
+  const visible = observation.visible_cells
+    ? flatBool(observation.visible_cells)
+    : (fog ? fog.map((f) => (f ? 0 : 1)) : new Array(h * w).fill(1));
 
-  return {
+  const view = {
     apiVersion: 'aob-generals-bot/1',
-    mode: 'duel',
+    rulesVersion: 'aob-generals-ffa-1.0.0',
+    mode: 'ffa',
     players: 2,
     player: seat,
+    maxTurns,
+    rules: {
+      generalTrade: false,
+      fogRadius: 1,
+      structureGrowthEvery: 2,
+      landGrowthEvery: 50,
+      diagonalMovement: false,
+    },
     h,
     w,
     turn: observation.timestep ?? 0,
@@ -446,7 +459,8 @@ function toShow1View(observation, seat) {
     owned: flatBool(observation.owned_cells),
     opponent: flatBool(observation.opponent_cells),
     neutral: flatBool(observation.neutral_cells),
-    fog: flatBool(observation.fog_cells),
+    fog,
+    visible,
     mountains: flatBool(observation.mountains),
     castles: flatBool(observation.castles),
     generals: flatBool(observation.generals),
@@ -460,10 +474,12 @@ function toShow1View(observation, seat) {
     enemy_army: observation.opponent_army_count ?? 0,
     max: {h, w},
   };
+  if (observation.supplied_own_cells) view.supplied = flatBool(observation.supplied_own_cells);
+  return view;
 }
 
-function toBotView(observation, seat, bot) {
-  return isShow1Bot(bot) ? toShow1View(observation, seat) : toNativeView(observation);
+function toBotView(observation, seat, bot, maxTurns) {
+  return isShow1Bot(bot) ? toShow1View(observation, seat, maxTurns) : toNativeView(observation);
 }
 
 // The classic roster answers in Show1's shape: [row, col, dir, splitBoolean]
@@ -577,7 +593,7 @@ async function playDuel({rules = 'standard', blue, red, seed, maxTurns = 1800}) 
 
       const actions = [];
       for (let seat = 0; seat < 2; seat++) {
-        const obs = toBotView(core.observe(state, seat), seat, seats[seat]);
+        const obs = toBotView(core.observe(state, seat), seat, seats[seat], maxTurns);
         const reply = await runners[seat].ask(obs);
         if (!reply.ok) {
           faults[seat]++;
@@ -1016,7 +1032,7 @@ async function handleApi(req, res, url, store) {
     if (!blue || !red) return json(res, 400, {error: '未知选手'});
     const seed = Number.isInteger(body.seed) ? body.seed : 12010;
     const rules = ['standard', 'supply'].includes(body.rules) ? body.rules : 'standard';
-    const match = await playDuel({rules, blue, red, seed, maxTurns: 600});
+    const match = await playDuel({rules, blue, red, seed, maxTurns: 1800});
     store.addMatch(match);
     return json(res, 200, match);
   }
