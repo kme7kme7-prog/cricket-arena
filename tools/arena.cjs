@@ -465,9 +465,12 @@ function toShow1View(observation, seat, maxTurns = 1800) {
     castles: flatBool(observation.castles),
     generals: flatBool(observation.generals),
     structures_in_fog: flatBool(observation.structures_in_fog),
-    owners: flat(observation.owned_cells).map((v, i) =>
-      v ? seat : flat(observation.opponent_cells)[i] ? 1 - seat : -1
-    ),
+    owners: (() => {
+      const own = flat(observation.owned_cells);
+      const opp = flat(observation.opponent_cells);
+      const mnt = flat(observation.mountains);
+      return own.map((v, i) => (mnt[i] ? -2 : v ? seat : opp[i] ? 1 - seat : -1));
+    })(),
     land: observation.owned_land_count ?? 0,
     army: observation.owned_army_count ?? 0,
     enemy_land: observation.opponent_land_count ?? 0,
@@ -888,16 +891,48 @@ class ArenaStore {
         this[key] = JSON.parse(fs.readFileSync(f, 'utf8'));
       } catch {}
     }
+    const mf = this.file('matches.json');
+    if (this.matches.length && fs.existsSync(mf) && fs.statSync(mf).size > 100 * 1024 * 1024) {
+      this.save('matches', 'matches.json');
+    }
+  }
+
+  pruneFrames(maxOther = 16, maxTanks = 20) {
+    let keptTanks = 0;
+    let keptOther = 0;
+    for (const m of this.matches) {
+      if (!m || !m.frames) continue;
+      const isTank = typeof m.rules === 'string' && (m.rules.includes('tanks-brawl') || m.rules.includes('tank/brawl'));
+      if (isTank) {
+        if (++keptTanks > maxTanks) delete m.frames;
+      } else {
+        if (++keptOther > maxOther) delete m.frames;
+      }
+    }
   }
 
   save(key, name) {
+    if (name === 'matches.json') {
+      this.pruneFrames(16, 20);
+      let text;
+      try {
+        text = JSON.stringify(this[key]);
+      } catch {
+        // Fallback if very long replays still threaten V8's string limit.
+        this.pruneFrames(4, 10);
+        text = JSON.stringify(this[key]);
+      }
+      fs.writeFileSync(this.file(name), text, 'utf8');
+      return;
+    }
     fs.writeFileSync(this.file(name), JSON.stringify(this[key], null, 2) + '\n', 'utf8');
   }
 
   addMatch(match, {rated = true} = {}) {
     const id = sha256(JSON.stringify([match.rules, match.seed, match.seats, match.frames.length])).slice(0, 16);
     if (this.matches.some((m) => m.id === id)) return id;
-    // Keep the last 40 matches in full; older ones keep only the summary.
+    // Keep the last 16 generals matches and 20 tank matches in full; older ones
+    // keep only the summary so matches.json stays compact and fast to save.
     this.matches.unshift({
       id,
       rules: match.rules,
@@ -911,18 +946,7 @@ class ArenaStore {
       rated,
       frames: match.frames,
     });
-    // Keep the latest 40 generals matches and latest 20 tank matches in full
-    // so heavy generals traffic never evicts tank brawl replays.
-    let keptTanks = 0;
-    let keptOther = 0;
-    for (const m of this.matches) {
-      const isTank = typeof m.rules === 'string' && (m.rules.includes('tanks-brawl') || m.rules.includes('tank/brawl'));
-      if (isTank) {
-        if (++keptTanks > 20) delete m.frames;
-      } else {
-        if (++keptOther > 40) delete m.frames;
-      }
-    }
+    this.pruneFrames(16, 20);
     this.save('matches', 'matches.json');
     return id;
   }
