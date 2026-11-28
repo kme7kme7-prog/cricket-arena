@@ -1,4 +1,4 @@
-// Terra Bastion: a synchronous, single-file FFA policy.
+// 铁垒：同步单文件通用对战策略。
 // It keeps only terrain/general sightings; every decision remains valid after a cold start.
 let mem = null;
 

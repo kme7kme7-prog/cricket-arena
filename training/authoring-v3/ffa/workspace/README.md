@@ -26,7 +26,7 @@ node tools/export.mjs --entry my-bot
 - `check-bot`：秒级结构化协议校验，抓越界、非法方向、非 canonical wait、空走/无效移动与单步耗时。未显式传 `--seed/--size/--games` 时默认跑双配置 `(seed 101, size 14)` 与 `(seed 202, size 18)`。改完代码先跑。
 - `--sweep version`：固定板 12 局，只作冒烟/灾难探测，不作强度定论。
 - `--sweep iteration`：36 局 **3×3 拉丁方**，三档的 seed-size 配对错开，整体覆盖全部 9 个 `(seed,size)` 格子；这是日常综合尺子。
-- `--focus <spec>`：定向假设检验，例如 `size=14`、`tier=strong`、`size=14,tier=strong`、`opponent=sol61`。
+- `--focus <spec>`：定向假设检验，例如 `size=14`、`tier=strong`、`size=14,tier=strong`、`opponent=warden`。
 - `compare`：同种子、同尺寸、同对手组、同席位逐局 paired A/B，并输出分桶 diff；`--a/--b` 可写 sha 前缀、`best`、`prev`、`current`。
 - `feedback`：淘汰回合桶、客观败因分类、逐对手死因、行为指纹与下一步建议；`latest.md` 严格只诊断当前目标候选。
 - `inspect-replay`：官方回放查看与席位视角重建；也可 `--entry <name> --batch <batchIdOrDir> --game <gameId>` 定位。时间线模式：`node tools/inspect-replay.mjs --replay <回放.json.gz> --timeline --json --every 25`，JSON 的 `timeline.points` 含逐点资源曲线，`capture` 与 `sudden-death` 事件回合即使不是 `every` 整数倍也会保留。
@@ -74,10 +74,10 @@ node tools/verify-export.mjs <导出 ZIP 或 export 目录>
 
 | 过滤强度 | 例子 | 批次 / 局数 |
 |---|---|---:|
-| 只固定一个维度 | `seed=101`、`size=14`、`tier=strong`、`opponent=sol61` | 9 批 / 36 局 |
-| 固定两个独立维度 | `seed=101,size=14`、`seed=101,tier=strong`、`seed=101,opponent=sol61`、`size=14,tier=strong`、`opponent=sol61,size=14` | 3 批 / 12 局 |
-| 固定三个独立维度 | `seed=101,size=14,tier=strong`、`seed=101,size=14,opponent=sol61` | 1 批 / 4 局 |
-| `opponent` 与同档 `tier` 冗余同用 | `tier=strong,opponent=sol61`（sol61 属 strong） | 与单独 `opponent` 相同，9 批 / 36 局；若再固定 seed/size 则按上两行缩减 |
+| 只固定一个维度 | `seed=101`、`size=14`、`tier=strong`、`opponent=warden` | 9 批 / 36 局 |
+| 固定两个独立维度 | `seed=101,size=14`、`seed=101,tier=strong`、`seed=101,opponent=warden`、`size=14,tier=strong`、`opponent=warden,size=14` | 3 批 / 12 局 |
+| 固定三个独立维度 | `seed=101,size=14,tier=strong`、`seed=101,size=14,opponent=warden` | 1 批 / 4 局 |
+| `opponent` 与同档 `tier` 冗余同用 | `tier=strong,opponent=warden`（warden 属 strong） | 与单独 `opponent` 相同，9 批 / 36 局；若再固定 seed/size 则按上两行缩减 |
 
 合法种子为 101/202/303，尺寸为 14/18/22，档位为 `rookie`/`midline`/`strong`。`opponent` 必须在固定陪练名单内；它只选择该对手所在档的三人组，不会把另外两名陪练移出四人局。`opponent` 与冲突的 `tier` 同用会报错，与同档 `tier` 同用只是冗余，不会进一步缩小范围。
 
@@ -88,7 +88,7 @@ node tools/verify-export.mjs <导出 ZIP 或 export 目录>
 | 档位 | 陪练 | 用途 |
 |---|---|---|
 | 入门 | 蝗虫、闪电战、铁壁 | 确认会走棋、会扩张、会守将 |
-| 中位线 | 月澄、Terra、Sol | 真实竞争水平，稳定赢下才算有竞争力 |
+| 中位线 | 月澄、岩脊、余烬 | 真实竞争水平，稳定赢下才算有竞争力 |
 | 强敌 | 星渡、潮汐锋、巡衡 | 能赢才算强 |
 
 档位由九人循环赛的实测得分率决定（见 `bot-authoring/训练对手清单.json` 的 `measured_rate`），与模型或软件来源无关。三名基础陪练使用旧 Show1 一维接口；其余六名使用现代五整数接口，清单里的 `api` 字段是真实接口。

@@ -60,32 +60,32 @@
       "sha256": "6c1e093853f365be4ac946fc5688f3c68d08b19ea94bf9068df0be4560876673"
     },
     {
-      "id": "sol61",
-      "name": "旧榜 SOL 6.1",
+      "id": "warden",
+      "name": "巡衡",
       "api": "legacy",
       "group": "guided",
       "tier": "midline",
       "sha256": "05a9086beafef15f741d323cad018e0628a7c2f25a7769cf16fc83c13fb22a73"
     },
     {
-      "id": "sol56",
-      "name": "旧榜 SOL 5.6",
+      "id": "tideblade",
+      "name": "潮汐锋",
       "api": "legacy",
       "group": "guided",
       "tier": "midline",
       "sha256": "b1f9acc4e3d27a27ba3265abf74f1cbdf570409e0615c9ab79e58876dcf1385e"
     },
     {
-      "id": "bastion",
-      "name": "旧榜 Bastion",
+      "id": "citadel",
+      "name": "铁垒",
       "api": "legacy",
       "group": "guided",
       "tier": "strong",
-      "sha256": "d90ef92c00d6768e1998fb783976708d78e0f1e368762bc169bd03a433e4e09a"
+      "sha256": "ad2454cfecc9cb4bc773781463774162bf869e0a60e297bda7e56f205c6471d0"
     },
     {
-      "id": "astra",
-      "name": "旧榜 Astra",
+      "id": "stardrift",
+      "name": "星渡",
       "api": "legacy",
       "group": "guided",
       "tier": "strong",
@@ -115,19 +115,15 @@
     },
     {
       "path": "bot-authoring/训练对手清单.json",
-      "sha256": "604bc246f2775f58a993326657c3d3db73fd14186a27ba451c29442281f1f5b8"
+      "sha256": "465a0965680d78848e6fe0491cf504ce8beda69738c12f304dca6143571722c7"
     },
     {
       "path": "bot-authoring/authoring-policy.json",
       "sha256": "9f972ebbf400f9dbbf38d42b9fb3d0b8d79e0d7fdcd2bb6814416ba6ad3c81f8"
     },
     {
-      "path": "bot-authoring/opponents/astra.js",
-      "sha256": "78e422425ebbec2881d5cfc5194df09daa277db75b8c03174b04af6f6426c5e6"
-    },
-    {
-      "path": "bot-authoring/opponents/bastion.js",
-      "sha256": "d90ef92c00d6768e1998fb783976708d78e0f1e368762bc169bd03a433e4e09a"
+      "path": "bot-authoring/opponents/citadel.js",
+      "sha256": "ad2454cfecc9cb4bc773781463774162bf869e0a60e297bda7e56f205c6471d0"
     },
     {
       "path": "bot-authoring/opponents/fortress.js",
@@ -146,16 +142,20 @@
       "sha256": "cdc8fc25f2ac1aeb967c013a3d651ea5d9501f81bbbde87c75c6714b8766fff8"
     },
     {
-      "path": "bot-authoring/opponents/sol56.js",
-      "sha256": "b1f9acc4e3d27a27ba3265abf74f1cbdf570409e0615c9ab79e58876dcf1385e"
+      "path": "bot-authoring/opponents/stardrift.js",
+      "sha256": "78e422425ebbec2881d5cfc5194df09daa277db75b8c03174b04af6f6426c5e6"
     },
     {
-      "path": "bot-authoring/opponents/sol61.js",
-      "sha256": "05a9086beafef15f741d323cad018e0628a7c2f25a7769cf16fc83c13fb22a73"
+      "path": "bot-authoring/opponents/tideblade.js",
+      "sha256": "b1f9acc4e3d27a27ba3265abf74f1cbdf570409e0615c9ab79e58876dcf1385e"
     },
     {
       "path": "bot-authoring/opponents/vanguard.js",
       "sha256": "6c1e093853f365be4ac946fc5688f3c68d08b19ea94bf9068df0be4560876673"
+    },
+    {
+      "path": "bot-authoring/opponents/warden.js",
+      "sha256": "05a9086beafef15f741d323cad018e0628a7c2f25a7769cf16fc83c13fb22a73"
     },
     {
       "path": "engine/API.md",

@@ -119,15 +119,15 @@ check('--focus size=14,tier=strong narrows to three strong batches',
   focusStrong14.length === 3 && focusStrong14.every(job => job.tier === 'strong' && job.size === 14) &&
   new Set(focusStrong14.map(job => job.seed)).size === 3,
   focusStrong14.length + ' batches / ' + focusStrong14.length * 4 + ' games');
-const focusSol61 = evalPlan.focusPlan('opponent=sol61', policy, tiers);
-check('--focus opponent=sol61 selects its home tier across seeds and sizes',
-  focusSol61.length === 9 && focusSol61.every(job => job.tier === 'strong' && job.opponents.includes('sol61')) &&
-  new Set(focusSol61.map(job => job.seed)).size === 3 && new Set(focusSol61.map(job => job.size)).size === 3,
-  focusSol61.length + ' batches / ' + focusSol61.length * 4 + ' games');
+const focusWarden = evalPlan.focusPlan('opponent=warden', policy, tiers);
+check('--focus opponent=warden selects its home tier across seeds and sizes',
+  focusWarden.length === 9 && focusWarden.every(job => job.tier === 'strong' && job.opponents.includes('warden')) &&
+  new Set(focusWarden.map(job => job.seed)).size === 3 && new Set(focusWarden.map(job => job.size)).size === 3,
+  focusWarden.length + ' batches / ' + focusWarden.length * 4 + ' games');
 
 const batchTags = batchInternals();
-const trioA = ['sol61', 'luna6', 'astra'];
-const trioB = ['sol61', 'luna6', 'sol56'];
+const trioA = ['warden', 'crescent', 'stardrift'];
+const trioB = ['warden', 'crescent', 'tideblade'];
 const tagA = batchTags.customTierTag(trioA.slice().reverse());
 const tagB = batchTags.customTierTag(trioB);
 check('custom opponent cache tags contain sorted opponent ids and do not collide',
@@ -336,16 +336,16 @@ const minimalAnalysis = {
   elimination: {buckets: {'[0,200)': 0, '[200,800)': 0, '[800+)': 0, survived: 0}, before400: 0, earliest: null, deaths: 0, unknown: 0},
   endgame: {sudden_death_games: 0, attrition_games: 0, sudden_death_decap_wins: 0, sudden_death_decap_losses: 0,
     turn_limit: 0, adjudicated_win: 0, adjudicated_loss: 0, true_tie: 0, eliminated_before_limit: 0},
-  rivals: [{id: 'sol61', label: 'sol61', tier: 'strong', games: 1, rate: 0, kills: 0, decapitations: 0,
+  rivals: [{id: 'warden', label: 'warden', tier: 'strong', games: 1, rate: 0, kills: 0, decapitations: 0,
     diedAt: [], outcomeDistribution: {}}],
   fingerprint: {games: 0},
   reviewGames: [],
 };
-const diagnosisOutput = narrate([{rivals: ['sol61'], points: 0, reason: 'done', land: 0, army: 0, myKills: 0}], cfg, minimalAnalysis).join('\n');
+const diagnosisOutput = narrate([{rivals: ['warden'], points: 0, reason: 'done', land: 0, army: 0, myKills: 0}], cfg, minimalAnalysis).join('\n');
 const feedbackSource = fs.readFileSync(path.join(WS, 'tools/feedback.mjs'), 'utf8');
 const diagnoseSource = fs.readFileSync(path.join(WS, 'tools/lib/diagnose.mjs'), 'utf8');
 check('diagnosis and feedback recommend modern --focus rather than legacy --opponents',
-  diagnosisOutput.includes('--focus opponent=sol61') && !diagnosisOutput.includes('--opponents') &&
+  diagnosisOutput.includes('--focus opponent=warden') && !diagnosisOutput.includes('--opponents') &&
   !feedbackSource.includes('--opponents') && !diagnoseSource.includes('--opponents'),
   diagnosisOutput.split('\n').find(line => line.includes('--focus')) || 'no focus line');
 

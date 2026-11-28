@@ -39,7 +39,7 @@
       "sha256": "1fd1f311a1af0f5f889651bd1161948b5924b737f4debe381559a6fb725dd810"
     },
     {
-      "id": "luna6",
+      "id": "crescent",
       "name": "月澄",
       "api": "modern",
       "group": "modern-accepted",
@@ -47,23 +47,23 @@
       "sha256": "384e0cc754e5f75c861e9c2b16dee34e60bb79f019afe418bad31cad166a091f"
     },
     {
-      "id": "terra56",
-      "name": "Terra",
+      "id": "ridge",
+      "name": "岩脊",
       "api": "modern",
       "group": "modern-accepted",
       "tier": "midline",
       "sha256": "e2528d194dd2ff7d5f634bee556941f867a9405db59a4821242556d7f6cf2b67"
     },
     {
-      "id": "sol6",
-      "name": "Sol",
+      "id": "ember",
+      "name": "余烬",
       "api": "modern",
       "group": "modern-accepted",
       "tier": "midline",
       "sha256": "759eea957a4bcf46d5bf413b95fc6ff903c34ee8f8c2e52feb46cffa6b47aa13"
     },
     {
-      "id": "astra",
+      "id": "stardrift",
       "name": "星渡",
       "api": "show1",
       "group": "strong-tier",
@@ -71,7 +71,7 @@
       "sha256": "ce69ca70de4c1d3d3e79ab695cb45dad8175d0c5e239e144619eae7d3668fe67"
     },
     {
-      "id": "sol56",
+      "id": "tideblade",
       "name": "潮汐锋",
       "api": "show1",
       "group": "strong-tier",
@@ -79,7 +79,7 @@
       "sha256": "396cc18ac8f5cccc49da6f985e7baac26e38b334abe48991d39db04a5877afcc"
     },
     {
-      "id": "sol61",
+      "id": "warden",
       "name": "巡衡",
       "api": "show1",
       "group": "strong-tier",
@@ -90,7 +90,7 @@
   "files": [
     {
       "path": "AGENTS.md",
-      "sha256": "8f96266459501bf3ec0f149b813ce2b81b9bf07f918d68a278a18510e6716799"
+      "sha256": "c33e3a2716bfb42960c600d2088149e2de7cbaa4c2b95d1c75d273f3bd1bc1fb"
     },
     {
       "path": "MECHANICS.md",
@@ -98,7 +98,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "26c498d65ac37ba4d6fd4cc7ecd688f9509cfd3a667ee592eadae73e45536552"
+      "sha256": "66d37ab50d36a9fc45d097aafdfc5f1448a1b76c1a7f56dde0761d1675f80627"
     },
     {
       "path": "RULES.md",
@@ -109,32 +109,28 @@
       "sha256": "0ce42ca6899d8318e9e881585b8100539c1a2466444d004367ab6685a2b689d3"
     },
     {
-      "path": "bot-authoring/opponents/astra.js",
-      "sha256": "ce69ca70de4c1d3d3e79ab695cb45dad8175d0c5e239e144619eae7d3668fe67"
-    },
-    {
-      "path": "bot-authoring/opponents/luna6.js",
+      "path": "bot-authoring/opponents/crescent.js",
       "sha256": "384e0cc754e5f75c861e9c2b16dee34e60bb79f019afe418bad31cad166a091f"
     },
     {
-      "path": "bot-authoring/opponents/sol.js",
-      "sha256": "321aeaaf3f85313d0b57824c3b44f9f94cbdf8136b8d1312ab1ad04bd3601576"
-    },
-    {
-      "path": "bot-authoring/opponents/sol56.js",
-      "sha256": "396cc18ac8f5cccc49da6f985e7baac26e38b334abe48991d39db04a5877afcc"
-    },
-    {
-      "path": "bot-authoring/opponents/sol6.js",
+      "path": "bot-authoring/opponents/ember.js",
       "sha256": "759eea957a4bcf46d5bf413b95fc6ff903c34ee8f8c2e52feb46cffa6b47aa13"
     },
     {
-      "path": "bot-authoring/opponents/sol61.js",
-      "sha256": "42b8ea9caa99bbde38c7f633511e15817c3a0470cb62e48b7a946b1b87dd57a0"
+      "path": "bot-authoring/opponents/ridge.js",
+      "sha256": "e2528d194dd2ff7d5f634bee556941f867a9405db59a4821242556d7f6cf2b67"
     },
     {
-      "path": "bot-authoring/opponents/terra56.js",
-      "sha256": "e2528d194dd2ff7d5f634bee556941f867a9405db59a4821242556d7f6cf2b67"
+      "path": "bot-authoring/opponents/stardrift.js",
+      "sha256": "ce69ca70de4c1d3d3e79ab695cb45dad8175d0c5e239e144619eae7d3668fe67"
+    },
+    {
+      "path": "bot-authoring/opponents/tideblade.js",
+      "sha256": "396cc18ac8f5cccc49da6f985e7baac26e38b334abe48991d39db04a5877afcc"
+    },
+    {
+      "path": "bot-authoring/opponents/warden.js",
+      "sha256": "42b8ea9caa99bbde38c7f633511e15817c3a0470cb62e48b7a946b1b87dd57a0"
     },
     {
       "path": "bot-authoring/完整提示词.md",
@@ -142,7 +138,7 @@
     },
     {
       "path": "bot-authoring/训练对手清单.json",
-      "sha256": "34ec7c17857bce32efe7af54217473c1c3302ea03c038a630e6c78cbf4f5d029"
+      "sha256": "10c49ecac62e1f8acc53574b7bfa2b7fd760124a2b90522e8984627da83e0446"
     },
     {
       "path": "engine/API.md",
@@ -350,7 +346,7 @@
     },
     {
       "path": "开始任务.md",
-      "sha256": "a794db17ca782ec11d9a8c5ebe76dc2e9d78fafb8d7060aed98ada8db1f5eafa"
+      "sha256": "f00fd80912b7cf5dadadb9201ceb6e94c2869072626dddf39cf68f8aec41a706"
     }
   ]
 }

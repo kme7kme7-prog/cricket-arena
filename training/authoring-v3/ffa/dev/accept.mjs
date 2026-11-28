@@ -112,8 +112,8 @@ const STRONG = [
 
 const tierIds = {
   rookie: ['locust', 'blitz', 'fortress'],
-  midline: ['luna6', 'terra56', 'sol6'],
-  strong: ['astra', 'sol56', 'sol61'],
+  midline: ['crescent', 'ridge', 'ember'],
+  strong: ['stardrift', 'tideblade', 'warden'],
 };
 
 async function play({tier, seed, size}) {

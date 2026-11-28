@@ -17,7 +17,7 @@
 node tools/check-bot.mjs --entry <作品>                                      # 秒级协议/行为校验；默认 (101,14)+(202,18) 双配置
 node tools/evaluate.mjs --entry <作品> --stage challenge --sweep version     # 12 局固定板冒烟/灾难探测，不作强度定论
 node tools/evaluate.mjs --entry <作品> --stage challenge --sweep iteration   # 36 局 3×3 拉丁方，日常综合尺子
-node tools/evaluate.mjs --entry <作品> --stage challenge --focus <spec>      # 定向假设检验，例如 size=14,tier=strong 或 opponent=sol61
+node tools/evaluate.mjs --entry <作品> --stage challenge --focus <spec>      # 定向假设检验，例如 size=14,tier=strong 或 opponent=warden
 node tools/compare.mjs --entry <作品> --a best --b current                   # 同图同席位 paired A/B + 分桶 diff
 node tools/feedback.mjs --entry <作品>                                       # 淘汰桶、客观败因、逐对手死因、行为指纹
 node tools/status.mjs --entry <作品>                                         # 竞争力、scope 轨迹、交付准备、下一步
@@ -57,9 +57,9 @@ node tools/status.mjs --entry my-bot
 
 支持且只支持 `seed`、`size`、`tier`、`opponent` 四个 key，写法是逗号分隔 `key=value`。不要再叠加 `--sweep/--tier/--opponents/--seed/--size`。
 
-- 单条件 `seed=101`、`size=14`、`tier=strong`、`opponent=sol61`：各 9 批 / 36 局。
-- 双条件如 `size=14,tier=strong`、`seed=101,size=14`、`seed=101,opponent=sol61`、`opponent=sol61,size=14`：各 3 批 / 12 局。
-- 三条件如 `seed=101,size=14,tier=strong` 或 `seed=101,size=14,opponent=sol61`：1 批 / 4 局。
+- 单条件 `seed=101`、`size=14`、`tier=strong`、`opponent=warden`：各 9 批 / 36 局。
+- 双条件如 `size=14,tier=strong`、`seed=101,size=14`、`seed=101,opponent=warden`、`opponent=warden,size=14`：各 3 批 / 12 局。
+- 三条件如 `seed=101,size=14,tier=strong` 或 `seed=101,size=14,opponent=warden`：1 批 / 4 局。
 
 `opponent` 必须在固定陪练名单内，并使用它所在档的三人组；不会把另外两名陪练移出四人局。`focus` 的结果要和 `compare` 的同条件 paired diff、分桶 diff 一起读，不能替代 `iteration` 或 `full`。
 
@@ -119,5 +119,5 @@ node tools/status.mjs --entry my-bot
 ## 陪练分三档
 
 - **入门**（蝗虫、闪电战、铁壁）：确认你会走棋、会扩张、会守将。打不过说明基础动作有错。
-- **中位线**（月澄、Terra、Sol）：真实竞争水平。稳定赢下这一档才算有竞争力。
+- **中位线**（月澄、岩脊、余烬）：真实竞争水平。稳定赢下这一档才算有竞争力。
 - **强敌**（星渡、潮汐锋、巡衡）：能赢才算强。输给这一档正常，但要看清楚输在哪个环节。

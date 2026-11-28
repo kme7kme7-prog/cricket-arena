@@ -127,9 +127,9 @@ check('iteration Latin square covers 54 games and every seed-size cell',
 
 // v1.1 regression: 2P batchMetrics must not count decisive 2-seat games as ties_or_shared.
 const metrics2p = batchMetrics([
-  {seats: ['current', 'astra'], ranks: [1, 2], winner: 0, reason: 'last-standing', alive: [0], requested_seed: 101},
-  {seats: ['astra', 'current'], ranks: [1, 2], winner: 0, reason: 'last-standing', alive: [0], requested_seed: 101},
-  {seats: ['current', 'astra'], ranks: [1, 1], winner: -1, reason: 'turn-limit', alive: [0, 1], requested_seed: 202},
+  {seats: ['current', 'stardrift'], ranks: [1, 2], winner: 0, reason: 'last-standing', alive: [0], requested_seed: 101},
+  {seats: ['stardrift', 'current'], ranks: [1, 2], winner: 0, reason: 'last-standing', alive: [0], requested_seed: 101},
+  {seats: ['current', 'stardrift'], ranks: [1, 1], winner: -1, reason: 'turn-limit', alive: [0, 1], requested_seed: 202},
 ]);
 check('batchMetrics 2P ties_or_shared counts only actual ties',
   metrics2p.ties_or_shared === 1 && metrics2p.wins === 1 && metrics2p.draws === 1 && metrics2p.losses === 1 && metrics2p.comparisons === 3,
@@ -137,8 +137,8 @@ check('batchMetrics 2P ties_or_shared counts only actual ties',
 
 // v1.2.1 regression: analyzeGames 2P tier rate must divide by comparisons (1/game), not 3/game.
 const diag2p = analyzeGames([
-  {id: 'g1', seats: ['current', 'astra'], seat: 0, rivals: ['astra'], ranks: [1, 2], won: true, points: 1, turns: 120, reason: 'last-standing', aliveAtEnd: true, captures: []},
-  {id: 'g2', seats: ['astra', 'current'], seat: 1, rivals: ['astra'], ranks: [1, 2], won: false, points: 0, turns: 150, reason: 'last-standing', aliveAtEnd: false, captures: []},
+  {id: 'g1', seats: ['current', 'stardrift'], seat: 0, rivals: ['stardrift'], ranks: [1, 2], won: true, points: 1, turns: 120, reason: 'last-standing', aliveAtEnd: true, captures: []},
+  {id: 'g2', seats: ['stardrift', 'current'], seat: 1, rivals: ['stardrift'], ranks: [1, 2], won: false, points: 0, turns: 150, reason: 'last-standing', aliveAtEnd: false, captures: []},
 ], policy);
 check('analyzeGames 2P tier rate uses 1 comparison/game (0.5 not 0.167)',
   diag2p.tiers.strong?.comparisons === 2 && diag2p.tiers.strong?.rate === 0.5,
@@ -208,8 +208,8 @@ module.exports.act=v=>{
 const botB = botA.replace('!v.owned_cells[nr][nc]', '!v.owned_cells[nr][nc]&&v.armies[r][c]>2');
 const botPath = path.join(e2eWs, 'entries/ucheck/bot.js');
 fs.writeFileSync(botPath, botA);
-const evalA1 = runTool('evaluate.mjs', ['--entry', 'ucheck', '--stage', 'challenge', '--focus', 'opponent=astra,seed=101,size=14', '--jobs', '1']);
-const evalA2 = runTool('evaluate.mjs', ['--entry', 'ucheck', '--stage', 'challenge', '--focus', 'opponent=astra,seed=101,size=14', '--jobs', '1']);
+const evalA1 = runTool('evaluate.mjs', ['--entry', 'ucheck', '--stage', 'challenge', '--focus', 'opponent=stardrift,seed=101,size=14', '--jobs', '1']);
+const evalA2 = runTool('evaluate.mjs', ['--entry', 'ucheck', '--stage', 'challenge', '--focus', 'opponent=stardrift,seed=101,size=14', '--jobs', '1']);
 const evalAOut = (evalA1.stdout || '') + '\n' + (evalA2.stdout || '');
 check('supply E2E evaluate delivers supplied_own_cells, reports cache reuse and losses index',
   initRun.status === 0 && evalA1.status === 0 && evalA2.status === 0 &&
@@ -250,7 +250,7 @@ check('check-bot warns on legacy 1D v.w/v.h access',
   'exit ' + legacyRun.status);
 
 fs.writeFileSync(botPath, botB);
-const evalB = runTool('evaluate.mjs', ['--entry', 'ucheck', '--stage', 'challenge', '--focus', 'opponent=astra,seed=101,size=14', '--jobs', '1']);
+const evalB = runTool('evaluate.mjs', ['--entry', 'ucheck', '--stage', 'challenge', '--focus', 'opponent=stardrift,seed=101,size=14', '--jobs', '1']);
 const cmpRun = runTool('compare.mjs', ['--entry', 'ucheck', '--a', 'prev', '--b', 'current', '--json']);
 let cmpJson = null;
 try { cmpJson = JSON.parse(cmpRun.stdout || '{}'); } catch {}
