@@ -48,17 +48,17 @@
     </aside>
     <section class="arena" aria-label="对局棋盘">
       <div class="arena-heading"><div><span class="badge" id="board-mode">正式对局</span><span id="board-size"></span></div><output id="counter">等待对局</output></div>
-      <div class="board-wrap" id="board-wrap"><canvas id="board" tabindex="0" aria-label="棋盘，点击格子或使用方向键查看地块"></canvas><div id="board-empty" hidden>选择两位选手，开始交锋</div></div>
+      <div class="board-wrap" id="board-wrap"><div class="board-edges" aria-hidden="true"><span>FIELD / 战术沙盘</span><span>N ↑</span></div><canvas id="board" tabindex="0" aria-label="棋盘，点击格子或使用方向键查看地块"></canvas><div class="board-edges bottom" aria-hidden="true"><span id="board-caption">点击地块查看兵力与补给 · 空格播放/暂停</span><span id="board-scale">15 × 15</span></div><div id="board-empty" hidden>选择两位选手，开始交锋</div></div>
       <div class="arena-bottom">
-        <div class="transport"><button id="prev" aria-label="上一回合">‹</button><button id="play">播放</button><button id="next" aria-label="下一回合">›</button><input type="range" id="seek" aria-label="回合进度" min="0" max="0" value="0"><select id="speed" aria-label="播放速度"><option value="1">1×</option><option value="4" selected>4×</option><option value="16">16×</option><option value="32">32×</option></select></div>
+        <div class="transport"><button id="prev" aria-label="上一回合">‹</button><button id="play">播放</button><button id="next" aria-label="下一回合">›</button><input type="range" id="seek" aria-label="回合进度" min="0" max="0" value="0"><select id="speed" aria-label="播放速度"><option value="0.5">0.5×</option><option value="1">1×</option><option value="2">2×</option><option value="4" selected>4×</option><option value="8">8×</option><option value="16">16×</option><option value="32">32×</option></select></div>
         <div class="board-foot"><div class="legend"><span><i class="legend-mark command"></i>将军</span><span><i class="legend-mark castle"></i>城池</span><span><i class="legend-mark mountain"></i>山地</span><span id="supply-key" hidden><i class="cut-mark"></i>断供</span></div><select id="view" aria-label="棋盘视角"><option value="-1">观众全图</option><option value="0">蓝方视野</option><option value="1">红方视野</option></select></div>
       </div>
     </section>
     <aside class="roster-side">
-      <div class="section-head"><h2>本场选手</h2></div>
+      <div class="section-head"><h2>本场选手</h2><span>CONTENDERS</span></div>
       <div id="roster">
-        <article class="entrant blue-seat"><div class="entrant-title"><small>蓝方</small><b id="blueName">蓝方</b></div><div class="entrant-bottom stats"><span><b id="blueLand">—</b>格</span><span><b id="blueArmy">—</b>兵</span></div></article>
-        <article class="entrant"><div class="entrant-title"><small>红方</small><b id="redName">红方</b></div><div class="entrant-bottom stats"><span><b id="redLand">—</b>格</span><span><b id="redArmy">—</b>兵</span></div></article>
+        <article class="entrant blue-seat"><div class="entrant-top"><div class="entrant-title"><small>蓝方 · 席位 A</small><b id="blueName">蓝方</b></div><span class="seat-letter" aria-hidden="true">A</span></div><div class="entrant-bottom stats"><span><b id="blueLand">—</b>格</span><span><b id="blueArmy">—</b>兵</span></div><div class="score-bar" aria-hidden="true"><i id="blueBar" style="width:50%"></i></div></article>
+        <article class="entrant"><div class="entrant-top"><div class="entrant-title"><small>红方 · 席位 B</small><b id="redName">红方</b></div><span class="seat-letter" aria-hidden="true">B</span></div><div class="entrant-bottom stats"><span><b id="redLand">—</b>格</span><span><b id="redArmy">—</b>兵</span></div><div class="score-bar" aria-hidden="true"><i id="redBar" style="width:50%"></i></div></article>
       </div>
       <h2 id="title" class="quiet">对局棋盘</h2>
       <div id="finish" class="finish" hidden><strong id="finish-result"></strong><button type="button" id="watch-ending">回看最后十回合</button></div>

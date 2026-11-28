@@ -20,7 +20,9 @@ details>summary{cursor:pointer}
 .files,.games,.finish button{font-size:12px}
 #status{font-size:13px;color:var(--accent);padding:10px 0}
 #counter,#board-size{font-variant-numeric:tabular-nums;color:var(--muted)}
-#board{box-sizing:content-box;max-width:none;max-height:none;touch-action:pan-y;aspect-ratio:auto;cursor:crosshair}
+#board{box-sizing:content-box;max-width:none;max-height:none;touch-action:pan-y;aspect-ratio:auto;cursor:crosshair;box-shadow:0 3px 0 var(--line),0 5px 0 var(--panel),0 18px 35px var(--shadow);border:7px solid var(--panel);outline:1px solid var(--line);border-radius:2px}
+.board-edges{display:flex!important;justify-content:space-between;align-items:center;width:100%;max-width:720px;color:var(--muted);font-size:10px;letter-spacing:.14em;padding:4px 2px}
+.board-edges.bottom{letter-spacing:.04em;padding-top:8px}
 #board-wrap:has(#board-empty:not([hidden])){background:var(--soft)}
 #board-empty{color:var(--muted);font:20px Georgia,SimSun,serif;padding:28px;text-align:center}
 .arena-bottom{width:100%}

@@ -31,8 +31,12 @@ const teamNames = Board.TEAM_NAMES;
 // --- state ----------------------------------------------------------------
 let match;
 let frameIndex = 0;
+let prevFrame = null;
+let frameChangedAt = 0;
 let selected = -1;
-let timer;
+let playing = false;
+let playAccumulator = 0;
+let lastRafAt = 0;
 let mode = 'demo';
 let request = 0;
 let events = [];
@@ -49,9 +53,9 @@ function status(message) {
 }
 
 function stop() {
-  clearInterval(timer);
-  timer = null;
-  el('play').textContent = '播放';
+  playing = false;
+  playAccumulator = 0;
+  if (el('play')) el('play').textContent = '播放';
 }
 
 function setPressed(active) {
@@ -78,6 +82,8 @@ function show(data) {
   }
   match = data;
   frameIndex = 0;
+  prevFrame = null;
+  frameChangedAt = 0;
   selected = -1;
   compare = null;
   stop();
@@ -155,6 +161,7 @@ function buildRoster(data) {
       mode === 'demo' ? '断粮战例' : mode === 'gallery' ? '正式对局' : mode === 'file' ? '回放' : '自由约战';
   }
   if (el('board-size')) el('board-size').textContent = data.width + ' × ' + data.height;
+  if (el('board-scale')) el('board-scale').textContent = data.width + ' × ' + data.height;
   if (el('supply-key')) el('supply-key').hidden = !(data.rules && data.rules !== 'standard');
 }
 
@@ -212,15 +219,22 @@ function render() {
   const h = Math.max(1, Math.floor(cellPx * match.height));
   const dpr = window.devicePixelRatio || 1;
 
-  board.style.width = w + 'px';
-  board.style.height = h + 'px';
-  board.width = Math.round(w * dpr);
-  board.height = Math.round(h * dpr);
+  const pw = Math.round(w * dpr);
+  const ph = Math.round(h * dpr);
+  if (board.width !== pw || board.height !== ph) {
+    board.style.width = w + 'px';
+    board.style.height = h + 'px';
+    board.width = pw;
+    board.height = ph;
+  }
 
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
   const cellW = w / match.width;
   const cellH = h / match.height;
+  const flash = matchMedia('(prefers-reduced-motion: reduce)').matches
+    ? 0
+    : Math.max(0, 1 - (performance.now() - frameChangedAt) / 340);
   const drawn = Board.drawFrame(ctx, frame, {
     cols: match.width,
     rows: match.height,
@@ -230,13 +244,20 @@ function render() {
     height: h,
     view,
     selected,
+    previous: prevFrame,
+    flash,
   });
 
   if (el('tile')) el('tile').textContent = drawn.detail || '选择棋盘上的格子查看兵力与补给。';
   if (el('blueLand')) el('blueLand').textContent = drawn.land[0];
   if (el('redLand')) el('redLand').textContent = drawn.land[1];
-  if (el('blueArmy')) el('blueArmy').textContent = armyTotal(frame, 0);
-  if (el('redArmy')) el('redArmy').textContent = armyTotal(frame, 1);
+  const blueA = armyTotal(frame, 0);
+  const redA = armyTotal(frame, 1);
+  if (el('blueArmy')) el('blueArmy').textContent = blueA;
+  if (el('redArmy')) el('redArmy').textContent = redA;
+  const totalLand = Math.max(1, drawn.land[0] + drawn.land[1]);
+  if (el('blueBar')) el('blueBar').style.width = ((drawn.land[0] / totalLand) * 100).toFixed(1) + '%';
+  if (el('redBar')) el('redBar').style.width = ((drawn.land[1] / totalLand) * 100).toFixed(1) + '%';
 
   const last = frameIndex === match.frames.length - 1;
   if (el('event')) {
@@ -288,30 +309,54 @@ function renderEvents(view) {
   if (el('event-empty')) el('event-empty').hidden = Boolean(list.length);
 }
 
-// --- transport ------------------------------------------------------------
+// --- transport (Show1 cadence: 1x = 2 turns/sec, 4x = 8 turns/sec) --------
 function advance(index) {
   const clamped = Math.max(0, Math.min(index, match.frames.length - 1));
   if (clamped === frameIndex) return;
+  prevFrame = match.frames[frameIndex];
   frameIndex = clamped;
+  frameChangedAt = performance.now();
   render();
 }
 
 function play() {
   if (!match) return;
-  if (timer) {
+  if (playing) {
     stop();
     return;
   }
   if (frameIndex === match.frames.length - 1) {
+    prevFrame = null;
     frameIndex = 0;
+    frameChangedAt = 0;
     render();
   }
+  playing = true;
+  playAccumulator = 0;
+  lastRafAt = performance.now();
   el('play').textContent = '暂停';
-  timer = setInterval(() => {
-    advance(frameIndex + 1);
-    if (frameIndex === match.frames.length - 1) stop();
-  }, Number(el('speed').value));
 }
+
+function animate(now) {
+  const elapsed = Math.min(200, Math.max(0, now - (lastRafAt || now)));
+  lastRafAt = now;
+  if (match && playing) {
+    const speed = Math.max(0.25, Number(el('speed')?.value) || 4);
+    playAccumulator += (elapsed * speed) / 500;
+    const step = Math.floor(playAccumulator);
+    if (step > 0) {
+      playAccumulator -= step;
+      advance(frameIndex + step);
+      if (frameIndex === match.frames.length - 1) stop();
+    } else if (now - frameChangedAt < 360) {
+      render();
+    }
+  } else if (match && frameChangedAt && now - frameChangedAt < 360) {
+    render();
+  }
+  requestAnimationFrame(animate);
+}
+requestAnimationFrame(animate);
 
 el('play').onclick = play;
 el('prev').onclick = () => {
@@ -327,12 +372,16 @@ el('seek').oninput = () => {
   advance(Number(el('seek').value));
 };
 el('speed').onchange = () => {
-  if (timer) {
-    stop();
-    play();
-  }
+  playAccumulator = 0;
 };
 el('view').onchange = render;
+document.addEventListener('keydown', (e) => {
+  if (!match || /INPUT|SELECT|TEXTAREA/.test(e.target?.tagName || '')) return;
+  if (e.key === ' ') {
+    e.preventDefault();
+    play();
+  }
+});
 
 board.onclick = (e) => {
   if (!match) return;
