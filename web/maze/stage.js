@@ -3,9 +3,8 @@
 // Everything visual here is *derived* from engine state + events; nothing feeds
 // back into the simulation. Effects: interpolated movement, rolling track plates,
 // barrel recoil, muzzle flashes, solid shells with short motion streaks, ricochet
-// sparks, last-bounce flicker, killing-shot path replay (bounce points numbered),
-// laser glow, missile smoke, explosions (flash + shockwave + fire + smoke +
-// debris), screen shake, scorched wrecks with blown-off turrets, pulsing mines,
+// sparks, last-bounce flicker, laser glow, missile smoke, explosions (flash +
+// shockwave + fire + smoke + debris), screen shake, scorched wrecks with blown-off turrets, pulsing mines,
 // floating crates, pickup rings. One fixed light direction (top-left) for all
 // bevels and shadows, so rotating tanks never look glossy or flip their shading.
 
@@ -43,8 +42,6 @@ export class Stage {
     this.particles = [];
     this.decals = [];        // scorch marks + wrecks for the current round
     this.trails = new Map(); // shot id -> [x,y,...]
-    this.paths = new Map();  // shot id -> { pts:[x,y,...], seen } full flight path (for kill replays)
-    this.killPaths = [];     // trajectories of recent bounce kills, drawn fading
     this.prevShots = new Map();
     this.prevTanks = [];
     this.tankFx = [];        // per seat: recoil, odometer, spawn
@@ -62,13 +59,9 @@ export class Stage {
     this.particles.length = 0;
     this.decals.length = 0;
     this.trails.clear();
-    this.paths.clear();
-    this.killPaths.length = 0;
     this.floaters.length = 0;
     this.shake = 0;
     this.snapshot(state);
-    // after a seek, shells already in flight get a path that starts where they are now
-    for (const s of state.shots) if (s.kind !== 'missile') this.paths.set(s.id, { pts: [s.x, s.y], h: s.h, x: s.x, y: s.y, seen: 0 });
     for (const t of state.tanks) this.tankFx[t.seat] = { recoil: 0, odo: 0, spawn: 1, smoke: 0 };
     // rebuild wrecks of tanks already dead in this round
     for (const t of state.tanks) if (!t.alive) this.decals.push(wreckDecal(t.x, t.y, t.heading, t.seat, -999));
@@ -89,7 +82,6 @@ export class Stage {
       if (e.type === 'kill' && e.shot) special.add(e.shot);
       if (e.type === 'fizzle') special.add(e.id);
     }
-    this.trackPaths(state, now);
     if (fx) {
       // new shots: muzzle flash + recoil
       for (const s of state.shots) {
@@ -154,11 +146,6 @@ export class Stage {
         // only deliberate shots count as trick shots: a gatling spray bouncing in is luck
         const nb = e.weapon === 'bullet' || e.weapon === 'laser' ? e.bounces || 0 : 0;
         const self = e.killer === e.victim;
-        const path = e.shot ? this.paths.get(e.shot) : null;
-        if (path && nb > 0 && e.weapon === 'bullet' && path.pts.length >= 4) {
-          // replay the killing shot: where it went and where it bounced
-          this.killPaths.push({ pts: path.pts.concat([e.x, e.y]), seat: e.killer, self, life: 0, max: 150 });
-        }
         if (fx) {
           this.explode(e.x, e.y, e.victim, 1);
           const text = nb > 0 ? (self ? `自爆 · 反弹 ×${nb}` : `反弹 ×${nb} 击毁`) : self ? '自爆' : '击毁';
@@ -199,36 +186,11 @@ export class Stage {
       case 'roundStart':
         this.decals.length = 0;
         this.trails.clear();
-        this.paths.clear();
-        this.killPaths.length = 0;
         this.reveal = 0;
         for (const t of state.tanks) this.tankFx[t.seat] = { recoil: 0, odo: 0, spawn: 0, smoke: 0 };
         break;
       default:
     }
-  }
-
-  /** Full flight paths of straight-flying shots, with the bounce points reconstructed. */
-  trackPaths(state, now) {
-    for (const s of state.shots) {
-      if (s.kind === 'missile') continue;
-      let p = this.paths.get(s.id);
-      if (!p) {
-        const t = state.tanks[s.owner];
-        // the engine launches from the tank centre and traces out to the muzzle;
-        // if it already bounced on the way out, start the drawn path at the shell
-        const straight = s.kind !== 'piece' && Math.abs(((Math.atan2(s.y - t.y, s.x - t.x) * 4096 / TAU - s.h) % 4096 + 6144) % 4096 - 2048) < 8;
-        p = { pts: straight ? [t.x, t.y] : [s.x, s.y], h: s.h, x: s.x, y: s.y, seen: 0 };
-        this.paths.set(s.id, p);
-      } else if (s.h !== p.h) {
-        const b = bouncePoint(p.x, p.y, p.h, s.x, s.y, s.h, s.speed);
-        p.pts.push(b[0], b[1]);
-        p.h = s.h;
-      }
-      p.x = s.x; p.y = s.y; p.seen = 0;
-    }
-    // keep vanished shots a few ticks so this tick's kill event can still find them
-    for (const [id, p] of this.paths) if (!now.has(id) && ++p.seen > 3) this.paths.delete(id);
   }
 
   // ------------------------------------------------------------ effect kit
@@ -380,7 +342,6 @@ export class Stage {
     this.drawTanks(g, state, alpha, k);
     this.drawShots(g, state, alpha);
     this.drawBeams(g, state);
-    this.drawKillPaths(g, k);
     this.drawParticles(g, k);
     if (this.labels) this.drawLabels(g, state, alpha);
     this.drawFloaters(g, k);
@@ -561,56 +522,6 @@ export class Stage {
       g.globalAlpha = 1;
     }
     g.restore();
-  }
-
-  /** Recent bounce kills: the shot's whole path, bounce points numbered, fading out. */
-  drawKillPaths(g, k) {
-    if (!this.killPaths.length) return;
-    const keep = [];
-    g.save();
-    g.lineJoin = 'round'; g.lineCap = 'round';
-    for (const kp of this.killPaths) {
-      kp.life += k;
-      if (kp.life >= kp.max) continue;
-      keep.push(kp);
-      const t = kp.life / kp.max;
-      const fade = t < 0.08 ? t / 0.08 : 1 - Math.max(0, (t - 0.55) / 0.45);
-      const col = SEAT_LIGHT[kp.seat];
-      const pts = kp.pts;
-      // draw-on: the line races from the muzzle to the victim during the first 30%
-      let len = 0;
-      for (let i = 2; i < pts.length; i += 2) len += Math.hypot(pts[i] - pts[i - 2], pts[i + 1] - pts[i - 1]);
-      let budget = len * Math.min(1, t / 0.3);
-      g.beginPath(); g.moveTo(pts[0], pts[1]);
-      let ex = pts[0], ey = pts[1];
-      for (let i = 2; i < pts.length && budget > 0; i += 2) {
-        const sl = Math.hypot(pts[i] - pts[i - 2], pts[i + 1] - pts[i - 1]);
-        const f = Math.min(1, budget / (sl || 1));
-        ex = pts[i - 2] + (pts[i] - pts[i - 2]) * f; ey = pts[i - 1] + (pts[i + 1] - pts[i - 1]) * f;
-        g.lineTo(ex, ey);
-        budget -= sl;
-      }
-      g.setLineDash([]);
-      g.strokeStyle = hexA('#000000', 0.35 * fade); g.lineWidth = 3.2; g.stroke();
-      g.setLineDash([5, 4]);
-      g.strokeStyle = hexA(col, 0.85 * fade); g.lineWidth = 1.4; g.stroke();
-      g.setLineDash([]);
-      // origin dot + numbered bounce points (only those already reached)
-      g.fillStyle = hexA(col, fade); g.beginPath(); g.arc(pts[0], pts[1], 2, 0, TAU); g.fill();
-      g.font = '700 6.5px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-      let walked = 0;
-      const reach = len * Math.min(1, t / 0.3);
-      for (let i = 2, n = 1; i < pts.length - 2; i += 2, n++) {
-        walked += Math.hypot(pts[i] - pts[i - 2], pts[i + 1] - pts[i - 1]);
-        if (walked > reach + 0.01) break;
-        const bx = pts[i], by = pts[i + 1];
-        g.fillStyle = hexA('#0e1411', 0.9 * fade); g.beginPath(); g.arc(bx, by, 5, 0, TAU); g.fill();
-        g.strokeStyle = hexA(col, fade); g.lineWidth = 1.2; g.beginPath(); g.arc(bx, by, 5, 0, TAU); g.stroke();
-        g.fillStyle = hexA(col, fade); g.fillText(String(n), bx, by + 0.3);
-      }
-    }
-    g.restore();
-    this.killPaths = keep;
   }
 
   drawBeams(g, state) {
@@ -843,23 +754,6 @@ function drawTurret(g, a, col, light, dark, recoil, wreck, mid = dark) {
   g.fillStyle = hexA('#000000', 0.25); g.fillRect(tx + tw / 2 - 1.6, -2.6, 1.6, 5.2);
   g.strokeStyle = hexA('#000000', 0.3); g.lineWidth = 0.8;
   g.beginPath(); g.arc(tx - 1.6, -2.2, 2, 0, TAU); g.stroke();
-}
-
-/**
- * Reconstruct where a shot bounced between two ticks: intersect the incoming ray
- * (from the previous position along the old heading) with the outgoing ray traced
- * back from the new position. Head-on reversals fall back to the travel distance.
- */
-function bouncePoint(px, py, ph, sx, sy, sh, speed) {
-  const dx0 = COS[ph], dy0 = SIN[ph], dx1 = COS[sh], dy1 = SIN[sh];
-  const ex = sx - px, ey = sy - py;
-  const den = dx0 * dy1 - dy0 * dx1;
-  if (Math.abs(den) > 0.08) {
-    const t = (ex * dy1 - ey * dx1) / den;
-    if (t >= -0.5 && t <= speed + 0.5) return [px + dx0 * t, py + dy0 * t];
-  }
-  const along = (speed + ex * dx0 + ey * dy0) / 2;
-  return [px + dx0 * along, py + dy0 * along];
 }
 
 function roundRect(g, x, y, w, h, r) {
