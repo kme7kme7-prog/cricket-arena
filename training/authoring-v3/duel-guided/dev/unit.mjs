@@ -16,6 +16,7 @@ const standard = (await import(pathToFileURL(path.join(WS, 'engine/core/standard
 const supply = (await import(pathToFileURL(path.join(WS, 'engine/core/supply.cjs')).href)).default;
 const {legacySource, modernSource} = await imp('engine/shared.mjs');
 const {batchMetrics} = await imp('tools/lib/batch.mjs');
+const {analyzeGames} = await imp('tools/lib/diagnose.mjs');
 
 // 3.0.0 sudden death: reveal/no-income exactly at 1200.
 const s1199 = standard.createGame({seed: 1, size: 14, maxTurns: 1800});
@@ -134,6 +135,15 @@ check('batchMetrics 2P ties_or_shared counts only actual ties',
   metrics2p.ties_or_shared === 1 && metrics2p.wins === 1 && metrics2p.draws === 1 && metrics2p.losses === 1 && metrics2p.comparisons === 3,
   JSON.stringify({ties: metrics2p.ties_or_shared, w: metrics2p.wins, d: metrics2p.draws, l: metrics2p.losses}));
 
+// v1.2.1 regression: analyzeGames 2P tier rate must divide by comparisons (1/game), not 3/game.
+const diag2p = analyzeGames([
+  {id: 'g1', seats: ['current', 'astra'], seat: 0, rivals: ['astra'], ranks: [1, 2], won: true, points: 1, turns: 120, reason: 'last-standing', aliveAtEnd: true, captures: []},
+  {id: 'g2', seats: ['astra', 'current'], seat: 1, rivals: ['astra'], ranks: [1, 2], won: false, points: 0, turns: 150, reason: 'last-standing', aliveAtEnd: false, captures: []},
+], policy);
+check('analyzeGames 2P tier rate uses 1 comparison/game (0.5 not 0.167)',
+  diag2p.tiers.strong?.comparisons === 2 && diag2p.tiers.strong?.rate === 0.5,
+  JSON.stringify({cmp: diag2p.tiers.strong?.comparisons, rate: diag2p.tiers.strong?.rate}));
+
 // CLI regressions that must fail before running games.
 const evaluateUnknown = spawnSync(process.execPath,[path.join(WS,'tools/evaluate.mjs'),'--entry','unit-test','--stage','challenge','--feedback'],{cwd:WS,encoding:'utf8',timeout:10000});
 const evalText=(evaluateUnknown.stdout||'')+(evaluateUnknown.stderr||'');
@@ -210,12 +220,34 @@ check('supply E2E evaluate delivers supplied_own_cells, reports cache reuse and 
 const fbRun = runTool('feedback.mjs', ['--entry', 'ucheck', '--json', '--write=false']);
 let fbJson = null;
 try { fbJson = JSON.parse(fbRun.stdout || '{}'); } catch {}
-check('feedback 2P comparisons equal games (not 3x) and decisive games have 0 ties_or_shared',
+const tierStrong = fbJson?.diagnosis?.analysis?.tiers?.strong;
+const stageRate = fbJson?.stages?.challenge?.comparisons ? fbJson.stages.challenge.points / fbJson.stages.challenge.comparisons : null;
+check('feedback 2P comparisons equal games, tier rate matches stage rate (not 1/3x), and 0 false ties',
   fbRun.status === 0 && fbJson?.stages?.challenge?.games === 2 &&
   fbJson?.stages?.challenge?.comparisons === 2 &&
   fbJson?.stages?.challenge?.by_map?.['101']?.comparisons === 2 &&
-  fbJson?.stages?.challenge?.ties_or_shared === 0,
-  JSON.stringify({g: fbJson?.stages?.challenge?.games, c: fbJson?.stages?.challenge?.comparisons, m: fbJson?.stages?.challenge?.by_map?.['101'], t: fbJson?.stages?.challenge?.ties_or_shared}));
+  fbJson?.stages?.challenge?.ties_or_shared === 0 &&
+  tierStrong?.comparisons === 2 && tierStrong?.rate === stageRate,
+  JSON.stringify({g: fbJson?.stages?.challenge?.games, c: fbJson?.stages?.challenge?.comparisons, tierRate: tierStrong?.rate, stageRate, t: fbJson?.stages?.challenge?.ties_or_shared}));
+
+// v1.2.1 regression: check-bot warns when source accesses legacy 1D v.w/v.h fields.
+const legacySmell = path.join(tmp, 'legacy-smell.js');
+fs.writeFileSync(legacySmell, `
+const D=[[-1,0],[1,0],[0,-1],[0,1]];
+module.exports.act=v=>{
+  const unused=v.w;
+  const H=v.armies.length,W=v.armies[0].length;
+  for(let r=0;r<H;r++)for(let c=0;c<W;c++){
+    if(!v.owned_cells[r][c]||v.armies[r][c]<=1)continue;
+    for(let d=0;d<4;d++){const nr=r+D[d][0],nc=c+D[d][1];if(nr>=0&&nr<H&&nc>=0&&nc<W&&!v.mountains[nr][nc])return[0,r,c,d,0];}
+  }
+  return[1,0,0,0,0];
+};
+`);
+const legacyRun = runBot(legacySmell);
+check('check-bot warns on legacy 1D v.w/v.h access',
+  legacyRun.status === 0 && (legacyRun.stdout || '').includes('旧协议一维视图'),
+  'exit ' + legacyRun.status);
 
 fs.writeFileSync(botPath, botB);
 const evalB = runTool('evaluate.mjs', ['--entry', 'ucheck', '--stage', 'challenge', '--focus', 'opponent=astra,seed=101,size=14', '--jobs', '1']);

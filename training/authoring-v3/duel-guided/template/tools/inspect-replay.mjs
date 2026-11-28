@@ -604,10 +604,10 @@ function renderDetail(result, replay, eventsOnly) {
     lines.push('', ...renderTimeline(replay));
     return lines.join('\n');
   }
-  if (result.mode === 'range') lines.push('区间: turn ' + result.from + ' → ' + result.to + '；棋盘展示终点 turn ' + result.to +
+  if (result.mode === 'range') lines.push('区间: turn ' + result.from + ' → ' + result.to + '；下方棋盘为终点 turn ' + result.to + ' 动作前状态（state before action at turn ' + result.to + '）' +
     (result.every > 1 ? '；动作每 ' + result.every + ' 回合抽样（capture/sudden-death 事件回合始终保留）' : ''));
-  else lines.push('回合: turn ' + result.turn + '；动作表示 turn ' + result.turn + ' → ' + (result.turn + 1) + ' 的指令');
-  lines.push('', '棋盘（0G042=席位0主城42兵；0C/NC=城市；0!=断粮格；#####=山；?????=迷雾；' +
+  else lines.push('回合: turn ' + result.turn + '；下方棋盘为 turn ' + result.turn + ' 动作前状态（state before turn ' + result.turn + ' → ' + (result.turn + 1) + ' action）');
+  lines.push('', '棋盘（state before turn ' + result.turn + ' action；0G042=席位0主城42兵；0C/NC=城市；0!=断粮格；#####=山；?????=迷雾；' +
     (result.radius !== null && result.radius !== undefined ? 'radius ' + result.radius + ' 局部窗口' : '整图') + '）:');
   lines.push(...result.ascii.map(line => '  ' + line));
   lines.push('', '动作:');

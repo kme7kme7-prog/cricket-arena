@@ -95,7 +95,7 @@ function clearlyBehind(mine, other) {
 // the evidence is the defender's garrison curve and the two economies before the
 // capture, never a guessed internal state.
 function classifyDeath({replay, frameAt, seat, killerSeat, deathTurn}) {
-  const n = replay.meta?.n ?? 4;
+  const n = replay.meta?.n ?? 2;
   const beforeIndex = Math.max(0, deathTurn - 1);
   const before = frameAt(beforeIndex);
   const initial = frameAt(0);
@@ -400,9 +400,10 @@ export function analyzeGames(games, cfg) {
     }
     const tiers = [...new Set(game.rivals.map(tierOf).filter(Boolean))];
     const tier = tiers.length === 1 ? tiers[0] : 'mixed';
-    const bucket = byTier.get(tier) || {games: 0, points: 0, wins: 0, unconverted: 0, diedEarly: 0, survived: 0};
+    const bucket = byTier.get(tier) || {games: 0, points: 0, comparisons: 0, wins: 0, unconverted: 0, diedEarly: 0, survived: 0};
     bucket.games++;
     bucket.points += game.points;
+    bucket.comparisons += Math.max(1, game.rivals.length);
     bucket.wins += game.won ? 1 : 0;
     if (game.unconverted) bucket.unconverted++;
     if (game.diedAt !== null && game.diedAt !== undefined && game.diedAt < 600) bucket.diedEarly++;
@@ -426,7 +427,7 @@ export function analyzeGames(games, cfg) {
 
   const tiers = Object.fromEntries([...byTier.entries()].map(([tier, bucket]) => [tier, {
     ...bucket,
-    rate: bucket.games ? bucket.points / (bucket.games * 3) : null,
+    rate: bucket.comparisons ? bucket.points / bucket.comparisons : null,
   }]));
 
   const byRival = new Map();

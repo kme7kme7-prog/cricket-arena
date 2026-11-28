@@ -407,8 +407,17 @@ function summarize(stats, games) {
   };
 }
 
-function assessmentWarnings(summary) {
+function legacyViewWarning(code) {
+  if (/\b(?:v|view|obs|observation)\.(?:w|h)\b/.test(code) || /\.armies\s*\[\s*[a-zA-Z_$]\w*\s*\*\s*[a-zA-Z_$]\w*\s*\+/.test(code)) {
+    return '检测到源码访问了类似旧协议一维视图的写法（如 v.w/v.h 或 armies[r*w+c]）；现代参赛视图全部是二维数组（H=armies.length, W=armies[0].length, armies[r][c]），请核对 engine/API.md。';
+  }
+  return null;
+}
+
+function assessmentWarnings(summary, code = '') {
   const warnings = [];
+  const legacyWarn = legacyViewWarning(code);
+  if (legacyWarn) warnings.push(legacyWarn);
   const rate = summary.effective_move_rate;
   if (rate !== null && rate > 0 && rate < 0.30) {
     warnings.push('有效走步率仅 ' + pct(rate) + '，低于 30%；请检查是否大量空走、撞山、出兵不足或误读观察视图。');
@@ -493,7 +502,7 @@ async function main() {
   }
   const summary = summarize(stats, games);
   summary.elapsed_ms = performance.now() - started;
-  summary.warnings = assessmentWarnings(summary);
+  summary.warnings = assessmentWarnings(summary, bot.text);
   const zeroEffectiveMoves = stats.calls > 0 && summary.effective_move_rate === 0;
   const result = zeroEffectiveMoves ? 'FAIL' : 'PASS';
   const problem = zeroEffectiveMoves ? ZERO_MOVE_PROBLEM : null;

@@ -168,7 +168,7 @@ async function main(){
  if(source!==initialSource)console.log('\n*** 注意：运行期间 bot.js 源文件已变化，本次结果对应启动时快照 ***');
  const me=sourceLedger(dir).find(row=>row.sha256===source);
  const coverage=coverageCheck(me,cfg,args.entry);
- console.log('\n本批有效局 '+total+'，技术故障 '+faults+'。当前稿累计挑战 '+(me?.games??0)+' 局。');
+ console.log('\n本批有效局 '+total+'，技术故障 '+faults+'。当前源码（'+source.slice(0,12)+'）累计挑战 '+(me?.games??0)+'/'+cfg.challenge.minValidGames+' 局（缓存仅按同源码 SHA 复用）。');
  if(jobs.length>1){
   for(const check of coverage.checks)console.log('  '+(check.have>=check.need?'OK  ':'缺  ')+check.label+' '+check.have+'/'+check.need);
   if(coverage.gaps.length)console.log('还差 '+coverage.gaps.length+' 项；补齐最省事的是 node tools/evaluate.mjs --entry '+args.entry+' --stage challenge --sweep full（缓存会复用已完成批次）');
