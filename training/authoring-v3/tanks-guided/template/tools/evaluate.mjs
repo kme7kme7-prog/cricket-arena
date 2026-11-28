@@ -1,7 +1,7 @@
 import os from 'node:os';
 import path from 'node:path';
 import * as D from '../engine/driver.mjs';
-import {checkWorkspace,policy,tierRoster,TIERS,entryDir,hash,readCandidate,root} from './lib/common.mjs';
+import {checkWorkspace,policy,tierRoster,TIERS,TIER_LABEL,entryDir,hash,readCandidate,root} from './lib/common.mjs';
 import {runStage,faultSummary} from './lib/batch.mjs';
 import {sourceLedger,coverageCheck} from './lib/analysis.mjs';
 import {timeLine} from './lib/timing.mjs';
@@ -9,7 +9,7 @@ import {summarizeRows} from './lib/scores.mjs';
 
 const FLAGS = new Set(['entry','stage','sweep','focus','tier','seed','size','map','opponents','retry','mode','jobs']);
 function usage() {
-  return '用法: node tools/evaluate.mjs --entry <作品> --stage <practice|challenge> [--sweep version|iteration|full] [--focus key=value,...] [--tier rookie|midline|strong] [--seed N] [--map|--size ' + D.MAPS.join('|') + '] [--opponents id,...] [--jobs 1-16]';
+  return '用法: node tools/evaluate.mjs --entry <作品> --stage <practice|challenge> [--sweep version|iteration|full] [--focus key=value,...] [--tier ' + TIERS.join('|') + '] [--seed N] [--map|--size ' + D.MAPS.join('|') + '] [--opponents id,...] [--jobs 1-16]';
 }
 function validateCli(argv) {
   for (let i = 0; i < argv.length; i++) {
@@ -79,7 +79,7 @@ function focusPlan(raw, cfg, tiers) {
   }
   const tierNames = f.tier ? [f.tier] : TIERS;
   for (const tier of tierNames) {
-    if (!TIERS.includes(tier)) throw new Error('--focus tier 只能是 rookie/midline/strong');
+    if (!TIERS.includes(tier)) throw new Error('--focus tier 只能是 ' + TIERS.join('/'));
   }
   for (const seed of seeds) for (const size of sizes) for (const tier of tierNames) {
     out.push(...jobsForTier(tier, seed, size, tiers));
@@ -112,7 +112,7 @@ function plan(args, cfg) {
   const seed = Number(args.seed ?? cfg.practice.seed ?? 11);
   const size = String(args.size ?? cfg.practice.size ?? D.MAPS[0]);
   if (args.tier) {
-    if (!TIERS.includes(args.tier)) throw new Error('--tier 只能是 rookie/midline/strong');
+    if (!TIERS.includes(args.tier)) throw new Error('--tier 只能是 ' + TIERS.join('/'));
     return jobsForTier(args.tier, seed, size, tiers);
   }
   const opponents = args.opponents ? String(args.opponents).split(',').map(s => s.trim()).filter(Boolean) : null;
@@ -160,7 +160,7 @@ function compact(done, args = {}) {
   }
   console.log('\n== 本次紧凑汇总 ==');
   console.log(line('总体', score));
-  for (const tier of TIERS) console.log(line({rookie: '入门', midline: '中位线', strong: '强敌'}[tier], score.byTier[tier]));
+  for (const tier of TIERS) console.log(line(TIER_LABEL[tier] || tier, score.byTier[tier]));
   console.log(line('实战均分（中强）', score.competitive));
   for (const mapId of D.MAPS) if (score.bySize[mapId]?.games) console.log(line('map ' + mapId, score.bySize[mapId]));
   const reasonText = Object.entries(reasons).sort((a, b) => b[1] - a[1]).map(([k, v]) => k + '=' + v).join(', ');

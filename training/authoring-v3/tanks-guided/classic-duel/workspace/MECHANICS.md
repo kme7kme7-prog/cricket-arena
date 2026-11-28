@@ -4,20 +4,21 @@
 - **席位数**：`2`；地图/组别：`m1 / m2 / m3`；回合上限：`1800`
 - **单步预算**：50ms wall-time；并行 `--jobs` 下建议控制在 **< 20ms**（理想 < 5ms）。
 - **测量结构**：
-  - `version`：18 局冒烟（seed 101 / m2 × 9 对手 × 2 席）
-  - `iteration`：54 局拉丁方（3 档 × 3 对手 × 3 地图-种子格 × 2 席）
-  - `full`：162 局全量（9 对手 × 3 种子 × 3 地图 × 2 席）
-  - `holdout`：候选派生种子 54 局
+  - `version`：20 局冒烟（seed 101 / m2 × 10 对手 × 2 席）
+  - `iteration`：60 局拉丁方（4 档 10 对手 × 3 地图-种子格 × 2 席）
+  - `full`：180 局全量（10 对手 × 3 种子 × 3 地图 × 2 席）
+  - `holdout`：候选派生种子 60 局
 - **回放与诊断**：
   - `node tools/inspect-replay.mjs --replay <path> --turn <N> --seat <S>`（ASCII 战局与朝向图例）
   - `node tools/inspect-replay.mjs --replay <path> --turn <N> --seat <S> --show-input`（打印该拍 bot 实收完整状态 JSON）
   - `node tools/inspect-replay.mjs --replay <path> --timeline --every 60`（关键节点时间线）
   - `node tools/feedback.mjs --entry <作品>`（行为指纹、结束原因分布与弱项归因）
   - `node tools/compare.mjs --entry <作品> --a best --b current`（同条件 paired 对比与 95% 显著性检验）
-- **固定公开陪练**：
-  - 入门：`duel-rookie` / `duel-patrol` / `duel-guard`
-  - 中位线：`duel-tactician` / `duel-raptor` / `duel-polaris`
-  - 强敌：`duel-parallax` / `duel-phantom` / `duel-sidecut`
+- **固定公开陪练（4 档平滑梯队）**：
+  - 入门（`rookie`）：`duel-rookie` / `duel-guard`
+  - 进阶（`novice`）：`duel-raider` / `duel-flanker`
+  - 中位线（`midline`）：`duel-tactician` / `duel-raptor` / `duel-polaris`
+  - 强敌（`strong`）：`duel-parallax` / `duel-phantom` / `duel-sidecut`
 
 ## 核心战斗几何与结算顺序（读完少踩 80% 坑！）
 
@@ -63,4 +64,4 @@
 
 ## 噪声提示
 
-`--sweep version`（18 局）95% 噪声带约 **±25–29 分**，仅作快速冒烟；策略取舍请使用 `--sweep iteration` 或 `--sweep full` 配合 `compare.mjs`。
+`--sweep version`（20 局）95% 噪声带约 **±25–29 分**，仅作快速冒烟；策略取舍请使用 `--sweep iteration` 或 `--sweep full` 配合 `compare.mjs`。

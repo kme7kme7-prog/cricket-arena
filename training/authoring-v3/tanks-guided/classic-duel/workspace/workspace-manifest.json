@@ -36,20 +36,28 @@
       "sha256": "cd5bff57e1dacf2c76c36781dad93ba21758841f5ea6cae3ffe1da4ed3ef04ec"
     },
     {
-      "id": "duel-patrol",
-      "name": "巡逻哨兵",
-      "api": "modern",
-      "group": "rookie",
-      "tier": "rookie",
-      "sha256": "7087a228e6bcbcada6ac5fe9a1efc1940df3f6e1cec7d9cbec2e566e3e21afc8"
-    },
-    {
       "id": "duel-guard",
       "name": "守家卫兵",
       "api": "modern",
       "group": "rookie",
       "tier": "rookie",
       "sha256": "f9fdd5d41ddda09b635345d83002db11933609bda12a41316488d49371a0a917"
+    },
+    {
+      "id": "duel-raider",
+      "name": "突击手",
+      "api": "modern",
+      "group": "novice",
+      "tier": "novice",
+      "sha256": "b012bf0adeb1549bfe4eea5f3d7a7b851e7c26e6c9e69f86530e33321f13b78f"
+    },
+    {
+      "id": "duel-flanker",
+      "name": "侧翼穿插",
+      "api": "modern",
+      "group": "novice",
+      "tier": "novice",
+      "sha256": "27456533bdeea29ad058cf7d17fba3523ff5b070758e675301b6de74f32d6516"
     },
     {
       "id": "duel-tactician",
@@ -103,23 +111,27 @@
   "files": [
     {
       "path": "开始任务.md",
-      "sha256": "932c501cbc54955a6835a422ac804fbc4eb9f98fb7f3a51c6043efdc9283265d"
+      "sha256": "791964b4ed2d509516ab30aa2d8fee66d3619f8f2b629619503b1eb64542c45e"
     },
     {
       "path": "AGENTS.md",
-      "sha256": "1900201861db9263568c6a70dd734ab43e5c7d1523501cdd138d4d8f09c2aa06"
+      "sha256": "c0ad71cdece4d32566f76c91e5b0e8172bb0d616f3cb88dae738395bc93d2272"
     },
     {
       "path": "bot-authoring/完整提示词.md",
-      "sha256": "e6f1ff05d8c7933b66b851bbe93c06beef204e9288d1c06f87a710c65467406f"
+      "sha256": "b2aa786a5b1b8f913e46b9099fa1968a92295f6cff28e68b180479dffb488b96"
     },
     {
       "path": "bot-authoring/训练对手清单.json",
-      "sha256": "85f6395adcbaa28ca52acedf6a10a91c67855e692e2317d1d15797d5b9756ed3"
+      "sha256": "3fe56c0ff37565efe3bc8f588185384cfe30c08f32e20a621550e50f4967eab6"
     },
     {
       "path": "bot-authoring/authoring-policy.json",
-      "sha256": "64e31890ab882c568dd212a452056230988902d1b1380a33ddbf8ebf2650c5ab"
+      "sha256": "852f850a6b212b82355d421c3b2f8b32b96f14e5d2d9097ae9efb191d2d298b2"
+    },
+    {
+      "path": "bot-authoring/opponents/duel-flanker.js",
+      "sha256": "27456533bdeea29ad058cf7d17fba3523ff5b070758e675301b6de74f32d6516"
     },
     {
       "path": "bot-authoring/opponents/duel-guard.js",
@@ -130,16 +142,16 @@
       "sha256": "55b2b8054f3e75bac919c4e15c3a113632e0aba0514b373bcded68c69f77ed20"
     },
     {
-      "path": "bot-authoring/opponents/duel-patrol.js",
-      "sha256": "7087a228e6bcbcada6ac5fe9a1efc1940df3f6e1cec7d9cbec2e566e3e21afc8"
-    },
-    {
       "path": "bot-authoring/opponents/duel-phantom.js",
       "sha256": "e85c683505ab2208f391657ba7d96b172b32a60a5c22cb0f6e42faa9c44e1eda"
     },
     {
       "path": "bot-authoring/opponents/duel-polaris.js",
       "sha256": "518aec6174b03ef609a410a5548e669ebf5ca966850a865272423b1c39c0a518"
+    },
+    {
+      "path": "bot-authoring/opponents/duel-raider.js",
+      "sha256": "b012bf0adeb1549bfe4eea5f3d7a7b851e7c26e6c9e69f86530e33321f13b78f"
     },
     {
       "path": "bot-authoring/opponents/duel-raptor.js",
@@ -247,7 +259,7 @@
     },
     {
       "path": "MECHANICS.md",
-      "sha256": "972eb94468f4beff91226633d119bf00b4805e5f6a96857d739c1162c9c91085"
+      "sha256": "3a62ae426637d87b1f117559e06e46568349beb8e4a809ab8e803972421d0f8f"
     },
     {
       "path": "package.json",
@@ -255,11 +267,11 @@
     },
     {
       "path": "README.md",
-      "sha256": "932c501cbc54955a6835a422ac804fbc4eb9f98fb7f3a51c6043efdc9283265d"
+      "sha256": "791964b4ed2d509516ab30aa2d8fee66d3619f8f2b629619503b1eb64542c45e"
     },
     {
       "path": "RULES.md",
-      "sha256": "4d7c574f56e0efa275c6e3588eaae730893bc880d079adbc7de37d6a216a8b58"
+      "sha256": "05907337c0dca0b9e8aec1baacfd5fabe3fada09329519fe6cc01420e601a014"
     },
     {
       "path": "tools/check-bot.mjs",
@@ -275,11 +287,11 @@
     },
     {
       "path": "tools/evaluate.mjs",
-      "sha256": "8420213951568445253c00c71a91b530370242efe5c37ba30dd5068a6727b396"
+      "sha256": "6e4d430234696b40f84a1a6fd88a3ab4f39c35b33d4c104d42fb52a652fa9e32"
     },
     {
       "path": "tools/export.mjs",
-      "sha256": "ad9bb752ea6b2310172cc28f99adb8efc204fdee193badc0d963c9f96d48f5ee"
+      "sha256": "cac43f8b77407fd5e606eff33b857bd72804c4d286d2920a8592295c1271a6f8"
     },
     {
       "path": "tools/feedback.mjs",
@@ -295,7 +307,7 @@
     },
     {
       "path": "tools/lib/analysis.mjs",
-      "sha256": "16251aa2fbefc34a2276f812c56d06aa9700603c1cdca2e0db8b6808e01d007c"
+      "sha256": "5e62c9f44d79ed3dc48c8deebd0ef0ed30da87596d24077e69f40e451d92a464"
     },
     {
       "path": "tools/lib/batch.mjs",
@@ -303,11 +315,11 @@
     },
     {
       "path": "tools/lib/common.mjs",
-      "sha256": "4261689e267404ec85aa8687315622d46d5784e4e7996c833683f237eccf4719"
+      "sha256": "c75155786528e64123d885d4b26897fa707b26d87ef40726097109e4b47be468"
     },
     {
       "path": "tools/lib/diagnose.mjs",
-      "sha256": "2b03bcbd6402445f34ecb1062101e6986689875b76cd36fbeb2c08839ea816eb"
+      "sha256": "2e1f330030c4d6a712247051173749b558725652468cc8bd74be3b6c332cae9f"
     },
     {
       "path": "tools/lib/export-verify.mjs",
@@ -319,7 +331,7 @@
     },
     {
       "path": "tools/lib/holdout.mjs",
-      "sha256": "348d6afd3b0af693c6684c6dae6bfaaff8d129e25544015ad5903ba17036cd47"
+      "sha256": "6dbb98a7c75c074cc4e413ca178fe9847cac5389b15231e70ce63e1543c8fb44"
     },
     {
       "path": "tools/lib/host.mjs",
@@ -347,7 +359,7 @@
     },
     {
       "path": "tools/status.mjs",
-      "sha256": "48f05378ef18e23b22f77fe5bdf0bca0defe18d38048d2cafdd08a79f15242a1"
+      "sha256": "18791ef3fa607a8c190bce3b5411365c10b200783ad149751b0ce1a5230bda69"
     },
     {
       "path": "tools/verify-export.mjs",

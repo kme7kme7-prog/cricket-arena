@@ -4,20 +4,21 @@
 - **席位数**：`4`；地图/组别：`set-a / set-b / set-c`；回合上限：`7`
 - **单步预算**：50ms wall-time；并行 `--jobs` 下建议控制在 **< 20ms**（理想 < 5ms）。
 - **测量结构**：
-  - `version`：12 局快速冒烟（seed 101 / set-b × 3 档 × 4 席；严禁用于版本取舍）
-  - `iteration`：48 局强档加权分层（入门 8 局 + 中位线 16 局 + 强敌 24 局，覆盖全 3 种子 × 3 地图组 × 4 席）
-  - `full`：108 局全量（3 档 × 3 种子 × 3 组别 × 4 席）
-  - `holdout`：候选派生种子 36 局
+  - `version`：16 局快速冒烟（seed 101 / set-b × 4 档 × 4 席；严禁用于版本取舍）
+  - `iteration`：56 局强档加权分层（入门 8 局 + 进阶 8 局 + 中位线 16 局 + 强敌 24 局，覆盖全 3 种子 × 3 地图组 × 4 席）
+  - `full`：144 局全量（4 档 × 3 种子 × 3 组别 × 4 席）
+  - `holdout`：候选派生种子 48 局
 - **回放与诊断**：
   - `node tools/inspect-replay.mjs --replay <path> --turn <N> --seat <S>`（ASCII 战局与朝向图例）
   - `node tools/inspect-replay.mjs --replay <path> --turn <N> --seat <S> --show-input`（打印该拍 bot 实收完整状态 JSON）
   - `node tools/inspect-replay.mjs --replay <path> --timeline --every 60`（关键节点时间线）
   - `node tools/feedback.mjs --entry <作品>`（行为指纹、结束原因分布与弱项归因）
   - `node tools/compare.mjs --entry <作品> --a best --b current`（同条件 paired 对比与 95% 显著性检验）
-- **固定公开陪练**：
-  - 入门：`random` / `crawler` / `camper-bait`
-  - 中位线：`iron-guard` / `prism-arc` / `vanguard-arc`
-  - 强敌：`phantom-step` / `slab-wraith` / `apex-drift`
+- **固定公开陪练（4 档平滑梯队）**：
+  - 入门（`rookie`）：`random` / `crawler` / `camper-bait`
+  - 进阶（`novice`）：`scout-aim` / `crate-chaser` / `corridor-guard`
+  - 中位线（`midline`）：`iron-guard` / `prism-arc` / `vanguard-arc`
+  - 强敌（`strong`）：`phantom-step` / `slab-wraith` / `apex-drift`
 
 ## 精确物理与工程规格（读完不必反推引擎！）
 
@@ -68,4 +69,4 @@ function pointHitsTankOBB(px, py, r, tank) {
 ## 诊断工具与噪声提示
 
 - **快速定位死因**：`node tools/feedback.mjs --entry <作品>` 已内置**敌杀死因归因（按武器 + 直射/1跳/2+跳）与每存活千拍开火率**；单局逐杀复盘直接跑 `node tools/inspect-replay.mjs --replay <path> --kills --seat <S>`。
-- **噪声提示**：`--sweep version`（12 局，强档仅 4 局）95% 噪声带约 **±25–29 分**，**严禁用于版本优劣取舍**；迭代决策请跑 `--sweep iteration`（48 局，强档已加倍至 24 局）配合 `compare.mjs`，最终以 `--sweep full`（108 局）与 `holdout`（36 局）为准。
+- **噪声提示**：`--sweep version`（16 局，强档仅 4 局）95% 噪声带约 **±25–29 分**，**严禁用于版本优劣取舍**；迭代决策请跑 `--sweep iteration`（56 局，强档已加倍至 24 局）配合 `compare.mjs`，最终以 `--sweep full`（144 局）与 `holdout`（48 局）为准。

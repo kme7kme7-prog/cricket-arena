@@ -30,6 +30,33 @@
       "sha256": "fe6d6a165e2cbe486b43d8936fab74024f7513db37666127edf9cb3c9a021c49"
     },
     {
+      "id": "scout-aim",
+      "name": "直线斥候",
+      "api": "modern",
+      "group": "novice",
+      "tier": "novice",
+      "path": "bot-authoring/opponents/scout-aim.js",
+      "sha256": "6a71957ceee02b5dc3f56efaf870b4dac5bb58fde86ee0ba5135df2d4333fd6a"
+    },
+    {
+      "id": "crate-chaser",
+      "name": "道具拾荒",
+      "api": "modern",
+      "group": "novice",
+      "tier": "novice",
+      "path": "bot-authoring/opponents/crate-chaser.js",
+      "sha256": "1d196f55395a42e4ed82bdbba65ec21282d11f8105adb4ef57a21c40d69dd0ee"
+    },
+    {
+      "id": "corridor-guard",
+      "name": "走廊守卫",
+      "api": "modern",
+      "group": "novice",
+      "tier": "novice",
+      "path": "bot-authoring/opponents/corridor-guard.js",
+      "sha256": "15a7a8485feeef967c35aaa927b54038b28c23d00abe591c305e0a9410e30d46"
+    },
+    {
       "id": "iron-guard",
       "name": "稳健哨兵",
       "api": "modern",

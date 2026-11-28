@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import {checkWorkspace,entryDir,readJson,hash,policy,roster,readCandidate,root} from './lib/common.mjs';
+import {checkWorkspace,entryDir,readJson,hash,policy,roster,readCandidate,root,TIERS} from './lib/common.mjs';
 import {batches} from './lib/store.mjs';
 import {evaluateReadiness,scopeOf} from './lib/analysis.mjs';
 import {freezeCurrent,frozenCandidate} from './lib/freeze.mjs';
@@ -184,13 +184,15 @@ function writePackage({entryName, dir, sha, cfg, readiness, missing, forced, tes
     '',
     '## 竞争力摘要（本机公开练习）', '',
     '- 挑战总体: ' + pct(competitiveness.challenge.rate) + '（' + competitiveness.challenge.games + ' 局）',
-    '- 入门/中位线/强敌: ' + pct(competitiveness.challenge.byTier.rookie?.rate) + ' / ' +
+    '- 入门/进阶/中位线/强敌: ' + pct(competitiveness.challenge.byTier.rookie?.rate) + ' / ' +
+      pct(competitiveness.challenge.byTier.novice?.rate) + ' / ' +
       pct(competitiveness.challenge.byTier.midline?.rate) + ' / ' + pct(competitiveness.challenge.byTier.strong?.rate),
     '- 按地图/组别: ' + Object.entries(competitiveness.challenge.bySize).sort((a, b) => a[0].localeCompare(b[0]))
       .map(([k, b]) => k + ' ' + pct(b.rate)).join(' / '),
     '- 留出总体: ' + pct(competitiveness.holdout.rate) + '（' + competitiveness.holdout.games + ' 局，95% 噪声带 ±' +
       (competitiveness.holdout.noise_band_95 === null || competitiveness.holdout.noise_band_95 === undefined ? '-' : (competitiveness.holdout.noise_band_95 * 100).toFixed(1)) + ' 分）',
-    '- 留出分档（入门/中位线/强敌）: ' + pct(competitiveness.holdout.byTier?.rookie?.rate) + ' / ' +
+    '- 留出分档（入门/进阶/中位线/强敌）: ' + pct(competitiveness.holdout.byTier?.rookie?.rate) + ' / ' +
+      pct(competitiveness.holdout.byTier?.novice?.rate) + ' / ' +
       pct(competitiveness.holdout.byTier?.midline?.rate) + ' / ' + pct(competitiveness.holdout.byTier?.strong?.rate),
     '- 逐陪练: ' + Object.entries(competitiveness.challenge.byOpponent).sort((a, b) => a[0] < b[0] ? -1 : 1)
       .map(([id, b]) => id + ' ' + pct(b.rate)).join('，'),
@@ -364,7 +366,7 @@ function writePackage({entryName, dir, sha, cfg, readiness, missing, forced, tes
   const tierBrief = summary => ({
     games: summary?.games ?? 0,
     rate: summary?.rate ?? null,
-    by_tier: Object.fromEntries(['rookie', 'midline', 'strong'].map(t => [t, {
+    by_tier: Object.fromEntries(TIERS.map(t => [t, {
       games: summary?.byTier?.[t]?.games ?? 0,
       rate: summary?.byTier?.[t]?.rate ?? null,
     }])),

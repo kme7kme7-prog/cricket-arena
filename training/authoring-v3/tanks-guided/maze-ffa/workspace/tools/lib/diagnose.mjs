@@ -119,8 +119,8 @@ export function narrate(games, cfg = {}, pre = null) {
   const a = pre || analyzeGames(games, cfg);
   const lines = ['诊断：'];
   lines.push('  · 有效挑战 ' + a.games + ' 局，总体得分率 ' + pct(a.rate) +
-    '（入门 ' + pct(a.byTier.rookie?.rate) + ' / 中位线 ' + pct(a.byTier.midline?.rate) +
-    ' / 强敌 ' + pct(a.byTier.strong?.rate) + '）');
+    '（入门 ' + pct(a.byTier.rookie?.rate) + ' / 进阶 ' + pct(a.byTier.novice?.rate) +
+    ' / 中位线 ' + pct(a.byTier.midline?.rate) + ' / 强敌 ' + pct(a.byTier.strong?.rate) + '）');
   const mapText = Object.entries(a.byMap).sort((x, y) => x[0].localeCompare(y[0]))
     .map(([k, v]) => k + ' ' + pct(v.rate)).join('，');
   if (mapText) lines.push('  · 按地图/组别：' + mapText);

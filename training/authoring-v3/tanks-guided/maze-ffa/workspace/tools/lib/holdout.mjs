@@ -36,7 +36,10 @@ function holdoutPlan(cfg) {
   }
   for (const tier of tierNames) {
     if (!TIERS.includes(tier)) throw new Error('holdout.tiers 只能是 ' + TIERS.join(' / '));
-    if ((tierPools.get(tier) || []).length !== 3) throw new Error('留出档位 ' + tier + ' 缺少三名陪练');
+    const count = (tierPools.get(tier) || []).length;
+    if (D.SEATS === 2 ? count < 1 : count !== D.SEATS - 1) {
+      throw new Error('留出档位 ' + tier + ' 陪练数不符：实际 ' + count);
+    }
   }
   const jobs = [];
   for (const size of sizes) {

@@ -12,15 +12,6 @@
       "sha256": "cd5bff57e1dacf2c76c36781dad93ba21758841f5ea6cae3ffe1da4ed3ef04ec"
     },
     {
-      "id": "duel-patrol",
-      "name": "巡逻哨兵",
-      "api": "modern",
-      "group": "rookie",
-      "tier": "rookie",
-      "path": "bot-authoring/opponents/duel-patrol.js",
-      "sha256": "7087a228e6bcbcada6ac5fe9a1efc1940df3f6e1cec7d9cbec2e566e3e21afc8"
-    },
-    {
       "id": "duel-guard",
       "name": "守家卫兵",
       "api": "modern",
@@ -28,6 +19,24 @@
       "tier": "rookie",
       "path": "bot-authoring/opponents/duel-guard.js",
       "sha256": "f9fdd5d41ddda09b635345d83002db11933609bda12a41316488d49371a0a917"
+    },
+    {
+      "id": "duel-raider",
+      "name": "突击手",
+      "api": "modern",
+      "group": "novice",
+      "tier": "novice",
+      "path": "bot-authoring/opponents/duel-raider.js",
+      "sha256": "b012bf0adeb1549bfe4eea5f3d7a7b851e7c26e6c9e69f86530e33321f13b78f"
+    },
+    {
+      "id": "duel-flanker",
+      "name": "侧翼穿插",
+      "api": "modern",
+      "group": "novice",
+      "tier": "novice",
+      "path": "bot-authoring/opponents/duel-flanker.js",
+      "sha256": "27456533bdeea29ad058cf7d17fba3523ff5b070758e675301b6de74f32d6516"
     },
     {
       "id": "duel-tactician",

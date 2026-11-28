@@ -154,10 +154,10 @@ export function behavioralSources(sources) {
 export function scopeOf(item) {
   const seeds = item.seeds?.length ?? 0, sizes = item.sizes?.length ?? 0, tiers = item.tiers?.length ?? 0;
   const games = item.games ?? 0;
-  const fullMin = D.SEATS === 2 ? 150 : 100;
-  const medMin = D.SEATS === 2 ? 54 : 36;
-  if (seeds >= 3 && sizes >= 3 && tiers >= 3 && games >= fullMin) return 'full';
-  if (seeds >= 3 && sizes >= 3 && tiers >= 3 && games >= medMin) return 'medium';
+  const fullMin = D.SEATS === 2 ? 170 : 136;
+  const medMin = D.SEATS === 2 ? 54 : 44;
+  if (seeds >= 3 && sizes >= 3 && tiers >= TIERS.length && games >= fullMin) return 'full';
+  if (seeds >= 3 && sizes >= 3 && tiers >= TIERS.length && games >= medMin) return 'medium';
   return 'narrow';
 }
 

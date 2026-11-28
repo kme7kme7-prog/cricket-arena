@@ -1,8 +1,8 @@
 {
   "schema": "cricket-arena/authoring-policy/3",
-  "version": "cricket-arena/tank-brawl-2.6.0/guided-v1.2",
+  "version": "cricket-arena/tank-brawl-2.6.0/guided-v1.3",
   "seats": 4,
-  "minIterationGames": 12,
+  "minIterationGames": 16,
   "practice": {
     "cap": 600,
     "seed": 11,
@@ -13,7 +13,7 @@
     "size": "islands"
   },
   "iterationSweep": {
-    "games": 36,
+    "games": 48,
     "latinSquare": {
       "rookie": [
         [
@@ -29,7 +29,7 @@
           "ruins"
         ]
       ],
-      "midline": [
+      "novice": [
         [
           101,
           "islands"
@@ -43,7 +43,7 @@
           "crossroads"
         ]
       ],
-      "strong": [
+      "midline": [
         [
           101,
           "ruins"
@@ -56,12 +56,26 @@
           303,
           "islands"
         ]
+      ],
+      "strong": [
+        [
+          101,
+          "crossroads"
+        ],
+        [
+          202,
+          "ruins"
+        ],
+        [
+          303,
+          "islands"
+        ]
       ]
     }
   },
   "challenge": {
     "cap": 600,
-    "minValidGames": 108,
+    "minValidGames": 144,
     "minSeeds": 3,
     "minBehavioralSources": 5,
     "sizes": [
@@ -86,7 +100,7 @@
   "holdout": {
     "cap": 600,
     "mode": "rotate",
-    "games": 36,
+    "games": 48,
     "sizes": [
       "crossroads",
       "islands",
@@ -94,6 +108,7 @@
     ],
     "tiers": [
       "rookie",
+      "novice",
       "midline",
       "strong"
     ],

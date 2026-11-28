@@ -30,6 +30,33 @@
       "sha256": "f8f82357aa08a8265ef5d57b9f3e03703493a2f97fddf0a75694a1bc6339f34a"
     },
     {
+      "id": "novice-vortex",
+      "name": "进阶旋涡手",
+      "api": "modern",
+      "group": "novice",
+      "tier": "novice",
+      "path": "bot-authoring/opponents/novice-vortex.js",
+      "sha256": "636241f7468e2ed6e8d27b861b9bc5894873f585f9e1144973704969c2a15639"
+    },
+    {
+      "id": "novice-shrike",
+      "name": "进阶伯劳手",
+      "api": "modern",
+      "group": "novice",
+      "tier": "novice",
+      "path": "bot-authoring/opponents/novice-shrike.js",
+      "sha256": "018b9cadca2b00fb1c8e00b44e4084a6d84586435277c616f7da4e2549207f51"
+    },
+    {
+      "id": "novice-viper",
+      "name": "进阶蝰蛇手",
+      "api": "modern",
+      "group": "novice",
+      "tier": "novice",
+      "path": "bot-authoring/opponents/novice-viper.js",
+      "sha256": "6c65dfae0070055eb37df442c7ca6bc74ec4dd3ef221f10cdabe01625c57d8de"
+    },
+    {
       "id": "mid-ocelot",
       "name": "中位游猎手",
       "api": "modern",

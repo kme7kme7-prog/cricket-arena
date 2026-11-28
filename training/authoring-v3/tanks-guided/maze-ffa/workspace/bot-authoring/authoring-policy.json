@@ -1,8 +1,8 @@
 {
   "schema": "cricket-arena/authoring-policy/3",
-  "version": "cricket-arena/maze-tanks-1.2.0/ffa/guided-v1.2.1",
+  "version": "cricket-arena/maze-tanks-1.2.0/ffa/guided-v1.3",
   "seats": 4,
-  "minIterationGames": 12,
+  "minIterationGames": 16,
   "practice": {
     "cap": 7,
     "seed": 11,
@@ -13,7 +13,7 @@
     "size": "set-b"
   },
   "iterationSweep": {
-    "games": 48,
+    "games": 56,
     "latinSquare": {
       "rookie": [
         [
@@ -23,6 +23,16 @@
         [
           202,
           "set-b"
+        ]
+      ],
+      "novice": [
+        [
+          101,
+          "set-b"
+        ],
+        [
+          303,
+          "set-c"
         ]
       ],
       "midline": [
@@ -73,7 +83,7 @@
   },
   "challenge": {
     "cap": 7,
-    "minValidGames": 108,
+    "minValidGames": 144,
     "minSeeds": 3,
     "minBehavioralSources": 5,
     "sizes": [
@@ -98,7 +108,7 @@
   "holdout": {
     "cap": 7,
     "mode": "rotate",
-    "games": 36,
+    "games": 48,
     "sizes": [
       "set-a",
       "set-b",
@@ -106,6 +116,7 @@
     ],
     "tiers": [
       "rookie",
+      "novice",
       "midline",
       "strong"
     ],

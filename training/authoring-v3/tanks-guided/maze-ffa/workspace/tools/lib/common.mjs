@@ -2,6 +2,7 @@
 import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
+import * as D from '../../engine/driver.mjs';
 
 export const root = fileURLToPath(new URL('../../', import.meta.url));
 export const hash = data => createHash('sha256').update(data).digest('hex');
@@ -9,13 +10,20 @@ export const readJson = file => JSON.parse(fs.readFileSync(file, 'utf8'));
 export const writeJson = (file, value) => fs.writeFileSync(file, JSON.stringify(value, null, 2) + '\n', {flag: 'wx'});
 export const appendJsonl = (file, value) => fs.appendFileSync(file, JSON.stringify(value) + '\n');
 export const roster = () => readJson(path.join(root, 'bot-authoring/训练对手清单.json'));
-export const TIERS = ['rookie', 'midline', 'strong'];
-// Three opponents per tier, grouped so a batch of four seats is always one
-// entrant plus three rivals from the same tier.
+export const TIERS = ['rookie', 'novice', 'midline', 'strong'];
+export const TIER_LABEL = {rookie: '入门', novice: '进阶', midline: '中位线', strong: '强敌', mixed: '混合'};
+// In 4-seat modes each tier holds exactly 3 rivals (1 entrant + 3 same-tier rivals);
+// in 2-seat modes each tier holds 1+ rivals played individually.
 export const tierRoster = () => {
   const list = roster();
   const byTier = new Map(TIERS.map(tier => [tier, list.opponents.filter(o => o.tier === tier)]));
-  for (const [tier, ids] of byTier) if (ids.length !== 3) throw new Error('档位 ' + tier + ' 必须恰好三名陪练，实际 ' + ids.length);
+  for (const [tier, ids] of byTier) {
+    if (D.SEATS === 2) {
+      if (ids.length < 1) throw new Error('档位 ' + tier + ' 至少需要 1 名陪练，实际 ' + ids.length);
+    } else if (ids.length !== D.SEATS - 1) {
+      throw new Error('档位 ' + tier + ' 必须恰好 ' + (D.SEATS - 1) + ' 名陪练，实际 ' + ids.length);
+    }
+  }
   return byTier;
 };
 

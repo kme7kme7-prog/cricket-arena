@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import {checkWorkspace,entryDir,policy,readCandidate} from './lib/common.mjs';
+import {checkWorkspace,entryDir,policy,readCandidate,TIERS,TIER_LABEL} from './lib/common.mjs';
 import {batches} from './lib/store.mjs';
 import {evaluateReadiness,SCOPE_LABEL,scopeOf} from './lib/analysis.mjs';
 import {summarizeRows} from './lib/scores.mjs';
@@ -40,7 +40,7 @@ const bar = (have, need) => {
   const filled = Math.max(0, Math.min(width, Math.round((have / Math.max(need, 1)) * width)));
   return '[' + '█'.repeat(filled) + '·'.repeat(width - filled) + ']';
 };
-const tierName = {rookie: '入门', midline: '中位线', strong: '强敌', mixed: '混合'};
+const tierName = TIER_LABEL;
 
 function rowsFor(dir, stage, sha) {
   return batches(dir, stage).filter(row => row.candidate === sha && row.report.source_sha256 === sha);
@@ -227,7 +227,7 @@ try {
   console.log('');
   console.log('== 竞争力 ==');
   console.log(scoreLine('challenge 总体', challenge) + (challenge.games ? '，技术故障 ' + challenge.faults : ''));
-  for (const tier of ['rookie', 'midline', 'strong']) {
+  for (const tier of TIERS) {
     console.log('  ' + scoreLine((tierName[tier] || tier).padEnd(4), challenge.byTier[tier]));
   }
   console.log('  ' + scoreLine('实战均分（中位线+强敌）', challenge.competitive));

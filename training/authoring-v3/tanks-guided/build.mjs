@@ -34,23 +34,25 @@ const VARIANTS = {
   'classic-duel': {
     title: '经典双人坦克（Classic Duel Tanks 2.3.0）',
     rules: 'cricket-arena/tank-duel-2.3.0',
-    guidedVersion: 'guided-v1.2',
+    guidedVersion: 'guided-v1.3',
     coreFile: 'tank/core/sim.js',
     seats: 2,
     maps: ['m1', 'm2', 'm3'],
     cap: 1800,
     practiceCap: 600,
-    minValidGames: 162,
-    minIterationGames: 18,
-    holdoutGames: 54,
-    iterationDesc: '54 局拉丁方（3 档 × 3 对手 × 3 地图-种子格 × 2 席）',
-    fullDesc: '162 局全量（9 对手 × 3 种子 × 3 地图 × 2 席）',
-    versionDesc: '18 局冒烟（seed 101 / m2 × 9 对手 × 2 席）',
+    minValidGames: 180,
+    minIterationGames: 20,
+    iterationGames: 60,
+    holdoutGames: 60,
+    iterationDesc: '60 局拉丁方（4 档 10 对手 × 3 地图-种子格 × 2 席）',
+    fullDesc: '180 局全量（10 对手 × 3 种子 × 3 地图 × 2 席）',
+    versionDesc: '20 局冒烟（seed 101 / m2 × 10 对手 × 2 席）',
     apiKind: 'classic',
     opponents: [
       {id: 'duel-rookie', name: '入门新兵', tier: 'rookie', group: 'rookie', file: 'duel-rookie.js'},
-      {id: 'duel-patrol', name: '巡逻哨兵', tier: 'rookie', group: 'rookie', file: 'duel-patrol.js'},
       {id: 'duel-guard', name: '守家卫兵', tier: 'rookie', group: 'rookie', file: 'duel-guard.js'},
+      {id: 'duel-raider', name: '突击手', tier: 'novice', group: 'novice', file: 'duel-raider.js'},
+      {id: 'duel-flanker', name: '侧翼穿插', tier: 'novice', group: 'novice', file: 'duel-flanker.js'},
       {id: 'duel-tactician', name: '综合战术家', tier: 'midline', group: 'midline', file: 'duel-tactician.js'},
       {id: 'duel-raptor', name: '猛禽战术家', tier: 'midline', group: 'midline', file: 'duel-raptor.js'},
       {id: 'duel-polaris', name: '星标猎手', tier: 'midline', group: 'midline', file: 'duel-polaris.js'},
@@ -60,31 +62,36 @@ const VARIANTS = {
     ],
     latinSquare: {
       rookie: [[101, 'm1'], [202, 'm2'], [303, 'm3']],
-      midline: [[101, 'm2'], [202, 'm3'], [303, 'm1']],
-      strong: [[101, 'm3'], [202, 'm1'], [303, 'm2']],
+      novice: [[101, 'm2'], [202, 'm3'], [303, 'm1']],
+      midline: [[101, 'm3'], [202, 'm1'], [303, 'm2']],
+      strong: [[101, 'm1'], [202, 'm3'], [303, 'm2']],
     },
     scoring: null,
   },
   'classic-brawl': {
     title: '经典四人坦克乱斗（Classic Brawl Tanks 2.6.0）',
     rules: 'cricket-arena/tank-brawl-2.6.0',
-    guidedVersion: 'guided-v1.2',
+    guidedVersion: 'guided-v1.3',
     coreFile: 'tank/core/brawl.js',
     seats: 4,
     maps: ['crossroads', 'islands', 'ruins'],
     cap: 600,
     practiceCap: 600,
-    minValidGames: 108,
-    minIterationGames: 12,
-    holdoutGames: 36,
-    iterationDesc: '36 局拉丁方（3 档 × 3 地图-种子格 × 4 席）',
-    fullDesc: '108 局全量（3 档 × 3 种子 × 3 地图 × 4 席）',
-    versionDesc: '12 局冒烟（seed 101 / islands × 3 档 × 4 席）',
+    minValidGames: 144,
+    minIterationGames: 16,
+    iterationGames: 48,
+    holdoutGames: 48,
+    iterationDesc: '48 局拉丁方（4 档 × 3 地图-种子格 × 4 席）',
+    fullDesc: '144 局全量（4 档 × 3 种子 × 3 地图 × 4 席）',
+    versionDesc: '16 局冒烟（seed 101 / islands × 4 档 × 4 席）',
     apiKind: 'brawl',
     opponents: [
       {id: 'rookie-01', name: '乱斗新兵 A', tier: 'rookie', group: 'rookie', file: 'rookie-01.js'},
       {id: 'rookie-02', name: '乱斗巡逻 B', tier: 'rookie', group: 'rookie', file: 'rookie-02.js'},
       {id: 'rookie-03', name: '乱斗守卫 C', tier: 'rookie', group: 'rookie', file: 'rookie-03.js'},
+      {id: 'novice-vortex', name: '进阶旋涡手', tier: 'novice', group: 'novice', file: 'novice-vortex.js'},
+      {id: 'novice-shrike', name: '进阶伯劳手', tier: 'novice', group: 'novice', file: 'novice-shrike.js'},
+      {id: 'novice-viper', name: '进阶蝰蛇手', tier: 'novice', group: 'novice', file: 'novice-viper.js'},
       {id: 'mid-ocelot', name: '中位游猎手', tier: 'midline', group: 'midline', file: 'mid-ocelot.js'},
       {id: 'mid-polaris', name: '中位星标手', tier: 'midline', group: 'midline', file: 'mid-polaris.js'},
       {id: 'mid-kestrel', name: '中位雷霆手', tier: 'midline', group: 'midline', file: 'mid-kestrel.js'},
@@ -94,32 +101,36 @@ const VARIANTS = {
     ],
     latinSquare: {
       rookie: [[101, 'crossroads'], [202, 'islands'], [303, 'ruins']],
-      midline: [[101, 'islands'], [202, 'ruins'], [303, 'crossroads']],
-      strong: [[101, 'ruins'], [202, 'crossroads'], [303, 'islands']],
+      novice: [[101, 'islands'], [202, 'ruins'], [303, 'crossroads']],
+      midline: [[101, 'ruins'], [202, 'crossroads'], [303, 'islands']],
+      strong: [[101, 'crossroads'], [202, 'ruins'], [303, 'islands']],
     },
     scoring: null,
   },
   'maze-ffa': {
     title: '四人迷宫坦克动荡（Maze Tanks 4P FFA 1.2.0）',
     rules: 'cricket-arena/maze-tanks-1.2.0/ffa',
-    guidedVersion: 'guided-v1.2.1',
+    guidedVersion: 'guided-v1.3',
     coreFile: 'maze/engine/engine.js',
     seats: 4,
     maps: ['set-a', 'set-b', 'set-c'],
     cap: 7,
     practiceCap: 7,
-    minValidGames: 108,
-    minIterationGames: 12,
-    holdoutGames: 36,
-    iterationGames: 48,
-    iterationDesc: '48 局强档加权分层（入门 8 局 + 中位线 16 局 + 强敌 24 局，覆盖全 3 种子 × 3 地图组 × 4 席）',
-    fullDesc: '108 局全量（3 档 × 3 种子 × 3 组别 × 4 席）',
-    versionDesc: '12 局快速冒烟（seed 101 / set-b × 3 档 × 4 席；严禁用于版本取舍）',
+    minValidGames: 144,
+    minIterationGames: 16,
+    holdoutGames: 48,
+    iterationGames: 56,
+    iterationDesc: '56 局强档加权分层（入门 8 局 + 进阶 8 局 + 中位线 16 局 + 强敌 24 局，覆盖全 3 种子 × 3 地图组 × 4 席）',
+    fullDesc: '144 局全量（4 档 × 3 种子 × 3 组别 × 4 席）',
+    versionDesc: '16 局快速冒烟（seed 101 / set-b × 4 档 × 4 席；严禁用于版本取舍）',
     apiKind: 'maze',
     opponents: [
       {id: 'random', name: '随机混沌', tier: 'rookie', group: 'rookie', file: 'random.js'},
       {id: 'crawler', name: '慢速漫游', tier: 'rookie', group: 'rookie', file: 'crawler.js'},
       {id: 'camper-bait', name: '蹲角靶标', tier: 'rookie', group: 'rookie', file: 'camper-bait.js'},
+      {id: 'scout-aim', name: '直线斥候', tier: 'novice', group: 'novice', file: 'scout-aim.js'},
+      {id: 'crate-chaser', name: '道具拾荒', tier: 'novice', group: 'novice', file: 'crate-chaser.js'},
+      {id: 'corridor-guard', name: '走廊守卫', tier: 'novice', group: 'novice', file: 'corridor-guard.js'},
       {id: 'iron-guard', name: '稳健哨兵', tier: 'midline', group: 'midline', file: 'iron-guard.js'},
       {id: 'prism-arc', name: '棱镜弹道', tier: 'midline', group: 'midline', file: 'prism-arc.js'},
       {id: 'vanguard-arc', name: '先锋折跃', tier: 'midline', group: 'midline', file: 'vanguard-arc.js'},
@@ -129,6 +140,7 @@ const VARIANTS = {
     ],
     latinSquare: {
       rookie: [[101, 'set-a'], [202, 'set-b']],
+      novice: [[101, 'set-b'], [303, 'set-c']],
       midline: [[101, 'set-b'], [202, 'set-c'], [303, 'set-a'], [101, 'set-c']],
       strong: [[101, 'set-c'], [202, 'set-a'], [303, 'set-b'], [101, 'set-a'], [202, 'set-b'], [303, 'set-c']],
     },
@@ -166,7 +178,7 @@ function makePolicy(v) {
       mode: 'rotate',
       games: v.holdoutGames,
       sizes: v.maps,
-      tiers: ['rookie', 'midline', 'strong'],
+      tiers: ['rookie', 'novice', 'midline', 'strong'],
       poolStart: 10000,
       poolEnd: 999999,
       jobs: 'auto',
@@ -358,9 +370,9 @@ ${isBrawl ? `## 观察对象 \`state\` 字段（4 人乱斗 2.6.0，与 \`engine
   - 仅剩 1 辆存活并撑过 \`150\` ticks 收尾期得 1 分；全灭平局。
   - 达到 **\`2250\` ticks（45 秒）**上限时，**存活坦克中本回合击杀数（\`roundKills\`）唯一最多者直接获胜**（\`reason: 'timeout-kills'\`），并列则平局（\`timeout\`）。
 - **整局排名**：先比 7 回合胜场数，同分再依次比 \`[击杀数, -阵亡数, 存活回合数]\`。
-- **公开测量与陪练梯队（9 陪练全梯度，强档全员 1.2.0 原生两层闪避体系）**：
-  - 入门：\`random / crawler / camper-bait\`；中位线：\`iron-guard / prism-arc / vanguard-arc\`；强敌：\`phantom-step / slab-wraith / apex-drift\`；
-  - 公开挑战 **108 局**（3 档 × 3 种子 × 3 组别 × 4 席），留出 **36 局**；\`iteration\` 为 **48 局强档加权分层**（强档 24 局，显著压低强敌方差）。
+- **公开测量与陪练梯队（4 档 12 陪练全梯度，弱→强平滑衔接，强档全员 1.2.0 原生两层闪避体系）**：
+  - 入门：\`random / crawler / camper-bait\`；进阶：\`scout-aim / crate-chaser / corridor-guard\`；中位线：\`iron-guard / prism-arc / vanguard-arc\`；强敌：\`phantom-step / slab-wraith / apex-drift\`；
+  - 公开挑战 **144 局**（4 档 × 3 种子 × 3 组别 × 4 席），留出 **48 局**；\`iteration\` 为 **56 局强档加权分层**（强档 24 局，显著压低强敌方差）。
 ` : isBrawl ? `# 规则说明 — ${v.title}
 
 - **赛制**：4 人坦克自由乱斗（登记原版内核 \`2.6.0\`），单局上限 **600 ticks**。
@@ -370,13 +382,13 @@ ${isBrawl ? `## 观察对象 \`state\` 字段（4 人乱斗 2.6.0，与 \`engine
 - **胜负与排名（\`rankBrawl\` 严格顺序）**：
   \`[未故障, lives > 0（存活优先）, points, kills, lives, hp]\`
   - **关键规则**：出局者（\`lives === 0\`）无论前期刷分多高，排名都严格低于任何仍存活的选手！
-- **评分**：单批次 4 席轮换（\`rotate\`）消除出生点偏差；每局与同场另外 3 席两两比较（胜 1、平 0.5、负 0）；全量公开挑战 **108 局**，留出 **36 局**。
+- **评分**：单批次 4 席轮换（\`rotate\`）消除出生点偏差；每局与同场另外 3 席两两比较（胜 1、平 0.5、负 0）；全量公开挑战 **144 局**（4 档 × 3 种子 × 3 地图 × 4 席），留出 **48 局**。
 ` : `# 规则说明 — ${v.title}
 
 - **赛制**：1v1 经典基地攻防坦克对决（内核 \`2.3.0\`），单局上限 **1800 ticks**。
 - **棋盘与地图**：26×26 网格，3 张对称攻防图 \`m1\`、\`m2\`、\`m3\`；双方各有 1 座 \`2×2\` 基地（满血 \`5\`，受击后 \`12\` 拍护盾吸收炮弹）与 \`5\` 条生命（1 击即毁，\`40\` 拍后复活并带 \`16\` 拍无敌保护，主动开火立刻解除保护）。
 - **胜负条件**：摧毁对方基地（hp 归零）或耗尽对方全部 5 条生命立即获胜；1800 ticks 到顶时按剩余生命裁决（相同为平局）。
-- **评分**：单批次同 \`(seed, map, opponent)\` 交换 A/B 阵营打 2 局（胜 1、平 0.5、负 0）；全量公开挑战 **162 局**（9 对手 × 3 种子 × 3 地图 × 2 席），留出 **54 局**。
+- **评分**：单批次同 \`(seed, map, opponent)\` 交换 A/B 阵营打 2 局（胜 1、平 0.5、负 0）；全量公开挑战 **180 局**（4 档 10 对手 × 3 种子 × 3 地图 × 2 席），留出 **60 局**。
 `;
 
   const tankGeometry = isMaze ? `## 精确物理与工程规格（读完不必反推引擎！）
@@ -428,7 +440,7 @@ function pointHitsTankOBB(px, py, r, tank) {
 ## 诊断工具与噪声提示
 
 - **快速定位死因**：\`node tools/feedback.mjs --entry <作品>\` 已内置**敌杀死因归因（按武器 + 直射/1跳/2+跳）与每存活千拍开火率**；单局逐杀复盘直接跑 \`node tools/inspect-replay.mjs --replay <path> --kills --seat <S>\`。
-- **噪声提示**：\`--sweep version\`（12 局，强档仅 4 局）95% 噪声带约 **±25–29 分**，**严禁用于版本优劣取舍**；迭代决策请跑 \`--sweep iteration\`（48 局，强档已加倍至 24 局）配合 \`compare.mjs\`，最终以 \`--sweep full\`（108 局）与 \`holdout\`（36 局）为准。
+- **噪声提示**：\`--sweep version\`（16 局，强档仅 4 局）95% 噪声带约 **±25–29 分**，**严禁用于版本优劣取舍**；迭代决策请跑 \`--sweep iteration\`（56 局，强档已加倍至 24 局）配合 \`compare.mjs\`，最终以 \`--sweep full\`（144 局）与 \`holdout\`（48 局）为准。
 ` : `## 核心战斗几何与结算顺序（读完少踩 80% 坑！）
 
 ### 1. 偏置炮口（Corner Muzzle）与 +1 单向射击位
@@ -499,10 +511,11 @@ ${isBrawl ? `
   - \`node tools/inspect-replay.mjs --replay <path> --timeline --every 60\`（关键节点时间线）
   - \`node tools/feedback.mjs --entry <作品>\`（行为指纹、结束原因分布与弱项归因）
   - \`node tools/compare.mjs --entry <作品> --a best --b current\`（同条件 paired 对比与 95% 显著性检验）
-- **固定公开陪练**：
-  - 入门：${v.opponents.filter(o => o.tier === 'rookie').map(o => '`' + o.id + '`').join(' / ')}
-  - 中位线：${v.opponents.filter(o => o.tier === 'midline').map(o => '`' + o.id + '`').join(' / ')}
-  - 强敌：${v.opponents.filter(o => o.tier === 'strong').map(o => '`' + o.id + '`').join(' / ')}
+- **固定公开陪练（4 档平滑梯队）**：
+  - 入门（\`rookie\`）：${v.opponents.filter(o => o.tier === 'rookie').map(o => '`' + o.id + '`').join(' / ')}
+  - 进阶（\`novice\`）：${v.opponents.filter(o => o.tier === 'novice').map(o => '`' + o.id + '`').join(' / ')}
+  - 中位线（\`midline\`）：${v.opponents.filter(o => o.tier === 'midline').map(o => '`' + o.id + '`').join(' / ')}
+  - 强敌（\`strong\`）：${v.opponents.filter(o => o.tier === 'strong').map(o => '`' + o.id + '`').join(' / ')}
 
 ${tankGeometry}`;
 
@@ -521,7 +534,7 @@ ${tankGeometry}`;
 
 1. 使用 \`node tools/init.mjs <代号>\` 创建你的作品目录（只允许写 \`entries/<代号>/\`）。
 2. 每轮改动都先在 \`strategy.md\` 写清「假设 → 改动 → 预期」，跑 \`check-bot\` 确认接口正确与耗时安全（< 20ms），再用 \`evaluate --sweep version / iteration / focus\` 验证，并用 \`compare\` 和 \`feedback\` / \`inspect-replay\` 定位败因。
-3. 严禁硬编码公开种子或逆向随机数；必须靠真实战术能力在入门、中位线、强敌三档以及全地图提升实战均分。
+3. 严禁硬编码公开种子或逆向随机数；必须靠真实战术能力在入门、进阶、中位线、强敌四档以及全地图稳步提升得分。
 4. 至少形成 5 个行为不同的实测版本，对最终稿完成全量 \`--sweep full\`（${v.minValidGames} 局，0 故障），执行 \`export.mjs\`（自动跑 ${v.holdoutGames} 局留出并打包）与 \`verify-export.mjs\` 确认 \`ready:true forced:false\` 双 PASS。
 `;
 

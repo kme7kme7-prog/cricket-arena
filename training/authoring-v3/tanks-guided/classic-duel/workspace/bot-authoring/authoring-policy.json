@@ -1,8 +1,8 @@
 {
   "schema": "cricket-arena/authoring-policy/3",
-  "version": "cricket-arena/tank-duel-2.3.0/guided-v1.2",
+  "version": "cricket-arena/tank-duel-2.3.0/guided-v1.3",
   "seats": 2,
-  "minIterationGames": 18,
+  "minIterationGames": 20,
   "practice": {
     "cap": 600,
     "seed": 11,
@@ -13,7 +13,7 @@
     "size": "m2"
   },
   "iterationSweep": {
-    "games": 54,
+    "games": 60,
     "latinSquare": {
       "rookie": [
         [
@@ -29,7 +29,7 @@
           "m3"
         ]
       ],
-      "midline": [
+      "novice": [
         [
           101,
           "m2"
@@ -43,7 +43,7 @@
           "m1"
         ]
       ],
-      "strong": [
+      "midline": [
         [
           101,
           "m3"
@@ -56,12 +56,26 @@
           303,
           "m2"
         ]
+      ],
+      "strong": [
+        [
+          101,
+          "m1"
+        ],
+        [
+          202,
+          "m3"
+        ],
+        [
+          303,
+          "m2"
+        ]
       ]
     }
   },
   "challenge": {
     "cap": 1800,
-    "minValidGames": 162,
+    "minValidGames": 180,
     "minSeeds": 3,
     "minBehavioralSources": 5,
     "sizes": [
@@ -84,7 +98,7 @@
   "holdout": {
     "cap": 1800,
     "mode": "rotate",
-    "games": 54,
+    "games": 60,
     "sizes": [
       "m1",
       "m2",
@@ -92,6 +106,7 @@
     ],
     "tiers": [
       "rookie",
+      "novice",
       "midline",
       "strong"
     ],

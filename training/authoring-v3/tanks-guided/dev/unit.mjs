@@ -26,11 +26,12 @@ try {
     const cw = run('check-workspace.mjs', []);
     check(m.key + ': check-workspace PASS', cw.status === 0 && (cw.stdout || '').includes('PASS workspace integrity'), 'exit ' + cw.status);
 
-    // 2. All 9 opponents pass static checkSource
+    // 2. All opponents pass static checkSource (10 for duel, 12 for 4P)
     const driver = await import(pathToFileURL(path.join(ws, 'engine/driver.mjs')).href);
     const roster = JSON.parse(fs.readFileSync(path.join(ws, 'bot-authoring/训练对手清单.json'), 'utf8'));
     const oppOk = roster.opponents.filter(op => driver.checkSource(fs.readFileSync(path.join(ws, op.path), 'utf8')).ok).length;
-    check(m.key + ': all 9 opponents pass checkSource', oppOk === 9, oppOk + '/9');
+    const expectedOpp = driver.SEATS === 2 ? 10 : 12;
+    check(m.key + ': all ' + expectedOpp + ' opponents pass checkSource', oppOk === expectedOpp && roster.opponents.length === expectedOpp, oppOk + '/' + roster.opponents.length);
 
     // 3. init + check-bot PASS on starter, FAIL on inactive & illegal
     const initR = run('init.mjs', ['smoke-bot']);
@@ -111,7 +112,8 @@ try {
     const testPol = JSON.parse(fs.readFileSync(path.join(ws, 'bot-authoring/authoring-policy.json'), 'utf8'));
     testPol.holdout.sizes = [m.map];
     testPol.holdout.tiers = ['rookie'];
-    testPol.holdout.games = driver.SEATS === 2 ? 6 : 4;
+    const rookieCount = roster.opponents.filter(o => o.tier === 'rookie').length;
+    testPol.holdout.games = driver.SEATS === 2 ? rookieCount * 2 : 4;
     const polFile = path.join(tmp, m.key + '-policy.json');
     fs.writeFileSync(polFile, JSON.stringify(testPol, null, 2) + '\n');
     const exp = spawnSync(process.execPath, [path.join(ws, 'tools/export.mjs'), '--entry', 'smoke-bot', '--force'],
