@@ -835,7 +835,9 @@ function computeElo(matches) {
     }
   }
 
+  const isProbeName = (name) => /^(?:acc-|probe(?:（|$)|tmpv(?:（|$)|lazy(?:（|$))/i.test(String(name || '').trim());
   return [...rows.values()]
+    .filter((r) => !isProbeName(r.name))
     .map((r) => ({
       ...r,
       elo: Math.round(r.elo),
@@ -893,7 +895,18 @@ class ArenaStore {
       rated,
       frames: match.frames,
     });
-    for (const m of this.matches.slice(40)) delete m.frames;
+    // Keep the latest 40 generals matches and latest 20 tank matches in full
+    // so heavy generals traffic never evicts tank brawl replays.
+    let keptTanks = 0;
+    let keptOther = 0;
+    for (const m of this.matches) {
+      const isTank = typeof m.rules === 'string' && (m.rules.includes('tanks-brawl') || m.rules.includes('tank/brawl'));
+      if (isTank) {
+        if (++keptTanks > 20) delete m.frames;
+      } else {
+        if (++keptOther > 40) delete m.frames;
+      }
+    }
     this.save('matches', 'matches.json');
     return id;
   }
@@ -1038,10 +1051,10 @@ async function handleApi(req, res, url, store) {
 
   if (p === '/api/trial' || p === '/api/elo') {
     const rules = url.searchParams.get('rules') || 'standard';
-    // Only rated games count. Replays and the fixed demo are real games but
-    // must not move a rating, otherwise running the demo repeatedly would
-    // push two exhibition bots up the ladder.
-    const list = store.matches.filter((m) => m.rated !== false && (!rules || m.rules.includes(rules)));
+    // Only rated 2P duel games of the requested variant count (do not match ffa-standard).
+    const ruleRe = rules ? new RegExp('duel-' + rules.replace(/[^a-z0-9_-]/gi, '') + '-') : null;
+    const list = store.matches.filter((m) => m.rated !== false && Array.isArray(m.seats) && m.seats.length === 2 &&
+      (!ruleRe || ruleRe.test(String(m.rules || ''))));
     const standings = computeElo(list);
     return json(res, 200, {standings, note: '共 ' + standings.length + ' 位选手 · ' + list.length + ' 场已记录'});
   }

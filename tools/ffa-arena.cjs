@@ -677,7 +677,9 @@ function ffaStandings(matches) {
     }
   }
 
+  const isProbeName = (name) => /^(?:acc-|probe(?:（|$)|tmpv(?:（|$)|lazy(?:（|$))/i.test(String(name || '').trim());
   return [...rows.values()]
+    .filter((r) => !isProbeName(r.name))
     .map((r) => ({
       id: r.id,
       name: r.name,

@@ -100,7 +100,8 @@ function show(data) {
   const last = data.frames[data.frames.length - 1];
   const outcome = typeof data.result === 'string' ? data.result : last?.note || '';
   if (/胜|负|平|夺/.test(outcome)) {
-    frameIndex = data.frames.length - 1;
+    // Start right before the decisive clash so viewers immediately see both armies in motion.
+    frameIndex = Math.max(0, data.frames.length - Math.min(24, Math.max(10, Math.floor(data.frames.length * 0.12))));
   }
 
   render();
@@ -679,9 +680,11 @@ async function loadTrial() {
       name.scope = 'row';
       name.textContent = s.name;
       const pts = document.createElement('td');
-      pts.textContent = s.points ?? '—';
+      pts.textContent = s.elo ?? s.points ?? '—';
       const ms = document.createElement('td');
-      ms.textContent = s.ms_per_turn ?? '—';
+      ms.textContent = s.played != null
+        ? s.wins + '胜 ' + s.draws + '平 ' + s.losses + '负（' + s.played + '场）'
+        : (s.ms_per_turn ?? '—');
       tr.append(name, pts, ms);
       rows.append(tr);
     }

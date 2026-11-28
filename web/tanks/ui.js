@@ -372,8 +372,8 @@
       const data = await api('/api/tanks/brawl/replay');
       if (!data || !data.ok || !Array.isArray(data.frames) || !data.frames.length) {
         featured = null;
-        if ($('featured-result')) $('featured-result').textContent = '还没有记录的对局';
-        if ($('featured-meta')) $('featured-meta').textContent = (data && data.error) || '';
+        if ($('featured-result')) $('featured-result').textContent = '暂无可播回放';
+        if ($('featured-meta')) $('featured-meta').textContent = '';
         if ($('featured-seats')) $('featured-seats').replaceChildren();
         if ($('watch-label')) $('watch-label').textContent = '暂无对局';
         const cv = $('featured-canvas');

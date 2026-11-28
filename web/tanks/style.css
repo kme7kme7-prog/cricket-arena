@@ -1079,6 +1079,10 @@ footer a:hover {
   .tabs .aside {
     display: none;
   }
+
+  footer {
+    position: static;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -106,6 +106,8 @@ function loadTankModule() {
 
 // ---------------------------------------------------------------- mount
 
+let tankAutoSeedPromise = null;
+
 function mountGamesApi({
   json, res, url, store, req,
   computeElo, ffaStandings, loadRoster, readBody, mazeStats,
@@ -303,7 +305,67 @@ function mountGamesApi({
       const id = url.searchParams.get('id');
       const mine = (store.matches || []).filter(tanks.isTankMatch);
       const playable = mine.filter((m) => Array.isArray(m.frames) && m.frames.length);
-      const match = id ? mine.find((m) => m.id === id) : playable[0];
+      let match = id ? mine.find((m) => m.id === id) : playable[0];
+      if (!id && !match) {
+        return (async () => {
+          try {
+            if (!tankAutoSeedPromise) {
+              tankAutoSeedPromise = (async () => {
+                const roster = tanks.loadTankRoster();
+                if (roster.length < 4) return null;
+                const seats = roster.slice(0, 4);
+                const fresh = await tanks.playBrawl({seats, seed: 42, mapId: 'crossroads', maxTicks: 600});
+                const newId = store.addMatch(fresh, {rated: false});
+                const stored = store.match(newId);
+                if (stored) {
+                  stored.ticks = fresh.ticks;
+                  stored.turns = fresh.ticks;
+                  stored.mapId = fresh.mapId;
+                  stored.elapsedMs = fresh.elapsedMs;
+                  stored.msPerTurn = fresh.msPerTurn;
+                  stored.sampled = fresh.sampled;
+                  stored.stride = fresh.stride;
+                  stored.winner = fresh.winner;
+                  stored.faults = fresh.faults;
+                  stored.title = fresh.title;
+                  stored.events = (fresh.events || []).slice(0, 400);
+                  try { store.save('matches', 'matches.json'); } catch {}
+                }
+                return stored || fresh;
+              })().finally(() => { tankAutoSeedPromise = null; });
+            }
+            match = await tankAutoSeedPromise;
+          } catch {}
+          if (!match || !Array.isArray(match.frames) || !match.frames.length) {
+            json(res, 200, {
+              ok: false, frames: [],
+              error: mine.length ? '历史对局帧已回收，点击「现场打一局」即可生成新回放' : '还没有记录的对局',
+            });
+            return true;
+          }
+          const first = match.frames[0];
+          json(res, 200, {
+            ok: true,
+            id: match.id,
+            at: match.at,
+            width: first.map ? first.map[0].length : 0,
+            height: first.map ? first.map.length : 0,
+            rules: match.rules,
+            title: match.title || (match.seats || []).map((s) => s.name).join(' / '),
+            result: match.result,
+            mapId: match.mapId,
+            seed: match.seed,
+            ticks: match.ticks,
+            elapsedMs: match.elapsedMs,
+            sampled: Boolean(match.sampled),
+            stride: match.stride || 1,
+            seats: match.seats || [],
+            events: match.events || [],
+            frames: match.frames,
+          });
+          return true;
+        })();
+      }
       if (!match) {
         json(res, 200, {
           ok: false, frames: [],

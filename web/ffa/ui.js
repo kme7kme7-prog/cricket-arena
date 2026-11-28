@@ -60,8 +60,8 @@
     const view = Number(el('view').value);
     const canvas = el('board');
 
-    const availW = Math.min(760, window.innerWidth - 60);
-    const cellPx = Math.max(8, Math.min(42, availW / match.width));
+    const availW = Math.min(540, window.innerWidth - 60, Math.max(320, window.innerHeight - 330));
+    const cellPx = Math.max(8, Math.min(34, availW / match.width));
     const w = Math.floor(cellPx * match.width);
     const h = Math.floor(cellPx * match.height);
     const dpr = window.devicePixelRatio || 1;
@@ -122,7 +122,7 @@
 
   function load(data) {
     match = data;
-    frameIndex = 0;
+    frameIndex = Math.min(data.frames.length - 1, Math.floor(data.frames.length * 0.35));
     stop();
     if (el('seek')) el('seek').max = data.frames.length - 1;
     if (el('board-size')) el('board-size').textContent = data.width + ' × ' + data.height;

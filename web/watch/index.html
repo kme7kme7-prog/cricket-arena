@@ -18,7 +18,7 @@
   <header>
     <a class="brand" href="/" aria-label="蛐蛐场首页"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>蛐蛐场</a>
     <span class="header-caption">将军对垒 <i>/</i> 战术沙盘</span>
-    <nav class="header-actions" aria-label="观赛导航"><a class="text-button" href="#season">战绩榜</a><a class="text-button" href="/classic/?tutorial=1">新手教学</a><button id="theme" class="text-button" aria-label="切换纸面与墨色主题">◐ 纸面</button></nav>
+    <nav class="header-actions" aria-label="观赛导航"><a class="text-button" href="/generals/">将军棋</a><a class="text-button" href="/tanks/">坦克大战</a><a class="text-button" href="/maze/">迷宫坦克</a><a class="text-button" href="#season">战绩榜</a><a class="text-button" href="/classic/?tutorial=1">新手教学</a><button id="theme" class="text-button" aria-label="切换纸面与墨色主题">◐ 纸面</button></nav>
   </header>
   <main>
     <aside class="briefing">
@@ -83,7 +83,7 @@
     <div class="panel-head"><h2 id="trial-heading">三模型小联赛</h2><button type="button" id="trial-refresh">刷新战绩</button></div>
     <div id="trial-rules" role="group" aria-label="联赛榜单" hidden><button type="button" data-rule="standard" aria-pressed="true">原版榜</button><button type="button" data-rule="supply" aria-pressed="false">断粮榜</button></div>
     <p id="trial-note" role="status">正在读取联赛记录…</p>
-    <table id="trial-table" hidden><thead><tr><th scope="col">选手</th><th scope="col">积分</th><th scope="col">平均耗时<small>毫秒/步</small></th></tr></thead><tbody id="trial-rows"></tbody></table>
+    <table id="trial-table" hidden><thead><tr><th scope="col">选手</th><th scope="col">Elo 积分</th><th scope="col">战绩<small>胜/平/负</small></th></tr></thead><tbody id="trial-rows"></tbody></table>
     <div class="games" id="trial-replays" aria-label="代表对局回放"></div>
   </section>
   <section class="panel sheet league"><div class="panel-head"><h2>自动排位</h2><button type="button" id="rotation-refresh">刷新赛况</button></div><p id="rotation-state" role="status">正在读取赛程…</p><div id="rotation-list"></div></section>

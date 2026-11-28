@@ -164,21 +164,21 @@ header.top .wrap {
 /* classic/web/style.css grids main into three desk columns; this page is one. */
 body > main {
   display: block;
-  padding: 30px 0 60px;
+  padding: 16px 0 48px;
   min-height: 0;
   gap: 0;
   grid-template-columns: none;
 }
 
 .page-head {
-  margin-bottom: 20px;
+  margin-bottom: 12px;
 }
 
 h1 {
   font-family: Georgia, 'Songti SC', SimSun, serif;
   font-weight: 400;
-  font-size: clamp(30px, 3.4vw, 44px);
-  line-height: 1.25;
+  font-size: clamp(24px, 2.8vw, 34px);
+  line-height: 1.2;
 }
 
 h1 span {
@@ -188,24 +188,24 @@ h1 span {
 .lede {
   font-size: 13px;
   color: var(--muted);
-  max-width: 52ch;
-  line-height: 1.8;
-  margin-top: 8px;
+  max-width: 68ch;
+  line-height: 1.65;
+  margin-top: 4px;
 }
 
 /* ---- the four seats ---- */
 .seats {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
-  margin: 22px 0;
+  gap: 12px;
+  margin: 12px 0;
 }
 
 .seat {
   --seat: #b9674f;
   border-top: 1px solid var(--line);
   border-left: 2px solid var(--seat);
-  padding: 13px 0 13px 12px;
+  padding: 8px 0 8px 10px;
   min-width: 0;
 }
 
