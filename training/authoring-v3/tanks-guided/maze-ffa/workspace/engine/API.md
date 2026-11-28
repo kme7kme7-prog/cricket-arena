@@ -1,4 +1,4 @@
-# Bot API — 迷宫坦克动荡（cricket-arena/maze-tanks-1.1.0/ffa）
+# Bot API — 迷宫坦克动荡（cricket-arena/maze-tanks-1.2.0/ffa）
 
 ## 导出协议（ESM 风格，沙箱内运行，禁止 import/require）
 
@@ -14,18 +14,33 @@ export function act(view, seat) {
 }
 ```
 
-## 观察对象 `view` 字段
+## 观察对象 `view` 字段（全图完全信息，无战争迷雾）
 
-- `view.tick`, `view.round`, `view.roundTick`, `view.scores`（各席累计回合胜场数组）
-- `view.me`：`{ seat, alive, x, y, heading, dirX, dirY, vx, vy, cooldown, weapon, charges, bulletsOut, gatlingLeft, shellId }`
-  - **注意**：朝向字段是 `me.heading`（整数 `0..4095`，对应弧度 `heading * 2*Math.PI / 4096`），**不是** `me.angle`！
-- `view.tanks`：4 辆坦克数组（同 `me` 结构）
-- `view.shots`：在飞弹药 `{ id, owner, kind, x, y, vx, vy, speed, radius, ttl, bounces, ownerSafe }`
-- `view.mines`：已埋地雷 `{ id, owner, x, y, radius, armed, armIn, ttl, ownerSafe }`
-- `view.crates`：场上道具箱 `{ id, cell, x, y, weapon }`（weapon ∈ `gatling/laser/frag/missile/mine`）
-- `view.maze`：`{ cols, rows, cell, walls, cellAt(x,y), cellCenter(cell), open(c,r,dir), distance(a,b) }`（`dir: 0=东, 1=南, 2=西, 3=北`）
-- `view.rules`：完整规则常量（速度、转向角速度 `tankTurn=52`、最大同时子弹 `maxBullets=5`、反弹次数 `bulletBounces=6` 等）
+- **全局字段**：
+  - `view.rulesVersion`, `view.seat`, `view.tick`, `view.round`, `view.roundsTotal`（7）, `view.roundTick`（0..2250）, `view.phase`（`'play'|'end'|'over'`）
+  - `view.scores`：各席累计回合胜场数组；`view.roundKills`：本回合各席击杀数数组（超时决胜依据）
+- **`view.me` 与 `view.tanks[0..3]`**（按 seat 0..3 稳定排序）：
+  - `seat, alive, x, y`（世界像素单位，1 格 = `cell = 60`）
+  - `heading`（整数 `0..4095`，对应弧度 `heading * 2*Math.PI / 4096`；`angle/dirX/dirY` 为同源冗余便捷字段，瞄准扫描应以整数 `heading` 与 `tankTurn=64` 为准）
+  - `vx, vy`（上一 tick 实际位移，单位/tick）
+  - `cooldown`（`0` 时本拍即可开火；冷却在每 tick 末尾递减）
+  - `weapon`（`null | 'gatling' | 'laser' | 'frag' | 'missile' | 'mine'`）, `charges`, `bulletsOut`（在飞普通子弹数）
+  - `gatlingLeft`（加特林剩余连发数）, `shellId`（在飞破片母弹 id，非 0 时按 `fire` 引爆且不可射普通弹）, `laserCharge`（激光蓄力剩余拍数 `0..18`，`>0` 时本车锁定不能移动/转向）
+  - `score`, `roundKills`
+- **`view.shots`**（在飞弹药）：
+  - `{ id, kind, owner, x, y, vx, vy, heading, speed, radius, ttl, age, ownerSafe, target, bouncesLeft }`
+  - **关键字段**：
+    - `bouncesLeft`：**所有弹种均有界反弹**（`>= 0`；`0` 表示下一次碰墙即被吸收/销毁，`-1` 仅作兼容保留）
+    - `ownerSafe`：普通/加特林/破片/导弹刚出膛时为 `true`，弹体离开炮主 `OBB + r + tankSpeed + 0.5` 后变为 `false`（之后撞回自己会自爆！）
+    - `target`：导弹当前锁定的敌方席位号（未锁定或非导弹为 `-1`）
+- **`view.chargeBeams`**（正在蓄力的激光预警射线，全场可见！）：
+  - `[{ owner, points: [x0,y0,x1,y1,...], fireIn }]`（`fireIn` 从 `18` 倒数到 `1`，下拍归零瞬间沿该折线爆发杀伤光束）
+- **`view.beams`**：已激发激光的视觉余晖 `[{ owner, points, ttl }]`
+- **`view.mines`**：`{ id, owner, x, y, radius, armed, armIn, ttl, ownerSafe }`（`armIn === 0` 后进入触发状态）
+- **`view.crates`**：`{ id, weapon, x, y, radius, cell }`（按地图对称轴成对/成四同武器刷新）
+- **`view.maze`**：`{ cols, rows, cell, wallThickness, symmetry, v, h, walls, cellAt(x,y), cellCenter(cell), open(c,r,dir), distance(a,b) }`（`dir: 0=东, 1=南, 2=西, 3=北`；`walls` 为 `[x0,y0,x1,y1]` 数组）
+- **`view.rules`**：完整只读规则常量表
 
-## 禁用项
+## 禁用项（静态扫描覆盖整份文件，包括注释！）
 
-沙箱静态检查禁止 `import/require/process/eval/Date/performance/setTimeout/fetch/globalThis/async/await/Promise/Function/arguments`；源码上限 65,536 字节。确定性随机请直接调用 `Math.random()`（已由每席独立播种）。
+沙箱静态检查禁止 `import/require/process/eval/Date/performance/setTimeout/setInterval/queueMicrotask/fetch/XMLHttpRequest/WebSocket/localStorage/indexedDB/Worker/globalThis/async/await/Promise/Function/arguments`；**注意：注释里出现这些词也会触发拦截**（`check-bot.mjs` 会报精确行号）。源码上限 65,536 字节。确定性随机请直接调用 `Math.random()`（已由每席独立播种）。

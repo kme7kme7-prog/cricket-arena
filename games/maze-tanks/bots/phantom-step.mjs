@@ -1,5 +1,5 @@
-// swe2-dodge v5 — 两层动作搜索闪避、加特林爆发后撤、格位安全评分
-export const name = 'swe2-dodge';
+// phantom-step — strong tier: two-ply (9x9) action-search dodge, multi-bounce bank-shot lead, BFS kite.
+export const name = 'phantom-step';
 const U = (Math.PI * 2) / 4096;
 const TR = 15;
 const DC = [1, 0, -1, 0], DR = [0, 1, 0, -1];

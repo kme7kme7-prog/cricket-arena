@@ -1,6 +1,6 @@
 {
   "schema": "cricket-arena/authoring-policy/3",
-  "version": "cricket-arena/maze-tanks-1.1.0/ffa/guided-v1.1",
+  "version": "cricket-arena/maze-tanks-1.2.0/ffa/guided-v1.2",
   "seats": 4,
   "minIterationGames": 12,
   "practice": {
@@ -13,7 +13,7 @@
     "size": "set-b"
   },
   "iterationSweep": {
-    "games": 36,
+    "games": 48,
     "latinSquare": {
       "rookie": [
         [
@@ -23,10 +23,6 @@
         [
           202,
           "set-b"
-        ],
-        [
-          303,
-          "set-c"
         ]
       ],
       "midline": [
@@ -41,6 +37,10 @@
         [
           303,
           "set-a"
+        ],
+        [
+          101,
+          "set-c"
         ]
       ],
       "strong": [
@@ -55,6 +55,18 @@
         [
           303,
           "set-b"
+        ],
+        [
+          101,
+          "set-a"
+        ],
+        [
+          202,
+          "set-b"
+        ],
+        [
+          303,
+          "set-c"
         ]
       ]
     }
@@ -118,6 +130,6 @@
       "-deaths",
       "survival"
     ],
-    "note": "主机侧可配置决胜顺序（不修改冻结引擎）：先比 7 回合胜场数，同分再依次比击杀数、少阵亡、存活回合数；鼓励主动击杀、遏制消极蹲角。"
+    "note": "整局先比 7 回合胜场数，同分依次比击杀数、少阵亡、存活回合数；引擎层单回合 2250 ticks 超时也会由存活者中本回合击杀最多者直接获胜。"
   }
 }

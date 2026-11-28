@@ -495,8 +495,8 @@ export class Stage {
         }
       }
 
-      // last leg of a capped bullet: it flickers, the next wall absorbs it
-      const lastLeg = s.kind === 'bullet' && s.bounces === 0;
+      // last leg of any bounce-capped shot: it flickers, the next wall absorbs it
+      const lastLeg = s.bounces === 0;
       const vis = lastLeg ? 0.55 + 0.45 * (Math.sin(this.time * 26) > 0 ? 1 : 0) : 1;
 
       // contact shadow (shells fly just above the floor)
@@ -525,6 +525,39 @@ export class Stage {
   }
 
   drawBeams(g, state) {
+    const chargeBeams = state.chargeBeams || [];
+    if (chargeBeams.length) {
+      g.save();
+      g.lineJoin = 'round'; g.lineCap = 'round';
+      for (const b of chargeBeams) {
+        if (!b.pts || b.pts.length < 4) continue;
+        const p = 1 - b.fireIn / Math.max(1, RULES.laserChargeTicks || 18); // 0 -> 1 as fire approaches
+        const pulse = 0.55 + 0.45 * Math.sin(this.time * (18 + p * 30));
+        const col = SEAT_COLORS[b.owner] || '#ff5d8f';
+        const path = () => { g.beginPath(); g.moveTo(b.pts[0], b.pts[1]); for (let i = 2; i < b.pts.length; i += 2) g.lineTo(b.pts[i], b.pts[i + 1]); };
+        g.setLineDash([6, 4]);
+        g.strokeStyle = hexA('#ff3b6b', (0.35 + 0.45 * p) * pulse);
+        g.lineWidth = 1.4 + p * 1.4;
+        path(); g.stroke();
+        g.setLineDash([]);
+        g.strokeStyle = hexA(col, (0.25 + 0.4 * p) * pulse);
+        g.lineWidth = 4 * (0.4 + 0.6 * p);
+        path(); g.stroke();
+        // charging glow at tank origin
+        const t = state.tanks[b.owner];
+        if (t && t.alive) {
+          const mx = t.x + COS[t.heading] * RULES.barrelLength, my = t.y + SIN[t.heading] * RULES.barrelLength;
+          g.save(); g.globalCompositeOperation = 'lighter';
+          const rg = g.createRadialGradient(mx, my, 0, mx, my, 5 + 8 * p);
+          rg.addColorStop(0, `rgba(255,255,255,${0.5 + 0.5 * p})`);
+          rg.addColorStop(0.5, hexA('#ff5d8f', 0.55 * p));
+          rg.addColorStop(1, 'rgba(255,93,143,0)');
+          g.fillStyle = rg; g.beginPath(); g.arc(mx, my, 5 + 8 * p, 0, TAU); g.fill();
+          g.restore();
+        }
+      }
+      g.restore();
+    }
     if (!state.beams.length) return;
     g.save();
     g.globalCompositeOperation = 'lighter';

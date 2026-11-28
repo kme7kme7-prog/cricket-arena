@@ -1,8 +1,8 @@
-// maze-ffa 驱动：maze-tanks-1.1.0 冻结内核（engine/maze/engine/* 逐字节复制）。
-// 引擎原生 createMatch({players:4,rounds:7,seed}) 不改动；bot 为 ESM
+// maze-ffa 驱动：maze-tanks-1.2.0 内核（engine/maze/engine/* 逐字节复制）。
+// 引擎原生 createMatch({players:4,rounds:7,seed})；bot 为 ESM
 // (export act/reset/name)，这里把源码剥掉 export 前缀装进 vm 沙箱逐席运行，
 // 每席注入独立确定性 Math.random（批次密钥派生），单次 act 由 vm 超时打断。
-// 计分（回合胜场 + 可配置 tiebreak）由本层包装，不进入引擎。
+// 计分（回合胜场 + 可配置 tiebreak）由本层包装。
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
@@ -12,7 +12,7 @@ import {createMatch,step,getView,hashState,sanitizeAction,RULES,RULES_VERSION} f
 import {makeRandomFn} from './maze/engine/rng.js';
 import {replayMatch} from './maze/runner/runner.js';
 
-export const VARIANT='cricket-arena/maze-tanks-1.1.0/ffa';
+export const VARIANT='cricket-arena/maze-tanks-1.2.0/ffa';
 export const SEATS=4;
 export const MAPS=['set-a','set-b','set-c'];
 export const CAPS=[7];
@@ -30,7 +30,7 @@ export function mapSeed(seed,size){
 export function initialDigest({size,seed,cap}){return sha(json({variant:VARIANT,set:size,seed:seed>>>0,rounds:cap}));}
 
 const BANNED=[
-  [/import\s*[{('"*]|import\(/,'import'],[/\brequire\s*\(/,'require'],[/\bprocess\b/,'process'],
+  [/\bimport\s+[\w*{('"]|\bimport\s*\(/,'import'],[/\brequire\s*\(/,'require'],[/\bprocess\b/,'process'],
   [/\beval\s*\(/,'eval'],[/\bDate\b/,'Date'],[/\bperformance\b/,'performance'],
   [/\bsetTimeout\b/,'setTimeout'],[/\bsetInterval\b/,'setInterval'],[/\bqueueMicrotask\b/,'queueMicrotask'],
   [/\bfetch\s*\(/,'fetch'],[/\bXMLHttpRequest\b/,'XMLHttpRequest'],[/\bWebSocket\b/,'WebSocket'],
@@ -40,7 +40,15 @@ const BANNED=[
 export function checkSource(text){
   if(typeof text!=='string')return {ok:false,error:'bot 源码必须是字符串'};
   if(new TextEncoder().encode(text).length>65536)return {ok:false,error:'bot 源码超过 65536 字节'};
-  for(const [re,name] of BANNED)if(re.test(text))return {ok:false,error:'bot 源码不允许使用 '+name};
+  for(const [re,name] of BANNED){
+    const m=re.exec(text);
+    if(m){
+      const before=text.slice(0,m.index);
+      const line=before.split('\n').length;
+      const snippet=(text.split('\n')[line-1]||'').trim().slice(0,80);
+      return {ok:false,error:`bot 源码第 ${line} 行不允许使用 ${name}（静态扫描包含注释）：${snippet}`};
+    }
+  }
   if(!/\bexport\s+function\s+act\b|\bexport\s+(const|let|var)\s+act\b/.test(text))
     return {ok:false,error:'缺少 export function act(view, seat)'};
   return {ok:true};
@@ -80,24 +88,39 @@ function scoring(){
   }catch{return {};}
 }
 
-// 战斗指纹：击杀/反弹击杀/自爆（含武器细分）/超时回合（供计分 tiebreak、feedback、check-bot）。
+// 战斗指纹：击杀/反弹击杀/自爆/敌杀死因归因（武器+反弹跳数）/超时回合（供计分 tiebreak、feedback、check-bot）。
 export function fightStats(events,n=SEATS){
+  const emptyWeapons=()=>({bullet:0,gatling:0,laser:0,missile:0,mine:0,frag:0,other:0});
   const out=Array.from({length:n},()=>({kills:0,bounceKills:0,selfDeaths:0,
-    selfByWeapon:{bullet:0,gatling:0,laser:0,missile:0,mine:0,frag:0,other:0},
-    deaths:0,timeoutRounds:0,rounds:0}));
+    selfByWeapon:emptyWeapons(),
+    killedByWeapon:emptyWeapons(),
+    killedByBounce:{direct:0,b1:0,b2p:0},
+    deaths:0,timeoutRounds:0,timeoutKillWins:0,rounds:0}));
   for(const e of events){
     const kind=e.type||e.kind;
     if(kind==='kill'){
       out[e.victim].deaths++;
+      const rawW=e.weapon==='piece'?'frag':(e.weapon||'other');
       if(e.killer===e.victim){
         out[e.victim].selfDeaths++;
-        const rawW=e.weapon==='piece'?'frag':(e.weapon||'other');
         const key=Object.prototype.hasOwnProperty.call(out[e.victim].selfByWeapon,rawW)?rawW:'other';
         out[e.victim].selfByWeapon[key]++;
       }
-      else{out[e.killer].kills++;if(e.bounces>0)out[e.killer].bounceKills++;}
+      else{
+        out[e.killer].kills++;
+        if(e.bounces>0)out[e.killer].bounceKills++;
+        const key=Object.prototype.hasOwnProperty.call(out[e.victim].killedByWeapon,rawW)?rawW:'other';
+        out[e.victim].killedByWeapon[key]++;
+        const b=e.bounces||0;
+        if(b<=0)out[e.victim].killedByBounce.direct++;
+        else if(b===1)out[e.victim].killedByBounce.b1++;
+        else out[e.victim].killedByBounce.b2p++;
+      }
     }
-    if(kind==='roundEnd'&&e.reason==='timeout')for(const o of out)o.timeoutRounds++;
+    if(kind==='roundEnd'){
+      if(e.reason==='timeout')for(const o of out)o.timeoutRounds++;
+      if(e.reason==='timeout-kills'&&typeof e.winner==='number'&&out[e.winner])out[e.winner].timeoutKillWins++;
+    }
     if(kind==='roundStart')for(const o of out)o.rounds++;
   }
   return out;
@@ -262,19 +285,47 @@ export function inspectInput(replay,tick,seat){
   const s=seat||0;
   const view=getView(seen,s);
   const rawCode=replay.actions?.[s]?.[want]??null;
-  return {tick:view.tick,round:view.round,roundTick:view.roundTick,scores:view.scores,
-    me:view.me,tanks:view.tanks,shots:view.shots,mines:view.mines,crates:view.crates,
+  return {tick:view.tick,round:view.round,roundTick:view.roundTick,scores:view.scores,roundKills:view.roundKills,
+    me:view.me,tanks:view.tanks,shots:view.shots,mines:view.mines,crates:view.crates,chargeBeams:view.chargeBeams,
     maze:{cols:view.maze.cols,rows:view.maze.rows,cell:view.maze.cell},
     chosenActionMask:rawCode!==null?CODE.indexOf(rawCode):null};
+}
+
+export function killSummary(replay,seat=0){
+  const seats=replay.meta?.seats||replay.bots||[];
+  let round=0;
+  const kills=[];
+  const rounds=[];
+  for(const e of replay.events||[]){
+    if(e.type==='roundStart'){round=e.round;continue;}
+    if(e.type==='kill'){
+      kills.push({tick:e.tick,round,killer:e.killer,killerId:seats[e.killer]||('S'+e.killer),
+        victim:e.victim,victimId:seats[e.victim]||('S'+e.victim),
+        weapon:e.weapon,bounces:e.bounces||0,self:e.killer===e.victim,
+        involvesSeat:e.killer===seat||e.victim===seat,
+        x:Math.round(e.x||0),y:Math.round(e.y||0)});
+    }
+    if(e.type==='roundEnd'){
+      rounds.push({round:e.round,tick:e.tick,winner:e.winner,winnerId:e.winner!==null?(seats[e.winner]||('S'+e.winner)):'draw',reason:e.reason,scores:e.scores});
+    }
+  }
+  return {seat,seatId:seats[seat]||('S'+seat),seats,rounds,kills};
 }
 
 export function fingerprint(replay,seat){
   const f=fightStats(replay.events||[],SEATS)[seat]||{};
   const bs=(replay.meta.botStats||[])[seat]||{};
-  return {turns:replay.meta.turns,calls:bs.calls||0,avgMs:bs.avgMs||0,timeouts:bs.timeouts||0,
+  const actStr=replay.actions?.[seat]||'';
+  let fires=0;
+  for(let i=0;i<actStr.length;i++)if((CODE.indexOf(actStr[i])&16)!==0)fires++;
+  const aliveTicks=bs.calls||0;
+  const firesPer1k=aliveTicks>0?+(fires*1000/aliveTicks).toFixed(1):0;
+  return {turns:replay.meta.turns,calls:aliveTicks,fires,firesPer1k,avgMs:bs.avgMs||0,timeouts:bs.timeouts||0,
     errors:bs.errors||0,kills:f.kills||0,bounceKills:f.bounceKills||0,deaths:f.deaths||0,
     selfDeaths:f.selfDeaths||0,selfByWeapon:f.selfByWeapon||{},
-    timeoutRounds:f.timeoutRounds||0,scores:(replay.meta.scores||[])[seat]||0};
+    killedByWeapon:f.killedByWeapon||{},killedByBounce:f.killedByBounce||{},
+    timeoutRounds:f.timeoutRounds||0,timeoutKillWins:f.timeoutKillWins||0,
+    scores:(replay.meta.scores||[])[seat]||0};
 }
 
 export function starterSource(){return `// 迷宫坦克 bot：export function act(view, seat) -> 5-bit 动作掩码

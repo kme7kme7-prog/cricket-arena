@@ -1,5 +1,5 @@
-// swe21-dodge v1: predictive dodge + disciplined multi-bounce fire + BFS navigation.
-export const name = 'swe21-dodge-v1';
+// iron-guard — midline+ tier: low-self-kill safe firing, predictive bounce dodge, interior-cell positioning.
+export const name = 'iron-guard';
 const U = Math.PI * 2 / 4096;
 const TR = 15;
 const DC = [1, 0, -1, 0], DR = [0, 1, 0, -1];

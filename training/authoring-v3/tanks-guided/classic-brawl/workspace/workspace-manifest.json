@@ -275,7 +275,7 @@
     },
     {
       "path": "tools/evaluate.mjs",
-      "sha256": "4ea707e37e4b105a0a213ccf2eadf30e4fc0c6964cc8905b6feaa284b62385e1"
+      "sha256": "8420213951568445253c00c71a91b530370242efe5c37ba30dd5068a6727b396"
     },
     {
       "path": "tools/export.mjs",
@@ -291,7 +291,7 @@
     },
     {
       "path": "tools/inspect-replay.mjs",
-      "sha256": "57e47b3bd1dffaec4830257decfc9941792a361ee1568acd4c7887b0604542af"
+      "sha256": "4fd2675faa29e9b4e6b933abf7bc87cd8545dcc1d124737fe61d480e8f7a4336"
     },
     {
       "path": "tools/lib/analysis.mjs",
@@ -307,7 +307,7 @@
     },
     {
       "path": "tools/lib/diagnose.mjs",
-      "sha256": "ca289e2f9f397c8c3c020e262ef91b48f3c0f395aa86c518a7ebf702ffe66ed1"
+      "sha256": "2b03bcbd6402445f34ecb1062101e6986689875b76cd36fbeb2c08839ea816eb"
     },
     {
       "path": "tools/lib/export-verify.mjs",

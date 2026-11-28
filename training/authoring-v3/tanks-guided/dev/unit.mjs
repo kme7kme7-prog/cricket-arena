@@ -45,7 +45,8 @@ try {
     fs.writeFileSync(illegalFile, m.illegal);
     const cbInact = run('check-bot.mjs', ['--bot', inactiveFile]);
     const cbIll = run('check-bot.mjs', ['--bot', illegalFile]);
-    check(m.key + ': check-bot rejects inactive and banned-API bots', cbInact.status !== 0 && cbIll.status !== 0, 'inact=' + cbInact.status + ' ill=' + cbIll.status);
+    const lineReported = m.key !== 'maze-ffa' || ((cbIll.stdout || '') + (cbIll.stderr || '')).includes('第 1 行');
+    check(m.key + ': check-bot rejects inactive and banned-API bots', cbInact.status !== 0 && cbIll.status !== 0 && lineReported, 'inact=' + cbInact.status + ' ill=' + cbIll.status + ' line=' + lineReported);
 
     // 4. evaluate unknown flag rejection
     const badFlag = run('evaluate.mjs', ['--entry', 'smoke-bot', '--stage', 'challenge', '--bogus']);
@@ -78,15 +79,17 @@ try {
     const ir1 = run('inspect-replay.mjs', ['--replay', replayFile, '--turn', '10', '--seat', '0']);
     const ir2 = run('inspect-replay.mjs', ['--replay', replayFile, '--timeline', '--every', '200']);
     const ir3 = run('inspect-replay.mjs', ['--replay', replayFile, '--turn', '10', '--seat', '0', '--show-input', '--json']);
-    let ir3Json = null;
+    const ir4 = m.key === 'maze-ffa' ? run('inspect-replay.mjs', ['--replay', replayFile, '--kills', '--seat', '0', '--json']) : {status: 0, stdout: '{}'};
+    let ir3Json = null, ir4Json = null;
     try { ir3Json = JSON.parse(ir3.stdout || '{}'); } catch {}
+    try { ir4Json = JSON.parse(ir4.stdout || '{}'); } catch {}
     const inputOk = m.key === 'maze-ffa'
-      ? (ir3Json?.input?.me?.seat === 0 && typeof ir3Json?.fingerprint?.selfByWeapon === 'object')
+      ? (ir3Json?.input?.me?.seat === 0 && Array.isArray(ir3Json?.input?.chargeBeams) && typeof ir3Json?.fingerprint?.killedByWeapon === 'object' && Array.isArray(ir4Json?.kills))
       : (typeof ir3Json?.input?.self?.x === 'number' && typeof ir3Json?.input?.radar === 'object');
     const duelKillsOk = m.key !== 'classic-duel' || (typeof ir3Json?.fingerprint?.kills === 'number' && typeof ir3Json?.fingerprint?.deaths === 'number');
-    check(m.key + ': inspect-replay renders frame, timeline & --show-input',
-      ir1.status === 0 && ir2.status === 0 && ir3.status === 0 && (ir1.stdout || '').includes('指纹') && inputOk && duelKillsOk,
-      'r1=' + ir1.status + ' r2=' + ir2.status + ' r3=' + ir3.status + ' in=' + inputOk + ' dk=' + duelKillsOk);
+    check(m.key + ': inspect-replay renders frame, timeline, --show-input & --kills',
+      ir1.status === 0 && ir2.status === 0 && ir3.status === 0 && ir4.status === 0 && (ir1.stdout || '').includes('指纹') && inputOk && duelKillsOk,
+      'r1=' + ir1.status + ' r2=' + ir2.status + ' r3=' + ir3.status + ' r4=' + ir4.status + ' in=' + inputOk + ' dk=' + duelKillsOk);
 
     // Modify bot behavior -> evaluate -> compare
     const botPath = path.join(ws, 'entries/smoke-bot/bot.js');

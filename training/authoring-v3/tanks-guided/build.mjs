@@ -98,8 +98,9 @@ const VARIANTS = {
     scoring: null,
   },
   'maze-ffa': {
-    title: '四人迷宫坦克动荡（Maze Tanks 4P FFA 1.1.0）',
-    rules: 'cricket-arena/maze-tanks-1.1.0/ffa',
+    title: '四人迷宫坦克动荡（Maze Tanks 4P FFA 1.2.0）',
+    rules: 'cricket-arena/maze-tanks-1.2.0/ffa',
+    guidedVersion: 'guided-v1.2',
     coreFile: 'maze/engine/engine.js',
     seats: 4,
     maps: ['set-a', 'set-b', 'set-c'],
@@ -108,31 +109,31 @@ const VARIANTS = {
     minValidGames: 108,
     minIterationGames: 12,
     holdoutGames: 36,
-    iterationDesc: '36 局拉丁方（3 档 × 3 种子组 × 4 席）',
+    iterationGames: 48,
+    iterationDesc: '48 局强档加权分层（入门 8 局 + 中位线 16 局 + 强敌 24 局，覆盖全 3 种子 × 3 地图组 × 4 席）',
     fullDesc: '108 局全量（3 档 × 3 种子 × 3 组别 × 4 席）',
-    versionDesc: '12 局冒烟（seed 101 / set-b × 3 档 × 4 席）',
+    versionDesc: '12 局快速冒烟（seed 101 / set-b × 3 档 × 4 席；严禁用于版本取舍）',
     apiKind: 'maze',
     opponents: [
       {id: 'random', name: '随机混沌', tier: 'rookie', group: 'rookie', file: 'random.js'},
       {id: 'crawler', name: '慢速漫游', tier: 'rookie', group: 'rookie', file: 'crawler.js'},
       {id: 'camper-bait', name: '蹲角靶标', tier: 'rookie', group: 'rookie', file: 'camper-bait.js'},
       {id: 'hunter', name: '直冲猎手', tier: 'midline', group: 'midline', file: 'hunter.js'},
-      {id: 'crate-runner', name: '道具争夺者', tier: 'midline', group: 'midline', file: 'crate-runner.js'},
-      {id: 'flanker', name: '侧翼闪避者', tier: 'midline', group: 'midline', file: 'flanker.js'},
+      {id: 'iron-guard', name: '稳健哨兵', tier: 'midline', group: 'midline', file: 'iron-guard.js'},
+      {id: 'prism-arc', name: '棱镜弹道', tier: 'midline', group: 'midline', file: 'prism-arc.js'},
       {id: 'ricochet', name: '几何反弹手', tier: 'strong', group: 'strong', file: 'ricochet.js'},
-      {id: 'apex-striker', name: '顶点突击手', tier: 'strong', group: 'strong', file: 'apex-striker.js'},
       {id: 'vortex-sniper', name: '预判狙击手', tier: 'strong', group: 'strong', file: 'vortex-sniper.js'},
+      {id: 'phantom-step', name: '幻影二段', tier: 'strong', group: 'strong', file: 'phantom-step.js'},
     ],
     latinSquare: {
-      rookie: [[101, 'set-a'], [202, 'set-b'], [303, 'set-c']],
-      midline: [[101, 'set-b'], [202, 'set-c'], [303, 'set-a']],
-      strong: [[101, 'set-c'], [202, 'set-a'], [303, 'set-b']],
+      rookie: [[101, 'set-a'], [202, 'set-b']],
+      midline: [[101, 'set-b'], [202, 'set-c'], [303, 'set-a'], [101, 'set-c']],
+      strong: [[101, 'set-c'], [202, 'set-a'], [303, 'set-b'], [101, 'set-a'], [202, 'set-b'], [303, 'set-c']],
     },
-    // Configurable host-level tiebreak rule (frozen maze-tanks-1.1.0 core untouched).
     scoring: {
       primary: 'roundWins',
       tiebreak: ['kills', '-deaths', 'survival'],
-      note: '主机侧可配置决胜顺序（不修改冻结引擎）：先比 7 回合胜场数，同分再依次比击杀数、少阵亡、存活回合数；鼓励主动击杀、遏制消极蹲角。',
+      note: '整局先比 7 回合胜场数，同分依次比击杀数、少阵亡、存活回合数；引擎层单回合 2250 ticks 超时也会由存活者中本回合击杀最多者直接获胜。',
     },
   },
 };
@@ -140,13 +141,13 @@ const VARIANTS = {
 function makePolicy(v) {
   const obj = {
     schema: 'cricket-arena/authoring-policy/3',
-    version: v.rules + '/guided-v1.1',
+    version: v.rules + '/' + (v.guidedVersion || 'guided-v1.1'),
     seats: v.seats,
     minIterationGames: v.minIterationGames,
     practice: {cap: v.practiceCap, seed: 11, size: v.maps[0]},
     iteration: {seed: 101, size: v.maps[1]},
     iterationSweep: {
-      games: v.seats === 2 ? 54 : 36,
+      games: v.iterationGames || (v.seats === 2 ? 54 : 36),
       latinSquare: v.latinSquare,
     },
     challenge: {
@@ -231,21 +232,36 @@ export function act(view, seat) {
 }
 \`\`\`
 
-## 观察对象 \`view\` 字段
+## 观察对象 \`view\` 字段（全图完全信息，无战争迷雾）
 
-- \`view.tick\`, \`view.round\`, \`view.roundTick\`, \`view.scores\`（各席累计回合胜场数组）
-- \`view.me\`：\`{ seat, alive, x, y, heading, dirX, dirY, vx, vy, cooldown, weapon, charges, bulletsOut, gatlingLeft, shellId }\`
-  - **注意**：朝向字段是 \`me.heading\`（整数 \`0..4095\`，对应弧度 \`heading * 2*Math.PI / 4096\`），**不是** \`me.angle\`！
-- \`view.tanks\`：4 辆坦克数组（同 \`me\` 结构）
-- \`view.shots\`：在飞弹药 \`{ id, owner, kind, x, y, vx, vy, speed, radius, ttl, bounces, ownerSafe }\`
-- \`view.mines\`：已埋地雷 \`{ id, owner, x, y, radius, armed, armIn, ttl, ownerSafe }\`
-- \`view.crates\`：场上道具箱 \`{ id, cell, x, y, weapon }\`（weapon ∈ \`gatling/laser/frag/missile/mine\`）
-- \`view.maze\`：\`{ cols, rows, cell, walls, cellAt(x,y), cellCenter(cell), open(c,r,dir), distance(a,b) }\`（\`dir: 0=东, 1=南, 2=西, 3=北\`）
-- \`view.rules\`：完整规则常量（速度、转向角速度 \`tankTurn=52\`、最大同时子弹 \`maxBullets=5\`、反弹次数 \`bulletBounces=6\` 等）
+- **全局字段**：
+  - \`view.rulesVersion\`, \`view.seat\`, \`view.tick\`, \`view.round\`, \`view.roundsTotal\`（7）, \`view.roundTick\`（0..2250）, \`view.phase\`（\`'play'|'end'|'over'\`）
+  - \`view.scores\`：各席累计回合胜场数组；\`view.roundKills\`：本回合各席击杀数数组（超时决胜依据）
+- **\`view.me\` 与 \`view.tanks[0..3]\`**（按 seat 0..3 稳定排序）：
+  - \`seat, alive, x, y\`（世界像素单位，1 格 = \`cell = 60\`）
+  - \`heading\`（整数 \`0..4095\`，对应弧度 \`heading * 2*Math.PI / 4096\`；\`angle/dirX/dirY\` 为同源冗余便捷字段，瞄准扫描应以整数 \`heading\` 与 \`tankTurn=64\` 为准）
+  - \`vx, vy\`（上一 tick 实际位移，单位/tick）
+  - \`cooldown\`（\`0\` 时本拍即可开火；冷却在每 tick 末尾递减）
+  - \`weapon\`（\`null | 'gatling' | 'laser' | 'frag' | 'missile' | 'mine'\`）, \`charges\`, \`bulletsOut\`（在飞普通子弹数）
+  - \`gatlingLeft\`（加特林剩余连发数）, \`shellId\`（在飞破片母弹 id，非 0 时按 \`fire\` 引爆且不可射普通弹）, \`laserCharge\`（激光蓄力剩余拍数 \`0..18\`，\`>0\` 时本车锁定不能移动/转向）
+  - \`score\`, \`roundKills\`
+- **\`view.shots\`**（在飞弹药）：
+  - \`{ id, kind, owner, x, y, vx, vy, heading, speed, radius, ttl, age, ownerSafe, target, bouncesLeft }\`
+  - **关键字段**：
+    - \`bouncesLeft\`：**所有弹种均有界反弹**（\`>= 0\`；\`0\` 表示下一次碰墙即被吸收/销毁，\`-1\` 仅作兼容保留）
+    - \`ownerSafe\`：普通/加特林/破片/导弹刚出膛时为 \`true\`，弹体离开炮主 \`OBB + r + tankSpeed + 0.5\` 后变为 \`false\`（之后撞回自己会自爆！）
+    - \`target\`：导弹当前锁定的敌方席位号（未锁定或非导弹为 \`-1\`）
+- **\`view.chargeBeams\`**（正在蓄力的激光预警射线，全场可见！）：
+  - \`[{ owner, points: [x0,y0,x1,y1,...], fireIn }]\`（\`fireIn\` 从 \`18\` 倒数到 \`1\`，下拍归零瞬间沿该折线爆发杀伤光束）
+- **\`view.beams\`**：已激发激光的视觉余晖 \`[{ owner, points, ttl }]\`
+- **\`view.mines\`**：\`{ id, owner, x, y, radius, armed, armIn, ttl, ownerSafe }\`（\`armIn === 0\` 后进入触发状态）
+- **\`view.crates\`**：\`{ id, weapon, x, y, radius, cell }\`（按地图对称轴成对/成四同武器刷新）
+- **\`view.maze\`**：\`{ cols, rows, cell, wallThickness, symmetry, v, h, walls, cellAt(x,y), cellCenter(cell), open(c,r,dir), distance(a,b) }\`（\`dir: 0=东, 1=南, 2=西, 3=北\`；\`walls\` 为 \`[x0,y0,x1,y1]\` 数组）
+- **\`view.rules\`**：完整只读规则常量表
 
-## 禁用项
+## 禁用项（静态扫描覆盖整份文件，包括注释！）
 
-沙箱静态检查禁止 \`import/require/process/eval/Date/performance/setTimeout/fetch/globalThis/async/await/Promise/Function/arguments\`；源码上限 65,536 字节。确定性随机请直接调用 \`Math.random()\`（已由每席独立播种）。
+沙箱静态检查禁止 \`import/require/process/eval/Date/performance/setTimeout/setInterval/queueMicrotask/fetch/XMLHttpRequest/WebSocket/localStorage/indexedDB/Worker/globalThis/async/await/Promise/Function/arguments\`；**注意：注释里出现这些词也会触发拦截**（\`check-bot.mjs\` 会报精确行号）。源码上限 65,536 字节。确定性随机请直接调用 \`Math.random()\`（已由每席独立播种）。
 ` : `# Bot API — ${v.title}
 
 ## 导出协议（同步全局函数 \`decide(state)\`）
@@ -308,15 +324,22 @@ ${isBrawl ? `## 观察对象 \`state\` 字段（4 人乱斗 2.6.0，与 \`engine
 
   const rules = isMaze ? `# 规则说明 — ${v.title}
 
-- **赛制**：4 人自由混战（FFA），每局打满 **7 回合（rounds=7）**；每回合动态生成新迷宫（7–10 列 × 7–10 行，随机破除 30% 内部墙体形成环路），4 辆坦克随机分散出生。
-- **物理与弹道**：连续 2D 刚体 + OBB 碰撞，50 ticks/s；普通子弹最多反弹 **6 次**、存活 10 秒（500 ticks）、每车最多同时 5 发；**子弹会击杀发射者自己**（离开炮口保护期后反弹回身即自爆）。
-- **道具系统**：每回合 150 ticks 首次刷新道具箱，之后每 300 ticks 刷新，包含 5 种武器：\`gatling\`（20 发连射）、\`laser\`（12 格瞬发反弹激光）、\`frag\`（二次按火引爆 24 片破片）、\`missile\`（追踪导弹）、\`mine\`（3 颗延迟触发地雷）。
-- **单回合胜负**：仅剩 1 辆坦克存活并撑过 3 秒收尾期（\`postRoundTicks=150\`）即得 1 分；全灭或达到 3000 ticks 上限该回合平局（无人得分）。
-- **整局排名与反消极蹲角决胜（主机可配置策略）**：
-  - 冻结引擎 \`maze-tanks-1.1.0\` 逐字节保留不动；
-  - 整局按 **\`[回合胜场数, 击杀数, -阵亡数, 存活回合数]\`** 依次比较排名（配置在 \`bot-authoring/authoring-policy.json\` 的 \`scoring.tiebreak\`，主持方后续可直接调整权重而无需改引擎）。
-  - 公开陪练包含 1 名蹲角靶标（\`camper-bait\`）专门检验破防能力；另 8 名覆盖随机、追击、道具争夺、侧翼闪避与多跳反弹狙击。
-- **公开测量**：3 组独立种子池（\`set-a / set-b / set-c\`）× 3 公开种子（\`101 / 202 / 303\`）× 3 档陪练 × 4 席轮换 = **108 局**；留出 **36 局**。
+- **赛制**：4 人自由混战（FFA），每局打满 **7 回合（rounds=7）**；每回合动态生成 90° 旋转对称迷宫（7–10 列 × 7–10 行，破除 30% 内墙形成环路），4 辆坦克对称出生。
+- **物理与手感（1.2.0 公平竞技版）**：连续 2D 刚体 + OBB 碰撞（车体 \`26×20\`，炮管 \`17\`，50 ticks/s）；前进 \`2.7\` / 倒车 \`2.2\` / 转向 \`tankTurn=64\`（整除 4096，64 个规整离散朝向）；普通子弹速度 \`4.6\`、最多反弹 **6 次**、存活 **7 秒（350 ticks）**、每车最多同时 5 发；**子弹离开保护期后反弹回身会击杀发射者**。
+- **5 种道具武器（全部有界反弹、去随机轮盘、可反制）**：
+  - \`gatling\`：20 发高速连射（\`5.8\` 速、\`75\` ticks、**限 2 跳反弹**、确定性 \`±20\` 扇形扫射，无随机抖动）；
+  - \`laser\`：**蓄力 \`18\` ticks（0.36s）锁身并向全场公开红线预警（\`view.chargeBeams\`）**，蓄力结束沿折线瞬发杀伤光束（长度 \`480\` = 8 格、**限 4 跳反弹**；蓄力中被击毁则取消）；
+  - \`frag\`：母弹（\`4.0\` 速、限 3 跳），飞行 \`>= 10\` ticks 后二次按 \`fire\` 引爆出 **16 片**破片（\`4.0–7.0\` 速、\`40\` ticks、**限 1 跳反弹**）；
+  - \`missile\`：直飞 \`25\` ticks 后按迷宫 BFS 追踪最近**敌方**坦克（永不主动掉头锁定发射者），\`3.4\` 速、\`320\` ticks 寿命、**限 3 跳反弹**（第 4 次撞墙自毁，高水平走位可绕急弯骗撞墙甩掉）；
+  - \`mine\`：3 颗地雷，\`75\` ticks 激活、半径 \`10\`、存活 \`1500\` ticks。
+  - 道具箱从第 \`150\` ticks 起每 \`300\` ticks 按地图旋转对称同武器成组刷新（每车上限 2 箱）。
+- **单回合胜负与超时决胜**：
+  - 仅剩 1 辆存活并撑过 \`150\` ticks 收尾期得 1 分；全灭平局。
+  - 达到 **\`2250\` ticks（45 秒）**上限时，**存活坦克中本回合击杀数（\`roundKills\`）唯一最多者直接获胜**（\`reason: 'timeout-kills'\`），并列则平局（\`timeout\`）。
+- **整局排名**：先比 7 回合胜场数，同分再依次比 \`[击杀数, -阵亡数, 存活回合数]\`。
+- **公开测量与陪练梯队（9 陪练全梯度）**：
+  - 入门：\`random / crawler / camper-bait\`；中位线：\`hunter / iron-guard / prism-arc\`；强敌：\`ricochet / vortex-sniper / phantom-step\`；
+  - 公开挑战 **108 局**（3 档 × 3 种子 × 3 组别 × 4 席），留出 **36 局**；\`iteration\` 为 **48 局强档加权分层**（强档 24 局，显著压低强敌方差）。
 ` : isBrawl ? `# 规则说明 — ${v.title}
 
 - **赛制**：4 人坦克自由乱斗（登记原版内核 \`2.6.0\`），单局上限 **600 ticks**。
@@ -335,17 +358,56 @@ ${isBrawl ? `## 观察对象 \`state\` 字段（4 人乱斗 2.6.0，与 \`engine
 - **评分**：单批次同 \`(seed, map, opponent)\` 交换 A/B 阵营打 2 局（胜 1、平 0.5、负 0）；全量公开挑战 **162 局**（9 对手 × 3 种子 × 3 地图 × 2 席），留出 **54 局**。
 `;
 
-  const tankGeometry = isMaze ? `## 推荐 5 步迭代主线（迷宫坦克）
+  const tankGeometry = isMaze ? `## 精确物理与工程规格（读完不必反推引擎！）
 
-1. **导航与脱困**：用 \`view.maze.distance\` / \`open\` 寻路，避免贴墙卡角或原地打转。
-2. **安全射击与防自爆**：发射前沿 \`heading\` 做射线/多跳反弹预演，避免近墙自弹回杀；优先压低 \`feedback\` 中的「每局(7回合)均自爆」（含 \`bullet/gatling/laser/missile/mine/frag\` 武器细分）。
-3. **弹道躲避**：预测场上 \`shots\`（含反弹）与 \`mines\` 未来轨迹，横移/后撤避险。
-4. **道具策略**：区分 5 种武器价值（\`laser\` 瞬发斩杀、\`gatling\` 走廊封锁、\`missile\` 绕墙追踪、\`frag\` 手动二次引爆、\`mine\` 路口封锁），避免无收益硬冲道具。
-5. **残局收割与压制**：记住整局决胜顺序为 \`[回合胜场, 击杀, -阵亡, 存活回合]\`，面对蹲角目标敢于用反弹角或导弹破防，避免无谓超时平局。
+### 1. 每 Tick 精确结算管线（\`engine.js:step\`）
 
-## 噪声提示
+1. **坦克转向 + 移动**（\`laserCharge > 0\` 时锁死不能转也不能动）：先按 \`turn\` 更新 \`heading = (heading ± 64) & 4095\` 并解墙碰；再按 \`move\` 分 2 个半步前进（\`2.7\`）或倒车（\`-2.2\`）并解墙碰；最后解车-车 OBB 碰撞。
+2. **已有弹药移动**：\`age++\`；导弹若 \`age >= 25\` 先按迷宫 BFS 转向（\`±64\`）；连续碰撞 \`moveShot\`（同时刻 \`t\` 相等时**先判坦克命中，再判墙反弹**）；若 \`bounces === 0\` 碰墙即吸收触发 \`fizzle\`；随后检查 \`ownerSafe\` 解除条件与 \`ttl--\`（破片母弹到期自动炸裂）。
+3. **开火结算（转向与开火可同拍合并！）**：由于第 1 步先更新了 \`heading\`，\`|hdiff| <= 64\` 时可在本拍同时输出转向 + \`fire:true\`，子弹按转向后的新朝向发射。激光按下 \`fire\` 后进入 \`laserCharge = 18\` 倒计时，归零当拍激发。开火冷却 \`cooldown\` 在本步末尾递减（\`act\` 看到 \`cooldown === 0\` 即可本拍开火）。
+4. **地雷**：\`ttl--\`、\`armIn--\`、离开后解除 \`safe\`，激活雷判定触发。
+5. **道具箱**：拾取判定（\`weapon === null && burst === 0 && !shellId\`）→ 周期对称刷新（\`150, 450, 750...\`）。
+6. **同时死亡结算** → **7. 生成 \`chargeBeams\` 预警线与更新 \`beams\`** → **8. 回合流转**（存活 ≤ 1 进入 150 ticks 收尾；达到 \`2250\` ticks 按存活者 \`roundKills\` 唯一最高者胜）。
 
-\`--sweep version\`（12 局）95% 噪声带约 **±25–29 分**，仅作快速冒烟检查；任何策略取舍请用 \`--sweep iteration\`（36 局）或 \`--sweep full\`（108 局）配合 \`compare.mjs\` 判断。
+### 2. 朝向量化与 OBB 精确碰撞公式
+
+- **朝向量化**：\`heading ∈ [0..4095]\`，\`tankTurn = 64\` 整除 \`4096\`。原地转向可达角度集合严格为 \`(heading + k * 64) & 4095\`（共 64 档，每档 \`5.625°\`），瞄准扫描直接按 \`64\` 步进即可零抖动对齐。
+- **OBB 碰撞体积**：车体为 \`26 × 20\`（半长 \`HL = 13\`，半宽 \`HW = 10\`），炮口距车心 \`barrelLength = 17\`。引擎 \`sweepObb\` 将旋转矩形在局部坐标系下外扩为 \`(HL + r) × (HW + r)\` 做射线盒交：
+
+\`\`\`js
+// 与 engine/maze/engine/physics.js 完全一致的局部坐标 OBB 命中检测
+function pointHitsTankOBB(px, py, r, tank) {
+  const rx = px - tank.x, ry = py - tank.y;
+  const lx = rx * tank.dirX + ry * tank.dirY;
+  const ly = -rx * tank.dirY + ry * tank.dirX;
+  return Math.abs(lx) <= 13 + r && Math.abs(ly) <= 10 + r;
+}
+\`\`\`
+
+### 3. 完整弹种与武器参数总表（\`maze-tanks-1.2.0\`）
+
+| 弹种 \`kind\` | 速度 | 半径 \`r\` | 寿命 \`ttl\` | 最大反弹 \`bouncesLeft\` | \`ownerSafe\` / 特殊机制 |
+|---|---:|---:|---:|---:|---|
+| \`bullet\` | \`4.6\` | \`3.2\` | \`350\` | \`6\`（第 7 撞吸收） | 离开 \`OBB + r + 3.2\` 后解除；每车最多 5 发 |
+| \`gatling\` | \`5.8\` | \`2.0\` | \`75\` | \`2\`（第 3 撞吸收） | 20 发每 3 tick 一发；确定性扇形 \`±20\` 摆动 |
+| \`laser\` | 瞬发 | \`1.5\` | 蓄力 \`18\` | \`4\`（长 \`480\`） | 蓄力期间锁身并在 \`view.chargeBeams\` 公开预警红线；前 \`21\` 单位免疫发射者 |
+| \`frag\` | \`4.0\` | \`5.0\` | \`200\` | \`3\` | 飞行 \`>=10\` tick 后二次按 \`fire\` 引爆（期间不可射普通弹） |
+| \`piece\` | \`4.0–7.0\` | \`1.6\` | \`40\` | \`1\`（第 2 撞吸收） | 破片母弹炸出 \`16\` 片，\`ownerSafe: false\` |
+| \`missile\` | \`3.4\` | \`4.0\` | \`320\` | \`3\`（第 4 撞销毁） | 直飞 \`25\` tick 后按 BFS 锁最近**敌方**（永不主动锁主人）；可绕急弯骗撞墙销毁 |
+| \`mine\` | \`0\` | \`10.0\` | \`1500\` | — | 3 颗；\`75\` tick 激活；离开后可伤己 |
+
+## 推荐 5 步迭代主线（迷宫坦克）
+
+1. **导航与内环站位**：用 \`view.maze.distance\` / \`open\` 寻路，开局避免滞留外环死胡同，优先抢占多出口交叉路口。
+2. **精确 OBB 闪避与激光/导弹反制**：预测场上 \`shots\`（尊重 \`bouncesLeft\` 与 \`ttl\`）、\`view.chargeBeams\`（看到激光红线 18 tick 内横移撤出射线！）与 \`mines\`；被导弹追击时优先拉急弯骗其撞满 3 次销毁。
+3. **安全射击与多跳反弹瞄准**：按 \`64\` 整数步进扫描可达朝向 + 提前量修正；发射前验证自弹折返可逃生（参考 \`feedback\` 的自爆与死因归因）。
+4. **道具策略**：区分 5 种武器节奏，激光蓄力前确保自身处于安全掩体/预判封死对手走位，破片母弹远离自己再引爆。
+5. **残局主动压制**：回合 \`2250\` ticks 超时按存活者 \`roundKills\` 决胜，整局按 \`[胜场, 击杀, -阵亡, 存活回合]\` 排名，领先或相持时果断压上拿击杀。
+
+## 诊断工具与噪声提示
+
+- **快速定位死因**：\`node tools/feedback.mjs --entry <作品>\` 已内置**敌杀死因归因（按武器 + 直射/1跳/2+跳）与每存活千拍开火率**；单局逐杀复盘直接跑 \`node tools/inspect-replay.mjs --replay <path> --kills --seat <S>\`。
+- **噪声提示**：\`--sweep version\`（12 局，强档仅 4 局）95% 噪声带约 **±25–29 分**，**严禁用于版本优劣取舍**；迭代决策请跑 \`--sweep iteration\`（48 局，强档已加倍至 24 局）配合 \`compare.mjs\`，最终以 \`--sweep full\`（108 局）与 \`holdout\`（36 局）为准。
 ` : `## 核心战斗几何与结算顺序（读完少踩 80% 坑！）
 
 ### 1. 偏置炮口（Corner Muzzle）与 +1 单向射击位

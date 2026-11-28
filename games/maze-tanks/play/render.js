@@ -92,6 +92,20 @@ export class Renderer {
       ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
     }
 
+    // laser charge telegraphs
+    for (const b of state.chargeBeams || []) {
+      if (!b.pts || b.pts.length < 4) continue;
+      ctx.save();
+      ctx.setLineDash([5, 4]);
+      ctx.globalAlpha = 0.55;
+      ctx.strokeStyle = '#ff2a55';
+      ctx.lineWidth = 1.5; ctx.lineJoin = 'round';
+      ctx.beginPath(); ctx.moveTo(b.pts[0], b.pts[1]);
+      for (let k = 2; k < b.pts.length; k += 2) ctx.lineTo(b.pts[k], b.pts[k + 1]);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // laser beams
     for (const b of state.beams) {
       ctx.globalAlpha = Math.min(1, b.ttl / RULES.laserShowTicks + 0.2);

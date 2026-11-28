@@ -5,7 +5,7 @@
 // Bump RULES_VERSION whenever anything here or in the simulation changes
 // behaviour: replays record it and refuse to replay under a different version.
 
-export const RULES_VERSION = 'maze-tanks-1.1.0';
+export const RULES_VERSION = 'maze-tanks-1.2.0';
 
 export const RULES = Object.freeze({
   tps: 50,
@@ -23,17 +23,17 @@ export const RULES = Object.freeze({
   extraWallRemoval: 0.30,    // fraction of remaining inner walls knocked out after the spanning pass
 
   // --- tank ---
-  tankLength: 28,            // hitbox along the barrel direction
-  tankWidth: 22,             // hitbox across
-  barrelLength: 18,          // distance from tank centre to muzzle
+  tankLength: 26,            // hitbox along the barrel direction
+  tankWidth: 20,             // hitbox across
+  barrelLength: 17,          // distance from tank centre to muzzle
   tankSpeed: 2.7,            // units / tick forward  (= 2.25 cells/s)
-  tankReverseSpeed: 1.9,     // units / tick backward
-  tankTurn: 52,              // heading units / tick  (~229 deg/s)
+  tankReverseSpeed: 2.2,     // units / tick backward
+  tankTurn: 64,              // heading units / tick  (exact divisor of 4096 -> 64 crisp angles, ~281 deg/s)
 
   // --- normal gun ---
   bulletSpeed: 4.6,
   bulletRadius: 3.2,
-  bulletLife: 500,           // ticks (10 s)
+  bulletLife: 350,           // ticks (7 s, ~27 cells travel)
   bulletBounces: 6,          // wall bounces a normal bullet survives; the next wall contact absorbs it
   maxBullets: 5,             // live normal bullets per tank
   fireCooldown: 8,           // ticks between any two shots of the same tank
@@ -49,28 +49,34 @@ export const RULES = Object.freeze({
   gatlingInterval: 3,
   gatlingSpeed: 5.8,
   gatlingRadius: 2,
-  gatlingLife: 110,
-  gatlingSpread: 48,         // +/- heading units of random jitter
+  gatlingLife: 75,           // ticks (1.5 s, ~7.2 cells)
+  gatlingBounces: 2,         // wall bounces survived; 3rd wall contact absorbs it
+  gatlingSpread: 20,         // +/- heading units of deterministic fan sweep
 
-  laserLength: 720,          // total ray length (12 cells)
+  laserChargeTicks: 18,      // 0.36 s telegraph lock-on before firing (beam preview visible to all)
+  laserLength: 480,          // total ray length (8 cells)
+  laserBounces: 4,           // max wall reflections along the beam
   laserRadius: 1.5,
   laserShowTicks: 20,        // purely visual afterglow
 
   fragSpeed: 4.0,
   fragRadius: 5,
   fragLife: 200,             // shell auto-detonates when this runs out
+  fragBounces: 3,            // mother shell wall bounce cap
   fragArmTicks: 10,          // shell must be this old before a 2nd fire press detonates it
-  fragPieces: 24,
+  fragPieces: 16,
   fragPieceRadius: 1.6,
   fragPieceSpeedMin: 4.0,
   fragPieceSpeedMax: 7.0,
   fragPieceLife: 40,
+  fragPieceBounces: 1,       // shrapnel survives 1 wall bounce; 2nd wall contact absorbs it
 
-  missileSpeed: 4.2,
+  missileSpeed: 3.4,
   missileRadius: 4,
-  missileLife: 600,
+  missileLife: 320,          // ticks (6.4 s)
+  missileBounces: 3,         // 4th wall contact destroys the missile (can be baited into walls)
   missileStraightTicks: 25,  // flies straight before homing starts
-  missileOwnerSafeTicks: 150,// will not choose its owner as target before this age
+  missileOwnerSafeTicks: 150,// legacy field kept for compatibility; homing never actively targets owner
   missileTurn: 64,           // heading units / tick
 
   mineCharges: 3,
@@ -79,7 +85,7 @@ export const RULES = Object.freeze({
   mineLife: 1500,
 
   // --- round / match ---
-  roundMaxTicks: 3000,       // 60 s; then the round is a draw
+  roundMaxTicks: 2250,       // 45 s; alive survivor with most round kills wins (tie -> draw)
   postRoundTicks: 150,       // 3 s of play after the last-man-standing moment
   drawTailTicks: 60,         // when nobody is left alive, the round still runs this long (1.2 s) before ending as a draw
   defaultRounds: 7,

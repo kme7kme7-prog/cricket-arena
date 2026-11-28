@@ -68,11 +68,23 @@ export function analyzeGames(games, cfg = {}) {
   const fps = games.map(g => g.fp).filter(Boolean);
   const fpAvg = key => avg(fps.map(f => f[key]).filter(v => typeof v === 'number' && Number.isFinite(v)));
   const selfByWeapon = {};
+  const killedByWeapon = {};
+  const killedByBounce = {direct: 0, b1: 0, b2p: 0};
   for (const f of fps) {
     if (f.selfByWeapon && typeof f.selfByWeapon === 'object') {
       for (const [w, n] of Object.entries(f.selfByWeapon)) {
         if (typeof n === 'number' && n > 0) selfByWeapon[w] = (selfByWeapon[w] || 0) + n;
       }
+    }
+    if (f.killedByWeapon && typeof f.killedByWeapon === 'object') {
+      for (const [w, n] of Object.entries(f.killedByWeapon)) {
+        if (typeof n === 'number' && n > 0) killedByWeapon[w] = (killedByWeapon[w] || 0) + n;
+      }
+    }
+    if (f.killedByBounce && typeof f.killedByBounce === 'object') {
+      killedByBounce.direct += f.killedByBounce.direct || 0;
+      killedByBounce.b1 += f.killedByBounce.b1 || 0;
+      killedByBounce.b2p += f.killedByBounce.b2p || 0;
     }
   }
   const worstLoss = games.filter(g => !g.won).sort((a, b) => (a.rate - b.rate) || (a.turns - b.turns))[0] || null;
@@ -83,6 +95,7 @@ export function analyzeGames(games, cfg = {}) {
     behavior: {
       sample: fps.length,
       fireRate: fpAvg('fireRate'),
+      firesPer1k: fpAvg('firesPer1k'),
       moveRate: fpAvg('moveRate'),
       kills: fpAvg('kills'),
       deaths: fpAvg('deaths'),
@@ -92,7 +105,10 @@ export function analyzeGames(games, cfg = {}) {
       bounceKills: fpAvg('bounceKills'),
       selfDeaths: fpAvg('selfDeaths'),
       selfByWeapon,
+      killedByWeapon,
+      killedByBounce,
       timeoutRounds: fpAvg('timeoutRounds'),
+      timeoutKillWins: fpAvg('timeoutKillWins'),
     },
     worstLoss,
   };
@@ -129,7 +145,16 @@ export function narrate(games, cfg = {}, pre = null) {
       parts.push(unit + '自爆 ' + b.selfDeaths.toFixed(2) + (wb ? '（累计 ' + wb + '）' : ''));
     }
     if (b.timeoutRounds !== null && b.timeoutRounds > 0) parts.push(unit + '超时平局回合 ' + b.timeoutRounds.toFixed(2));
+    if (b.timeoutKillWins !== null && b.timeoutKillWins > 0) parts.push(unit + '超时击杀胜 ' + b.timeoutKillWins.toFixed(2));
+    if (b.firesPer1k !== null) parts.push('每存活千拍开火 ' + b.firesPer1k.toFixed(1));
     if (parts.length) lines.push('  · 行为指纹（' + b.sample + ' 局回放）：' + parts.join('，'));
+    const kw = Object.entries(b.killedByWeapon || {}).sort((x, y) => y[1] - x[1]).map(([k, v]) => k + '=' + v).join(', ');
+    const kb = b.killedByBounce || {};
+    const kbTotal = (kb.direct || 0) + (kb.b1 || 0) + (kb.b2p || 0);
+    if (kw || kbTotal > 0) {
+      lines.push('  · 敌杀死因归因（累计）：武器 ' + (kw || '-') +
+        (kbTotal > 0 ? ' | 跳数 直射=' + kb.direct + ', 1跳=' + kb.b1 + ', 2+跳=' + kb.b2p : ''));
+    }
   }
   const weakRivals = Object.entries(a.byRival)
     .filter(([, v]) => v.games >= 2 && v.rate !== null)
@@ -153,7 +178,8 @@ export function narrate(games, cfg = {}, pre = null) {
     lines.push('  · 定向回归：node tools/evaluate.mjs --entry <作品> --stage challenge --focus ' + focus);
   }
   if (a.worstLoss?.replay) {
-    lines.push('  · 抽查最差败局：node tools/inspect-replay.mjs --replay ' + a.worstLoss.replay + ' --turn ' + Math.max(0, Math.floor((a.worstLoss.turns || 60) / 2)) + ' --seat ' + a.worstLoss.seat);
+    const extra = typeof D.killSummary === 'function' ? ' --kills' : (' --turn ' + Math.max(0, Math.floor((a.worstLoss.turns || 60) / 2)));
+    lines.push('  · 抽查最差败局：node tools/inspect-replay.mjs --replay ' + a.worstLoss.replay + extra + ' --seat ' + a.worstLoss.seat);
   }
   return lines;
 }

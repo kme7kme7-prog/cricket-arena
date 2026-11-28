@@ -20,10 +20,10 @@ const GAME = path.join(__dirname, '..');
 const ROSTER_FILE = path.join(__dirname, 'roster.json');
 const WORKER = path.join(__dirname, 'worker.mjs');
 
-const RULES_VERSION = 'maze-tanks-1.1.0';
+const RULES_VERSION = 'maze-tanks-1.2.0';
 const MODES = {
-  duel: {id: 'duel', name: '1v1 对决', players: 2, rounds: 7, rules: 'cricket-arena/maze-tanks-1.1.0/duel'},
-  ffa: {id: 'ffa', name: '四人乱斗', players: 4, rounds: 7, rules: 'cricket-arena/maze-tanks-1.1.0/ffa'},
+  duel: {id: 'duel', name: '1v1 对决', players: 2, rounds: 7, rules: 'cricket-arena/maze-tanks-1.2.0/duel'},
+  ffa: {id: 'ffa', name: '四人乱斗', players: 4, rounds: 7, rules: 'cricket-arena/maze-tanks-1.2.0/ffa'},
 };
 const KEEP_REPLAYS = 600;   // 最近这么多局保留回放（每局约 8 KB）
 const KEEP_MATCHES = 5000;  // 摘要上限

@@ -1,29 +1,13 @@
 {
-  "note": "Maze Tanks 选手库。file 相对于 games/maze-tanks/。sha256 在加载时实测，不在这里登记。",
+  "note": "Maze Tanks 陪练与基准选手库（正式参赛模型将以独立条目登记）。file 相对于 games/maze-tanks/。sha256 在加载时实测，不在这里登记。",
   "bots": [
     {
-      "id": "swe2-dodge",
-      "file": "bots/swe2-dodge.mjs",
-      "name": "SWE-2",
-      "title": "两层闪避弹道师",
-      "style": "9×9 两层动作搜索躲子弹 + 反弹折线预测 + 被导弹锁定时贴车转移锁定（Full 91.5% / Holdout 93.5%）。",
-      "tier": "参赛"
-    },
-    {
-      "id": "swe2flash-dodge",
-      "file": "bots/swe2flash-dodge.mjs",
-      "name": "SWE-2 Flash",
-      "title": "逐拍预演射手",
-      "style": "逐拍弹道威胁表 + 9 动作躲避 + 停车多跳反弹瞄准 + 残局补枪（Full 72.4% / Holdout 72.7%）。",
-      "tier": "参赛"
-    },
-    {
-      "id": "swe21-dodge",
-      "file": "bots/swe21-dodge.mjs",
-      "name": "SWE-2.1",
-      "title": "稳健控场者",
-      "style": "低自爆（0.49/局）安全射击 + 实时闪避 + BFS 寻路与道具争夺（Full 71.1% / Holdout 69.0%）。",
-      "tier": "参赛"
+      "id": "phantom-step",
+      "file": "bots/phantom-step.mjs",
+      "name": "Phantom",
+      "title": "幻影二段",
+      "style": "9×9 两层动作搜索扭子弹 + 多跳反弹提前量瞄准 + BFS 控距风筝。",
+      "tier": "强"
     },
     {
       "id": "ricochet",
@@ -32,6 +16,22 @@
       "title": "弹道师",
       "style": "算尽反弹：模拟最多 4 次反弹的弹道，打得中、不伤己才开火；推演 9 种走法躲子弹，和对手保持两格距离。",
       "tier": "强"
+    },
+    {
+      "id": "prism-arc",
+      "file": "bots/prism-arc.mjs",
+      "name": "Prism",
+      "title": "棱镜弹道",
+      "style": "逐拍弹道威胁表 + 9 动作闪避 + 停步多跳反弹瞄准与残局补枪。",
+      "tier": "中+"
+    },
+    {
+      "id": "iron-guard",
+      "file": "bots/iron-guard.mjs",
+      "name": "IronGuard",
+      "title": "稳健哨兵",
+      "style": "低自爆安全射击 + 实时反射躲避 + 开局抢占内环多出口路口。",
+      "tier": "中+"
     },
     {
       "id": "hunter",

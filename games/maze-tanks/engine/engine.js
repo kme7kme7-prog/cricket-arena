@@ -39,6 +39,7 @@ export function createMatch(config) {
     endTimer: 0,
     allDead: false,         // everyone died: the round is decided (draw), only the tail is left
     scores: new Array(cfg.players).fill(0),
+    roundKills: new Array(cfg.players).fill(0),
     roundResults: [],
     over: false,
     winner: null,
@@ -48,6 +49,7 @@ export function createMatch(config) {
     mines: [],
     crates: [],
     beams: [],
+    chargeBeams: [],
     nextId: 1,
     nextCrateTick: 0,
     events: [],
@@ -62,6 +64,7 @@ function startRound(state) {
   state.phase = 'play';
   state.endTimer = 0;
   state.allDead = false;
+  state.roundKills = new Array(state.config.players).fill(0);
   const maze = generateMaze(state.rng, R, state.config.players);
   state.maze = maze;
   const spawns = chooseSpawns(state.rng, maze, state.config.players);
@@ -77,12 +80,14 @@ function startRound(state) {
       burst: 0,          // gatling shots still to fire
       burstNext: 0,
       shellId: 0,        // live frag shell waiting for detonation (0 = none)
+      laserCharge: 0,    // ticks remaining while telegraphing a locked laser shot
     };
   });
   state.shots = [];
   state.mines = [];
   state.crates = [];
   state.beams = [];
+  state.chargeBeams = [];
   state.nextCrateTick = R.crateFirstTick;
   state.events.push({ type: 'roundStart', round: state.round, cols: maze.cols, rows: maze.rows });
 }
@@ -154,7 +159,7 @@ export function step(state, actions) {
   const start = tanks.map((t) => [t.x, t.y, t.heading]);
   for (let i = 0; i < n; i++) {
     const t = tanks[i];
-    if (!t.alive) { t.vx = 0; t.vy = 0; continue; }
+    if (!t.alive || t.laserCharge > 0) { t.vx = 0; t.vy = 0; continue; }
     const a = acts[i];
     const ox = t.x, oy = t.y;
     if (a & ACT.LEFT) t.heading = (t.heading - R.tankTurn) & ANG_MASK;
@@ -230,13 +235,25 @@ export function step(state, actions) {
   state.shots = survivors;
 
   // 3. firing
+  const GATLING_FAN = [0, 0.5, -0.5, 1, -1, 0.3, -0.3, 0.8, -0.8, 0.2];
   for (let i = 0; i < n; i++) {
     const t = tanks[i];
     if (!t.alive) continue;
     const fire = (acts[i] & ACT.FIRE) !== 0;
+    if (t.laserCharge > 0) {
+      t.laserCharge--;
+      if (t.laserCharge === 0) {
+        fireLaser(state, t, kills);
+        t.weapon = null; t.charges = 0;
+        t.cooldown = R.fireCooldown;
+      }
+      continue;
+    }
     if (t.burst > 0) {
       if (state.roundTick >= t.burstNext) {
-        const h = (t.heading + rngInt(state.rng, -R.gatlingSpread, R.gatlingSpread)) & ANG_MASK;
+        const idx = R.gatlingShots - t.burst;
+        const spreadOff = Math.round(GATLING_FAN[idx % GATLING_FAN.length] * R.gatlingSpread);
+        const h = (t.heading + spreadOff) & ANG_MASK;
         launch(state, t, 'gatling', h, R.gatlingSpeed, R.gatlingRadius, R.gatlingLife, kills);
         t.burst--;
         t.burstNext = state.roundTick + R.gatlingInterval;
@@ -271,9 +288,14 @@ export function step(state, actions) {
       t.cooldown = 0;
       continue;
     } else if (w === 'laser') {
-      fireLaser(state, t, kills);
-      t.weapon = null; t.charges = 0;
-      t.cooldown = R.fireCooldown;
+      if (R.laserChargeTicks > 0) {
+        t.laserCharge = R.laserChargeTicks;
+        state.events.push({ type: 'laserCharge', seat: t.seat, ticks: R.laserChargeTicks });
+      } else {
+        fireLaser(state, t, kills);
+        t.weapon = null; t.charges = 0;
+        t.cooldown = R.fireCooldown;
+      }
     } else if (w === 'frag') {
       const s = launch(state, t, 'frag', t.heading, R.fragSpeed, R.fragRadius, R.fragLife, kills);
       t.weapon = null; t.charges = 0;
@@ -350,14 +372,21 @@ export function step(state, actions) {
     const t = tanks[k.victim];
     if (!t.alive) continue;
     t.alive = false;
-    t.vx = 0; t.vy = 0; t.burst = 0;
+    t.vx = 0; t.vy = 0; t.burst = 0; t.laserCharge = 0;
+    if (k.killer !== k.victim && state.roundKills) state.roundKills[k.killer]++;
     state.events.push({ type: 'kill', victim: k.victim, killer: k.killer, weapon: k.weapon, bounces: k.bounces || 0, shot: k.shot || 0, x: t.x, y: t.y });
   }
 
-  // 7. visuals
+  // 7. visuals (beam afterglow + active laser charge telegraphs)
   if (state.beams.length) {
     for (const b of state.beams) b.ttl--;
     state.beams = state.beams.filter((b) => b.ttl > 0);
+  }
+  state.chargeBeams = [];
+  for (const t of tanks) {
+    if (t.alive && t.laserCharge > 0) {
+      state.chargeBeams.push({ owner: t.seat, pts: previewLaser(state, t), fireIn: t.laserCharge });
+    }
   }
 
   // 8. round flow
@@ -365,7 +394,17 @@ export function step(state, actions) {
   for (const t of tanks) if (t.alive) { alive++; last = t.seat; }
   if (state.phase === 'play') {
     if (alive <= 1) { state.phase = 'end'; state.endTimer = R.postRoundTicks; }
-    else if (state.roundTick >= R.roundMaxTicks) finishRound(state, null, 'timeout');
+    else if (state.roundTick >= R.roundMaxTicks) {
+      // Timeout tiebreak: unique alive tank with the most round kills wins; otherwise draw.
+      let bestK = -1, leader = null;
+      for (const t of tanks) {
+        if (!t.alive) continue;
+        const rk = state.roundKills ? state.roundKills[t.seat] : 0;
+        if (rk > bestK) { bestK = rk; leader = t.seat; }
+        else if (rk === bestK) leader = null;
+      }
+      finishRound(state, leader, leader !== null ? 'timeout-kills' : 'timeout');
+    }
   }
   if (state.phase === 'end') {
     state.endTimer--;
@@ -456,9 +495,18 @@ function moveShot(state, s, dist, immune, pts) {
   return -1;
 }
 
+function bouncesForKind(kind) {
+  if (kind === 'bullet') return R.bulletBounces;
+  if (kind === 'gatling') return R.gatlingBounces;
+  if (kind === 'frag') return R.fragBounces;
+  if (kind === 'piece') return R.fragPieceBounces;
+  if (kind === 'missile') return R.missileBounces;
+  return -1;
+}
+
 /** Create a projectile at the tank centre and trace it out to the muzzle. */
 function launch(state, t, kind, h, speed, r, life, kills) {
-  const s = { id: state.nextId++, kind, owner: t.seat, x: t.x, y: t.y, h, speed, r, ttl: life, age: 0, safe: true, target: -1, bounces: kind === 'bullet' ? R.bulletBounces : -1, wb: 0 };
+  const s = { id: state.nextId++, kind, owner: t.seat, x: t.x, y: t.y, h, speed, r, ttl: life, age: 0, safe: true, target: -1, bounces: bouncesForKind(kind), wb: 0 };
   const victim = moveShot(state, s, R.barrelLength, t.seat, null);
   if (victim >= 0) { kills.push({ victim, killer: t.seat, weapon: kind, bounces: s.wb, shot: s.id }); return null; }
   if (s.spent) { state.events.push({ type: 'fizzle', id: s.id, x: s.x, y: s.y }); return null; }
@@ -478,25 +526,60 @@ function detonate(state, shell, out) {
   for (let k = 0; k < nP; k++) {
     const h = (((k * 4096) / nP | 0) + rngInt(state.rng, -40, 40)) & ANG_MASK;
     const sp = R.fragPieceSpeedMin + rngFloat(state.rng) * (R.fragPieceSpeedMax - R.fragPieceSpeedMin);
-    out.push({ id: state.nextId++, kind: 'piece', owner: shell.owner, x: shell.x, y: shell.y, h, speed: sp, r: R.fragPieceRadius, ttl: R.fragPieceLife, age: 0, safe: false, target: -1, bounces: -1, wb: 0 });
+    out.push({ id: state.nextId++, kind: 'piece', owner: shell.owner, x: shell.x, y: shell.y, h, speed: sp, r: R.fragPieceRadius, ttl: R.fragPieceLife, age: 0, safe: false, target: -1, bounces: R.fragPieceBounces, wb: 0 });
   }
   state.events.push({ type: 'fragBoom', id: shell.id, x: shell.x, y: shell.y });
 }
 
-function fireLaser(state, t, kills) {
-  const pts = [t.x, t.y];
-  const s = { x: t.x, y: t.y, h: t.heading, r: R.laserRadius, wb: 0 };
-  // owner is immune for the first stretch (while the beam leaves the hull)
-  const grace = R.barrelLength + 4;
-  let victim = moveShot(state, s, grace, t.seat, pts);
-  if (victim < 0) victim = moveShot(state, s, R.laserLength - grace, -1, pts);
-  if (victim >= 0) kills.push({ victim, killer: t.seat, weapon: 'laser', bounces: s.wb });
-  // collapse consecutive duplicate points
+function cleanPolyline(pts) {
   const clean = [pts[0], pts[1]];
   for (let k = 2; k < pts.length; k += 2) {
     if (pts[k] !== clean[clean.length - 2] || pts[k + 1] !== clean[clean.length - 1]) clean.push(pts[k], pts[k + 1]);
   }
-  state.beams.push({ owner: t.seat, pts: clean, ttl: R.laserShowTicks });
+  return clean;
+}
+
+/** Trace a wall-only laser preview polyline (ignoring tanks) for the charge telegraph. */
+function previewLaser(state, t) {
+  const pts = [t.x, t.y];
+  const walls = state.maze.walls;
+  const r = R.laserRadius;
+  let x = t.x, y = t.y, h = t.heading, remaining = R.laserLength, bouncesLeft = R.laserBounces;
+  for (let iter = 0; iter <= R.laserBounces + 2 && remaining > 1e-9; iter++) {
+    const dx = COS[h] * remaining, dy = SIN[h] * remaining;
+    const minx = (dx < 0 ? x + dx : x) - r, maxx = (dx < 0 ? x : x + dx) + r;
+    const miny = (dy < 0 ? y + dy : y) - r, maxy = (dy < 0 ? y : y + dy) + r;
+    let bestT = 2, bestAxis = 0;
+    for (let k = 0; k < walls.length; k++) {
+      const w = walls[k];
+      if (maxx < w[0] || minx > w[2] || maxy < w[1] || miny > w[3]) continue;
+      if (sweepBox(x, y, dx, dy, w[0] - r, w[1] - r, w[2] + r, w[3] + r)) {
+        if (hit.inside) continue;
+        if (hit.t < bestT) { bestT = hit.t; bestAxis = hit.axis; }
+        else if (hit.t === bestT && hit.axis !== bestAxis) bestAxis = 3;
+      }
+    }
+    if (bestT > 1) { x += dx; y += dy; pts.push(x, y); break; }
+    x += dx * bestT; y += dy * bestT; pts.push(x, y);
+    if (bouncesLeft === 0) break;
+    if (bouncesLeft > 0) bouncesLeft--;
+    if (bestAxis === 1) { x -= (dx > 0 ? 1e-7 : -1e-7); h = (HALF - h) & ANG_MASK; }
+    else if (bestAxis === 2) { y -= (dy > 0 ? 1e-7 : -1e-7); h = (-h) & ANG_MASK; }
+    else { x -= (dx > 0 ? 1e-7 : -1e-7); y -= (dy > 0 ? 1e-7 : -1e-7); h = (h + HALF) & ANG_MASK; }
+    remaining *= (1 - bestT);
+  }
+  return cleanPolyline(pts);
+}
+
+function fireLaser(state, t, kills) {
+  const pts = [t.x, t.y];
+  const s = { x: t.x, y: t.y, h: t.heading, r: R.laserRadius, bounces: R.laserBounces, wb: 0 };
+  // owner is immune for the first stretch (while the beam leaves the hull)
+  const grace = R.barrelLength + 4;
+  let victim = moveShot(state, s, grace, t.seat, pts);
+  if (victim < 0 && !s.spent) victim = moveShot(state, s, R.laserLength - grace, -1, pts);
+  if (victim >= 0) kills.push({ victim, killer: t.seat, weapon: 'laser', bounces: s.wb });
+  state.beams.push({ owner: t.seat, pts: cleanPolyline(pts), ttl: R.laserShowTicks });
   state.events.push({ type: 'laser', seat: t.seat });
 }
 
@@ -507,15 +590,14 @@ function steerMissile(state, s) {
   const N = maze.cols * maze.rows;
   const mc = cellOf(maze, s.x, s.y);
   let target = -1, bestD = Infinity, bestE = Infinity;
-  for (let pass = 0; pass < 2 && target < 0; pass++) {
-    for (const t of state.tanks) {
-      if (!t.alive) continue;
-      if (pass === 0 && t.seat === s.owner && s.age < R.missileOwnerSafeTicks) continue;
-      const d = D[mc * N + cellOf(maze, t.x, t.y)];
-      if (d < 0) continue;
-      const e = (t.x - s.x) * (t.x - s.x) + (t.y - s.y) * (t.y - s.y);
-      if (d < bestD || (d === bestD && e < bestE)) { bestD = d; bestE = e; target = t.seat; }
-    }
+  // Homing only targets enemies (never actively U-turns onto its launcher;
+  // direct self-collision after ownerSafe clears still kills).
+  for (const t of state.tanks) {
+    if (!t.alive || t.seat === s.owner) continue;
+    const d = D[mc * N + cellOf(maze, t.x, t.y)];
+    if (d < 0) continue;
+    const e = (t.x - s.x) * (t.x - s.x) + (t.y - s.y) * (t.y - s.y);
+    if (d < bestD || (d === bestD && e < bestE)) { bestD = d; bestE = e; target = t.seat; }
   }
   s.target = target;
   if (target < 0) return;
@@ -602,9 +684,10 @@ function tankView(state, t) {
     heading: t.heading, angle: t.heading * UNIT_TO_RAD, dirX: COS[t.heading], dirY: SIN[t.heading],
     vx: t.vx, vy: t.vy,
     cooldown: t.cooldown, weapon: t.weapon, charges: t.charges,
-    gatlingLeft: t.burst, shellId: t.shellId,
+    gatlingLeft: t.burst, shellId: t.shellId, laserCharge: t.laserCharge || 0,
     bulletsOut: countBullets(state, t.seat),
     score: state.scores[t.seat],
+    roundKills: state.roundKills ? state.roundKills[t.seat] : 0,
   };
 }
 
@@ -629,6 +712,7 @@ export function getView(state, seat) {
     roundTick: state.roundTick,
     phase: state.phase,
     scores: state.scores.slice(),
+    roundKills: state.roundKills ? state.roundKills.slice() : state.tanks.map(() => 0),
     me: tanks[seat],
     tanks,
     shots: state.shots.map((s) => ({
@@ -639,6 +723,7 @@ export function getView(state, seat) {
     mines: state.mines.map((m) => ({ id: m.id, owner: m.owner, x: m.x, y: m.y, radius: R.mineRadius, armed: m.armIn <= 0, armIn: m.armIn, ttl: m.ttl, ownerSafe: m.safe })),
     crates: state.crates.map((c) => ({ id: c.id, weapon: c.weapon, x: c.x, y: c.y, radius: R.crateRadius, cell: c.cell })),
     beams: state.beams.map((b) => ({ owner: b.owner, points: b.pts.slice(), ttl: b.ttl })),
+    chargeBeams: (state.chargeBeams || []).map((b) => ({ owner: b.owner, points: b.pts.slice(), fireIn: b.fireIn })),
     maze: mazeView(state.maze),
     rules: R,
   };

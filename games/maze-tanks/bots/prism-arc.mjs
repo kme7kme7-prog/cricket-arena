@@ -1,9 +1,5 @@
-// swe2flash-dodge v8 — Maze Tanks 4P FFA
-// v7 复盘：iteration 36局 74.1%（强敌回升 31.9 但入门掉到 90.3）——火力扩张
-// 对强敌有效、对入门反而降（更激进=更多无谓暴露）。超时平局 ~1.8/局仍是失分源。
-// v8：残局线 1500→1300 提前压上；无安全解时朝最近敌人大致方向 desperation 补枪
-// （自爆在残局可接受，平局才是真正失分）。
-export const name = 'swe2flash-dodge-v8';
+// prism-arc — midline+ tier: per-tick trajectory threat table, 9-action dodge, stationary multi-bounce aim.
+export const name = 'prism-arc';
 
 const U = (Math.PI * 2) / 4096;
 const HALF = 2048;

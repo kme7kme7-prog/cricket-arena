@@ -47,7 +47,9 @@ function customState({ cols = 6, rows = 4, vWalls = [], hWalls = [], tanks }) {
   const maze = { cols, rows, cell: RULES.cell, t: RULES.wallThickness, sym: 'none', v, h, walls: [] };
   maze.walls = buildWallRects(maze);
   st.maze = maze;
-  st.tanks = tanks.map((t, seat) => ({ seat, alive: true, x: t.x, y: t.y, heading: t.heading || 0, vx: 0, vy: 0, cooldown: 0, weapon: null, charges: 0, burst: 0, burstNext: 0, shellId: 0 }));
+  st.tanks = tanks.map((t, seat) => ({ seat, alive: true, x: t.x, y: t.y, heading: t.heading || 0, vx: 0, vy: 0, cooldown: 0, weapon: null, charges: 0, burst: 0, burstNext: 0, shellId: 0, laserCharge: 0 }));
+  st.roundKills = new Array(tanks.length).fill(0);
+  st.chargeBeams = [];
   st.nextCrateTick = 1e9; // no crates in unit tests
   return st;
 }
@@ -298,8 +300,8 @@ await test('hit detection: head-on shot hits at the predicted tick; near-miss mi
     }
     return -1;
   };
-  // centre 330, half-width 11, bullet radius 3.2 => contact when bullet x reaches 330 - 14.2
-  const expected = Math.ceil((330 - 11 - RULES.bulletRadius - 100) / RULES.bulletSpeed);
+  // centre 330, half-width HW, bullet radius 3.2 => contact when bullet x reaches 330 - (HW + r)
+  const expected = Math.ceil((330 - HW - RULES.bulletRadius - 100) / RULES.bulletSpeed);
   const t0 = hitTick(0);
   assert(t0 === expected, `head-on hit at tick ${t0}, expected ${expected}`);
   const edge = HL + RULES.bulletRadius; // lateral half extent (length axis is along y)
@@ -359,23 +361,31 @@ await test('every weapon works: gatling burst, laser kill, frag split, homing mi
   let gat = 0;
   for (let i = 0; i < 80; i++) { step(st, [i === 0 ? 16 : 0, 0]); gat = Math.max(gat, st.shots.filter((s) => s.kind === 'gatling').length); }
   assert(st.tanks[0].weapon === null && gat >= 10, `gatling peak ${gat}`);
-  // laser: instant kill along the corridor
+  // laser: telegraphs for laserChargeTicks, then fires and kills along the corridor
   st = mk('laser');
-  const ev = step(st, [16, 0]);
-  assert(ev.some((e) => e.type === 'kill' && e.victim === 1 && e.weapon === 'laser'), 'laser did not kill');
-  // frag: fire, detonate with 2nd press => 24 pieces
+  const ev0 = step(st, [16, 0]);
+  assert(!ev0.some((e) => e.type === 'kill'), 'laser killed during charge telegraph');
+  assert(st.tanks[0].laserCharge === RULES.laserChargeTicks && st.chargeBeams.length === 1, 'laser did not enter charge telegraph');
+  let laserKilled = false;
+  for (let i = 0; i < RULES.laserChargeTicks; i++) {
+    const ev = step(st, [0, 0]);
+    if (ev.some((e) => e.type === 'kill' && e.victim === 1 && e.weapon === 'laser')) laserKilled = true;
+  }
+  assert(laserKilled, 'laser did not kill after charge completed');
+  // frag: fire, detonate with 2nd press => fragPieces pieces (with capped bounces)
   st = mk('frag', 450);
   st.tanks[1].y = 150;
   step(st, [16, 0]);
   for (let i = 0; i < RULES.fragArmTicks + 1; i++) step(st, [0, 0]);
   step(st, [16, 0]);
-  const pieces = st.shots.filter((s) => s.kind === 'piece').length;
-  assert(pieces === RULES.fragPieces, `pieces ${pieces}`);
+  const pieces = st.shots.filter((s) => s.kind === 'piece');
+  assert(pieces.length === RULES.fragPieces, `pieces ${pieces.length}`);
+  assert(pieces.every((p) => p.bounces === RULES.fragPieceBounces), 'frag piece bounce cap mismatch');
   // missile: fired AWAY from the enemy (north, enemy is behind a wall to the east) but homes in and kills it
   st = customState({ cols: 5, rows: 5, vWalls: [[2, 1], [2, 2], [2, 3]], tanks: [{ x: 90, y: 150, heading: 3072 }, { x: 210, y: 150, heading: 1024 }] });
   st.tanks[0].weapon = 'missile'; st.tanks[0].charges = 1;
   let mk2 = null;
-  for (let i = 0; i < 600 && !mk2; i++) for (const e of step(st, [i === 0 ? 16 : 0, 0])) if (e.type === 'kill') mk2 = e;
+  for (let i = 0; i < RULES.missileLife + 10 && !mk2; i++) for (const e of step(st, [i === 0 ? 16 : 0, 0])) if (e.type === 'kill') mk2 = e;
   assert(mk2 && mk2.victim === 1 && mk2.weapon === 'missile', `missile result ${JSON.stringify(mk2)}`);
   // mine: drop, drive away, enemy drives over it after arming
   st = mk('mine', 450);
@@ -387,6 +397,38 @@ await test('every weapon works: gatling burst, laser kill, frag split, homing mi
   let boom = null;
   for (let i = 0; i < 200 && !boom; i++) for (const e of step(st, [0, 1])) if (e.type === 'kill') boom = e;
   assert(boom && boom.victim === 1 && boom.weapon === 'mine', `mine result ${JSON.stringify(boom)}`);
+});
+
+await test('v1.2 balance caps: gatling & missile bounce limits, missile never targets owner, timeout kills tiebreak', () => {
+  // gatling bounce cap
+  const gSt = customState({ cols: 2, rows: 3, tanks: [{ x: 30, y: 90, heading: 0 }, { x: 90, y: 150 }] });
+  gSt.tanks[0].weapon = 'gatling'; gSt.tanks[0].charges = 1;
+  step(gSt, [16, 0]);
+  const gs = gSt.shots.find((s) => s.kind === 'gatling');
+  assert(gs && gs.bounces === RULES.gatlingBounces, `gatling bounces ${gs && gs.bounces}`);
+  // missile bounce cap + never actively targets owner even after missileOwnerSafeTicks
+  const mSt = customState({ cols: 2, rows: 3, tanks: [{ x: 30, y: 30, heading: 0 }, { x: 90, y: 150 }] });
+  mSt.tanks[1].alive = false; // only owner alive -> missile must NOT lock onto owner
+  const ms = addShot(mSt, { x: 60, y: 90, h: 0, owner: 0, kind: 'missile', speed: RULES.missileSpeed, r: RULES.missileRadius, ttl: RULES.missileLife, bounces: RULES.missileBounces });
+  let mBounces = 0, prevH = ms.h, mFizzled = false;
+  for (let i = 0; i < RULES.missileLife; i++) {
+    mSt.phase = 'play'; // keep round alive for bounce/target check
+    step(mSt, [0, 0]);
+    if (mSt.events.some((e) => e.type === 'fizzle' && e.id === ms.id)) { mFizzled = true; break; }
+    const cur = mSt.shots.find((q) => q.id === ms.id);
+    if (!cur) break;
+    assert(cur.target !== 0, 'missile actively targeted its owner');
+    if (cur.h !== prevH) { mBounces++; prevH = cur.h; }
+  }
+  assert(mBounces === RULES.missileBounces && mFizzled, `missile bounced ${mBounces}, fizzled=${mFizzled}`);
+  // timeout tiebreak: alive tank with strictly more roundKills wins; tied survivors draw
+  const tSt = customState({ cols: 5, rows: 3, tanks: [{ x: 30, y: 30 }, { x: 270, y: 150 }, { x: 150, y: 90 }] });
+  tSt.roundKills = [2, 0, 3];
+  tSt.tanks[2].alive = false; // dead tank with 3 kills cannot win timeout over alive tanks
+  tSt.roundTick = RULES.roundMaxTicks - 1;
+  const evT = step(tSt, [0, 0, 0]);
+  const re = evT.find((e) => e.type === 'roundEnd');
+  assert(re && re.winner === 0 && re.reason === 'timeout-kills', `timeout-kills got ${JSON.stringify(re)}`);
 });
 
 await test('power-up crates spawn symmetrically and can be picked up', () => {

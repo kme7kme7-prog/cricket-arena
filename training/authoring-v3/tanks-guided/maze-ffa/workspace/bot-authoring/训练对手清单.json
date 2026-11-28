@@ -1,6 +1,6 @@
 {
   "schema": "cricket-arena/authoring-opponents/2",
-  "rules": "cricket-arena/maze-tanks-1.1.0/ffa",
+  "rules": "cricket-arena/maze-tanks-1.2.0/ffa",
   "opponents": [
     {
       "id": "random",
@@ -39,22 +39,22 @@
       "sha256": "06dbf62def6e73a0342e247be325e471f94182ceea91300bedf7414cd81dca1c"
     },
     {
-      "id": "crate-runner",
-      "name": "道具争夺者",
+      "id": "iron-guard",
+      "name": "稳健哨兵",
       "api": "modern",
       "group": "midline",
       "tier": "midline",
-      "path": "bot-authoring/opponents/crate-runner.js",
-      "sha256": "e678eb615cb8d409adcfa642da8db049c69d3bc395c8fbd7504b0b17e5f47871"
+      "path": "bot-authoring/opponents/iron-guard.js",
+      "sha256": "2d34942c20e07b4026f9cb5cdc70bf9540fa25404a326de5d3c55fc941814707"
     },
     {
-      "id": "flanker",
-      "name": "侧翼闪避者",
+      "id": "prism-arc",
+      "name": "棱镜弹道",
       "api": "modern",
       "group": "midline",
       "tier": "midline",
-      "path": "bot-authoring/opponents/flanker.js",
-      "sha256": "37255cca94be3c0f560ce8bfaec1e139045a21f719e84c2168e5a1b0042f1079"
+      "path": "bot-authoring/opponents/prism-arc.js",
+      "sha256": "81f42729b9b9c2b190142a9f6c31496921786cb32b900355c82ae1f2310767b4"
     },
     {
       "id": "ricochet",
@@ -66,15 +66,6 @@
       "sha256": "60d9c298d036601b086c9884a03b30a6521c46f598b88606c8aa89eb91aea00d"
     },
     {
-      "id": "apex-striker",
-      "name": "顶点突击手",
-      "api": "modern",
-      "group": "strong",
-      "tier": "strong",
-      "path": "bot-authoring/opponents/apex-striker.js",
-      "sha256": "9ac3911ac21568da5eb75985c72efafd012f5f5556d5722431c131281dc00d58"
-    },
-    {
       "id": "vortex-sniper",
       "name": "预判狙击手",
       "api": "modern",
@@ -82,6 +73,15 @@
       "tier": "strong",
       "path": "bot-authoring/opponents/vortex-sniper.js",
       "sha256": "728651872a7b995b4a5b951303035c138a3ad38b741c9e6a5da11315f504d300"
+    },
+    {
+      "id": "phantom-step",
+      "name": "幻影二段",
+      "api": "modern",
+      "group": "strong",
+      "tier": "strong",
+      "path": "bot-authoring/opponents/phantom-step.js",
+      "sha256": "8829b25cb905c5b9cb5ffd8e3a456625a809586a433045cc11b871aeced886c9"
     }
   ]
 }

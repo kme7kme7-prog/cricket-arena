@@ -167,13 +167,16 @@ function compact(done, args = {}) {
   if (reasonText) console.log('  结束原因: ' + reasonText);
   console.log('  技术故障 ' + faults + '；缓存复用 ' + cached + ' 批，本轮新跑 ' + fresh + ' 批');
   if (args.sweep === 'version') {
-    console.log('  注意：--sweep version 仅 ' + score.games + ' 局冒烟（噪声带约 ±25–29 分），只适合快速验证改动生效；正式取舍请跑 --sweep iteration / full + compare.mjs。');
+    console.log('  ⚠️ 注意：--sweep version 仅 ' + score.games + ' 局冒烟（95% 噪声带约 ±25–29 分），严禁用于版本优劣取舍；正式决策请跑 --sweep iteration / full + compare.mjs。');
   }
   const losses = lossEntries(done);
   if (losses.length) {
     const shown = losses.slice(0, 12).map(x => x.id + '@' + x.size + ' vs ' + x.opp + ' r#' + x.rank + ' t' + x.turns + ' (' + x.reason + ')');
     console.log('  non-wins (' + losses.length + '): ' + shown.join('；') + (losses.length > 12 ? '；…另有 ' + (losses.length - 12) + ' 局' : ''));
-    if (losses[0].replay) console.log('  首个败局复盘: node tools/inspect-replay.mjs --replay ' + losses[0].replay + ' --turn ' + Math.max(0, Math.floor((losses[0].turns || 60) / 2)) + ' --seat ' + losses[0].seat);
+    if (losses[0].replay) {
+      const hint = typeof D.killSummary === 'function' ? ' --kills' : (' --turn ' + Math.max(0, Math.floor((losses[0].turns || 60) / 2)));
+      console.log('  首个败局复盘: node tools/inspect-replay.mjs --replay ' + losses[0].replay + hint + ' --seat ' + losses[0].seat);
+    }
   }
 }
 
