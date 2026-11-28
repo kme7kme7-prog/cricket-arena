@@ -198,12 +198,14 @@ export function step(state, actions) {
     for (const t of [a, b]) { const s0 = start[t.seat]; t.x = s0[0]; t.y = s0[1]; t.heading = s0[2]; t.vx = 0; t.vy = 0; }
   }
 
-  // 2. existing projectiles move (missiles steer first)
+  // 2. existing projectiles move (missiles steer first; record start pos for swept interception)
   const shots = state.shots;
   const survivors = [];
+  const prevPos = [];
   const spawned = [];
   for (let k = 0; k < shots.length; k++) {
     const s = shots[k];
+    const x0 = s.x, y0 = s.y;
     s.age++;
     if (s.kind === 'missile') steerMissile(state, s);
     const victim = moveShot(state, s, s.speed, s.safe ? s.owner : -1, null);
@@ -231,8 +233,43 @@ export function step(state, actions) {
       continue;
     }
     survivors.push(s);
+    prevPos.push(x0, y0);
   }
-  state.shots = survivors;
+  // 2b. projectile-vs-missile interception (continuous relative swept circle test, zero tunneling)
+  if (survivors.length > 1) {
+    const dead = new Uint8Array(survivors.length);
+    for (let i = 0; i < survivors.length; i++) {
+      if (dead[i] || survivors[i].kind !== 'missile') continue;
+      const m = survivors[i];
+      const mx0 = prevPos[i * 2], my0 = prevPos[i * 2 + 1];
+      const mdx = m.x - mx0, mdy = m.y - my0;
+      for (let j = 0; j < survivors.length; j++) {
+        if (i === j || dead[j]) continue;
+        const b = survivors[j];
+        if (b.kind === 'missile') continue;
+        // brief grace so a tank firing a bullet right behind its own just-launched missile doesn't self-pop it
+        if (b.owner === m.owner && m.age < 15) continue;
+        const bx0 = prevPos[j * 2], by0 = prevPos[j * 2 + 1];
+        const rx = bx0 - mx0, ry = by0 - my0;
+        const dvx = (b.x - bx0) - mdx, dvy = (b.y - by0) - mdy;
+        const dv2 = dvx * dvx + dvy * dvy;
+        let t = dv2 > 1e-12 ? -(rx * dvx + ry * dvy) / dv2 : 0;
+        if (t < 0) t = 0; else if (t > 1) t = 1;
+        const cx = rx + dvx * t, cy = ry + dvy * t;
+        const rad = m.r + b.r;
+        if (cx * cx + cy * cy <= rad * rad) {
+          dead[i] = 1; dead[j] = 1;
+          state.events.push({ type: 'missileIntercept', id: m.id, shot: b.id, by: b.owner, x: mx0 + mdx * t, y: my0 + mdy * t });
+          onShotGone(state, m);
+          onShotGone(state, b);
+          break;
+        }
+      }
+    }
+    state.shots = survivors.filter((_, idx) => !dead[idx]);
+  } else {
+    state.shots = survivors;
+  }
 
   // 3. firing
   const GATLING_FAN = [0, 0.5, -0.5, 1, -1, 0.3, -0.3, 0.8, -0.8, 0.2];

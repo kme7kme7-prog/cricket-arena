@@ -1,8 +1,8 @@
 {
   "version": "cricket-arena/maze-tanks-1.2.0/ffa",
   "core_file": "maze/engine/engine.js",
-  "core_sha256": "069767b1ed112a10c383375c0888efca307152cddd90b5d7f6ea190d4af14bb0",
-  "runtime_sha256": "1ff2ae4ebaeaeda071f9b24abc1c7c9d2dee490ceb5d10b76dc36d6018d3c666",
+  "core_sha256": "2209d073421992900f78571309ce0ea83fd564652767fe3e127533a02eae91f0",
+  "runtime_sha256": "952e5fcff723e19f867fe8b9f72a3d7586f8bdae2f889480921234f3b635d8b8",
   "runtime_files": [
     "budget.mjs",
     "child.mjs",
@@ -26,12 +26,12 @@
     "host.mjs": "97b61ddf5335a4da57ca1a147cf6f1284d7cdcd6ecf439928e6e7e191d3de81f",
     "match.mjs": "5639a44387088b4ef55fabc755f699727b82d9bc8334110a8a30fd164f019637",
     "maze/engine/detmath.js": "e1fd47465e9a8bfb85b186c23bf3cc83fd5d276b74a593e1f39716be170d4c8d",
-    "maze/engine/engine.js": "069767b1ed112a10c383375c0888efca307152cddd90b5d7f6ea190d4af14bb0",
+    "maze/engine/engine.js": "2209d073421992900f78571309ce0ea83fd564652767fe3e127533a02eae91f0",
     "maze/engine/index.js": "10a6b9d2f8e226bb04f97e55245462ab61ea60ccee7b9654f28e2037dc491929",
     "maze/engine/maze.js": "c81d4f37779ba88cd48085ba0d15369cc1352ed0588e4f0ba26aa1a9225104e0",
     "maze/engine/physics.js": "35f8946baaf9b24c3d77c159c0b2c4ff067daebd12b7af94abf4bf39a6e13076",
     "maze/engine/rng.js": "6505399bf9456be5fb5fc5361faa3c765ee04d02b43580667922d2ed515c8395",
-    "maze/engine/rules.js": "c005bd3bca66272795bafbd683e8beb86e3ea8a20b2c85021e78f3acfd14373b",
+    "maze/engine/rules.js": "9be96a168979f623069cdc0109b099a60967520714892948dbfeb4e1679efd97",
     "maze/runner/runner.js": "8d48a5b18343683168277257456c0ce1e32b6b301d821694cac1d947ee5be381"
   }
 }

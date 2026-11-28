@@ -163,6 +163,14 @@ export class Stage {
       case 'mineBoom':
         if (fx) this.explode(e.x, e.y, -1, 0.8);
         break;
+      case 'missileIntercept':
+        if (fx) {
+          this.ring(e.x, e.y, '#7bdff2', 22, 16);
+          this.flashAt(e.x, e.y, '#fff3c4', 18, 7);
+          for (let k = 0; k < 10; k++) this.spark(e.x, e.y, k % 2 ? '#7bdff2' : '#fff4d6', 3.0);
+          this.floaters.push({ x: e.x, y: e.y - 14, text: '拦截', color: '#7bdff2', life: 0, max: 50 });
+        }
+        break;
       case 'fragBoom':
         if (fx) {
           this.ring(e.x, e.y, '#ffb347', 34, 18);

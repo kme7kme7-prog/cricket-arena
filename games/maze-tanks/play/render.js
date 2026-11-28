@@ -19,6 +19,7 @@ export class Renderer {
       if (e.type === 'kill') this.fx.push({ x: e.x, y: e.y, r: 34, color: SEAT_COLORS[e.victim], t: 0, life: 40 });
       else if (e.type === 'mineBoom') this.fx.push({ x: e.x, y: e.y, r: 40, color: '#ff8c1a', t: 0, life: 30 });
       else if (e.type === 'fragBoom') this.fx.push({ x: e.x, y: e.y, r: 22, color: '#ffb347', t: 0, life: 18 });
+      else if (e.type === 'missileIntercept') this.fx.push({ x: e.x, y: e.y, r: 18, color: '#45b7d1', t: 0, life: 16 });
     }
   }
 

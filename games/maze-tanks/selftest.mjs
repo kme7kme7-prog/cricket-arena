@@ -399,20 +399,20 @@ await test('every weapon works: gatling burst, laser kill, frag split, homing mi
   assert(boom && boom.victim === 1 && boom.weapon === 'mine', `mine result ${JSON.stringify(boom)}`);
 });
 
-await test('v1.2 balance caps: gatling & missile bounce limits, missile never targets owner, timeout kills tiebreak', () => {
+await test('v1.2 balance caps: gatling bounce limit, missile wall-crash & bullet interception, timeout kills tiebreak', () => {
   // gatling bounce cap
   const gSt = customState({ cols: 2, rows: 3, tanks: [{ x: 30, y: 90, heading: 0 }, { x: 90, y: 150 }] });
   gSt.tanks[0].weapon = 'gatling'; gSt.tanks[0].charges = 1;
   step(gSt, [16, 0]);
   const gs = gSt.shots.find((s) => s.kind === 'gatling');
   assert(gs && gs.bounces === RULES.gatlingBounces, `gatling bounces ${gs && gs.bounces}`);
-  // missile bounce cap + never actively targets owner even after missileOwnerSafeTicks
+  // missile crashes on 1st wall impact (missileBounces=0) & never actively targets owner
   const mSt = customState({ cols: 2, rows: 3, tanks: [{ x: 30, y: 30, heading: 0 }, { x: 90, y: 150 }] });
-  mSt.tanks[1].alive = false; // only owner alive -> missile must NOT lock onto owner
+  mSt.tanks[1].alive = false;
   const ms = addShot(mSt, { x: 60, y: 90, h: 0, owner: 0, kind: 'missile', speed: RULES.missileSpeed, r: RULES.missileRadius, ttl: RULES.missileLife, bounces: RULES.missileBounces });
   let mBounces = 0, prevH = ms.h, mFizzled = false;
   for (let i = 0; i < RULES.missileLife; i++) {
-    mSt.phase = 'play'; // keep round alive for bounce/target check
+    mSt.phase = 'play';
     step(mSt, [0, 0]);
     if (mSt.events.some((e) => e.type === 'fizzle' && e.id === ms.id)) { mFizzled = true; break; }
     const cur = mSt.shots.find((q) => q.id === ms.id);
@@ -421,6 +421,16 @@ await test('v1.2 balance caps: gatling & missile bounce limits, missile never ta
     if (cur.h !== prevH) { mBounces++; prevH = cur.h; }
   }
   assert(mBounces === RULES.missileBounces && mFizzled, `missile bounced ${mBounces}, fizzled=${mFizzled}`);
+  // bullet shoots down an incoming missile head-on (no tunneling even at closing speed 8.0)
+  const iSt = customState({ cols: 6, rows: 3, tanks: [{ x: 30, y: 90, heading: 0 }, { x: 330, y: 90, heading: 2048 }] });
+  const m2 = addShot(iSt, { x: 100, y: 90, h: 0, owner: 0, kind: 'missile', speed: RULES.missileSpeed, r: RULES.missileRadius, ttl: RULES.missileLife, bounces: 0 });
+  const b2 = addShot(iSt, { x: 240, y: 90, h: 2048, owner: 1, kind: 'bullet', speed: RULES.bulletSpeed, r: RULES.bulletRadius, ttl: RULES.bulletLife, bounces: 6 });
+  let intercepted = false;
+  for (let i = 0; i < 40 && !intercepted; i++) {
+    const ev = step(iSt, [0, 0]);
+    if (ev.some((e) => e.type === 'missileIntercept' && e.id === m2.id && e.shot === b2.id)) intercepted = true;
+  }
+  assert(intercepted && iSt.shots.length === 0, `missile interception failed (intercepted=${intercepted}, remaining=${iSt.shots.length})`);
   // timeout tiebreak: alive tank with strictly more roundKills wins; tied survivors draw
   const tSt = customState({ cols: 5, rows: 3, tanks: [{ x: 30, y: 30 }, { x: 270, y: 150 }, { x: 150, y: 90 }] });
   tSt.roundKills = [2, 0, 3];

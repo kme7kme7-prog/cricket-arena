@@ -49,9 +49,9 @@ export const RULES = Object.freeze({
   gatlingInterval: 3,
   gatlingSpeed: 5.8,
   gatlingRadius: 2,
-  gatlingLife: 75,           // ticks (1.5 s, ~7.2 cells)
+  gatlingLife: 90,           // ticks (1.8 s, ~8.7 cells)
   gatlingBounces: 2,         // wall bounces survived; 3rd wall contact absorbs it
-  gatlingSpread: 20,         // +/- heading units of deterministic fan sweep
+  gatlingSpread: 12,         // +/- heading units of deterministic fan sweep
 
   laserChargeTicks: 18,      // 0.36 s telegraph lock-on before firing (beam preview visible to all)
   laserLength: 480,          // total ray length (8 cells)
@@ -73,14 +73,14 @@ export const RULES = Object.freeze({
 
   missileSpeed: 3.4,
   missileRadius: 4,
-  missileLife: 320,          // ticks (6.4 s)
-  missileBounces: 3,         // 4th wall contact destroys the missile (can be baited into walls)
-  missileStraightTicks: 25,  // flies straight before homing starts
+  missileLife: 200,          // ticks (4.0 s, ~11 cells travel)
+  missileBounces: 0,         // crashes & destroys on 1st wall impact (can also be shot down by bullets)
+  missileStraightTicks: 12,  // short straight launch segment before homing starts
   missileOwnerSafeTicks: 150,// legacy field kept for compatibility; homing never actively targets owner
-  missileTurn: 64,           // heading units / tick
+  missileTurn: 56,           // heading units / tick (tight corners can shake it into a wall)
 
   mineCharges: 3,
-  mineRadius: 10,
+  mineRadius: 12,
   mineArmTicks: 75,
   mineLife: 1500,
 
