@@ -30,15 +30,6 @@
       "sha256": "fe6d6a165e2cbe486b43d8936fab74024f7513db37666127edf9cb3c9a021c49"
     },
     {
-      "id": "hunter",
-      "name": "直冲猎手",
-      "api": "modern",
-      "group": "midline",
-      "tier": "midline",
-      "path": "bot-authoring/opponents/hunter.js",
-      "sha256": "06dbf62def6e73a0342e247be325e471f94182ceea91300bedf7414cd81dca1c"
-    },
-    {
       "id": "iron-guard",
       "name": "稳健哨兵",
       "api": "modern",
@@ -57,22 +48,13 @@
       "sha256": "81f42729b9b9c2b190142a9f6c31496921786cb32b900355c82ae1f2310767b4"
     },
     {
-      "id": "ricochet",
-      "name": "几何反弹手",
+      "id": "vanguard-arc",
+      "name": "先锋折跃",
       "api": "modern",
-      "group": "strong",
-      "tier": "strong",
-      "path": "bot-authoring/opponents/ricochet.js",
-      "sha256": "60d9c298d036601b086c9884a03b30a6521c46f598b88606c8aa89eb91aea00d"
-    },
-    {
-      "id": "vortex-sniper",
-      "name": "预判狙击手",
-      "api": "modern",
-      "group": "strong",
-      "tier": "strong",
-      "path": "bot-authoring/opponents/vortex-sniper.js",
-      "sha256": "728651872a7b995b4a5b951303035c138a3ad38b741c9e6a5da11315f504d300"
+      "group": "midline",
+      "tier": "midline",
+      "path": "bot-authoring/opponents/vanguard-arc.js",
+      "sha256": "3476384919a2c7d44c81248687d184135090d30ef18a5cc4b4aa80e27c4b5621"
     },
     {
       "id": "phantom-step",
@@ -82,6 +64,24 @@
       "tier": "strong",
       "path": "bot-authoring/opponents/phantom-step.js",
       "sha256": "8829b25cb905c5b9cb5ffd8e3a456625a809586a433045cc11b871aeced886c9"
+    },
+    {
+      "id": "slab-wraith",
+      "name": "幽影棱镜",
+      "api": "modern",
+      "group": "strong",
+      "tier": "strong",
+      "path": "bot-authoring/opponents/slab-wraith.js",
+      "sha256": "f49f65e29cd1f4baeb1f4dfd5193238e815c7ff37045a96e048e9d536f235b32"
+    },
+    {
+      "id": "apex-drift",
+      "name": "行进狙手",
+      "api": "modern",
+      "group": "strong",
+      "tier": "strong",
+      "path": "bot-authoring/opponents/apex-drift.js",
+      "sha256": "c19bbcf7d32e3a6f579a90118e928912fc4f2c6b89eae159a51c1a019ad3f36f"
     }
   ]
 }

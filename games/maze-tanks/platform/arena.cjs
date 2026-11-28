@@ -317,9 +317,9 @@ function pairings(mode, count, pick) {
       for (const a of roster) for (const b of roster) if (a !== b) pairs.push([a, b]);
       bots = pairs[(base + k) % pairs.length];
     } else {
-      // 四人：三份 bot 各一席，第四席轮流
-      bots = [...roster, roster[(base + k) % roster.length]];
-      // 每局席位顺序也轮转，抵消席位影响
+      // 四人：从选手库按步进轮换挑 4 名不同选手（不足 4 名时循环补齐）并旋转席位
+      bots = [];
+      for (let s = 0; s < 4; s++) bots.push(roster[(base + k * 3 + s) % roster.length]);
       const r = (base + k) % 4;
       bots = bots.slice(r).concat(bots.slice(0, r));
     }

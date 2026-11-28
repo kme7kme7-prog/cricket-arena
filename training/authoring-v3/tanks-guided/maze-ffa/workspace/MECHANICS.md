@@ -16,8 +16,8 @@
   - `node tools/compare.mjs --entry <作品> --a best --b current`（同条件 paired 对比与 95% 显著性检验）
 - **固定公开陪练**：
   - 入门：`random` / `crawler` / `camper-bait`
-  - 中位线：`hunter` / `iron-guard` / `prism-arc`
-  - 强敌：`ricochet` / `vortex-sniper` / `phantom-step`
+  - 中位线：`iron-guard` / `prism-arc` / `vanguard-arc`
+  - 强敌：`phantom-step` / `slab-wraith` / `apex-drift`
 
 ## 精确物理与工程规格（读完不必反推引擎！）
 

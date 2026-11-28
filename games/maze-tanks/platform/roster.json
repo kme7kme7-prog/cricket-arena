@@ -2,6 +2,22 @@
   "note": "Maze Tanks 陪练与基准选手库（正式参赛模型将以独立条目登记）。file 相对于 games/maze-tanks/。sha256 在加载时实测，不在这里登记。",
   "bots": [
     {
+      "id": "apex-drift",
+      "file": "bots/apex-drift.mjs",
+      "name": "ApexDrift",
+      "title": "行进狙手",
+      "style": "移动中瞄准不锁车体 + 到达时刻航点安全 + 激光红线预警闪避与两层扭子弹。",
+      "tier": "强+"
+    },
+    {
+      "id": "slab-wraith",
+      "file": "bots/slab-wraith.mjs",
+      "name": "SlabWraith",
+      "title": "幽影棱镜",
+      "style": "精确 OBB slab 碰撞解析 + 9×9 两层威胁搜索 + 蓄力激光躲避与残局击杀压制。",
+      "tier": "强+"
+    },
+    {
       "id": "phantom-step",
       "file": "bots/phantom-step.mjs",
       "name": "Phantom",
@@ -10,12 +26,20 @@
       "tier": "强"
     },
     {
+      "id": "vanguard-arc",
+      "file": "bots/vanguard-arc.mjs",
+      "name": "Vanguard",
+      "title": "先锋折跃",
+      "style": "64 档整数朝向多跳反弹狙击 + H24 危险视界闪避 + 蓄力红线规避。",
+      "tier": "中+"
+    },
+    {
       "id": "ricochet",
       "file": "bots/ricochet.mjs",
       "name": "Ricochet",
       "title": "弹道师",
       "style": "算尽反弹：模拟最多 4 次反弹的弹道，打得中、不伤己才开火；推演 9 种走法躲子弹，和对手保持两格距离。",
-      "tier": "强"
+      "tier": "中+"
     },
     {
       "id": "prism-arc",

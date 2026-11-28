@@ -100,7 +100,7 @@ const VARIANTS = {
   'maze-ffa': {
     title: '四人迷宫坦克动荡（Maze Tanks 4P FFA 1.2.0）',
     rules: 'cricket-arena/maze-tanks-1.2.0/ffa',
-    guidedVersion: 'guided-v1.2',
+    guidedVersion: 'guided-v1.2.1',
     coreFile: 'maze/engine/engine.js',
     seats: 4,
     maps: ['set-a', 'set-b', 'set-c'],
@@ -118,12 +118,12 @@ const VARIANTS = {
       {id: 'random', name: '随机混沌', tier: 'rookie', group: 'rookie', file: 'random.js'},
       {id: 'crawler', name: '慢速漫游', tier: 'rookie', group: 'rookie', file: 'crawler.js'},
       {id: 'camper-bait', name: '蹲角靶标', tier: 'rookie', group: 'rookie', file: 'camper-bait.js'},
-      {id: 'hunter', name: '直冲猎手', tier: 'midline', group: 'midline', file: 'hunter.js'},
       {id: 'iron-guard', name: '稳健哨兵', tier: 'midline', group: 'midline', file: 'iron-guard.js'},
       {id: 'prism-arc', name: '棱镜弹道', tier: 'midline', group: 'midline', file: 'prism-arc.js'},
-      {id: 'ricochet', name: '几何反弹手', tier: 'strong', group: 'strong', file: 'ricochet.js'},
-      {id: 'vortex-sniper', name: '预判狙击手', tier: 'strong', group: 'strong', file: 'vortex-sniper.js'},
+      {id: 'vanguard-arc', name: '先锋折跃', tier: 'midline', group: 'midline', file: 'vanguard-arc.js'},
       {id: 'phantom-step', name: '幻影二段', tier: 'strong', group: 'strong', file: 'phantom-step.js'},
+      {id: 'slab-wraith', name: '幽影棱镜', tier: 'strong', group: 'strong', file: 'slab-wraith.js'},
+      {id: 'apex-drift', name: '行进狙手', tier: 'strong', group: 'strong', file: 'apex-drift.js'},
     ],
     latinSquare: {
       rookie: [[101, 'set-a'], [202, 'set-b']],
@@ -337,8 +337,8 @@ ${isBrawl ? `## 观察对象 \`state\` 字段（4 人乱斗 2.6.0，与 \`engine
   - 仅剩 1 辆存活并撑过 \`150\` ticks 收尾期得 1 分；全灭平局。
   - 达到 **\`2250\` ticks（45 秒）**上限时，**存活坦克中本回合击杀数（\`roundKills\`）唯一最多者直接获胜**（\`reason: 'timeout-kills'\`），并列则平局（\`timeout\`）。
 - **整局排名**：先比 7 回合胜场数，同分再依次比 \`[击杀数, -阵亡数, 存活回合数]\`。
-- **公开测量与陪练梯队（9 陪练全梯度）**：
-  - 入门：\`random / crawler / camper-bait\`；中位线：\`hunter / iron-guard / prism-arc\`；强敌：\`ricochet / vortex-sniper / phantom-step\`；
+- **公开测量与陪练梯队（9 陪练全梯度，强档全员 1.2.0 原生两层闪避体系）**：
+  - 入门：\`random / crawler / camper-bait\`；中位线：\`iron-guard / prism-arc / vanguard-arc\`；强敌：\`phantom-step / slab-wraith / apex-drift\`；
   - 公开挑战 **108 局**（3 档 × 3 种子 × 3 组别 × 4 席），留出 **36 局**；\`iteration\` 为 **48 局强档加权分层**（强档 24 局，显著压低强敌方差）。
 ` : isBrawl ? `# 规则说明 — ${v.title}
 

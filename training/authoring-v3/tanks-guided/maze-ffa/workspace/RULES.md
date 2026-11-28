@@ -13,6 +13,6 @@
   - 仅剩 1 辆存活并撑过 `150` ticks 收尾期得 1 分；全灭平局。
   - 达到 **`2250` ticks（45 秒）**上限时，**存活坦克中本回合击杀数（`roundKills`）唯一最多者直接获胜**（`reason: 'timeout-kills'`），并列则平局（`timeout`）。
 - **整局排名**：先比 7 回合胜场数，同分再依次比 `[击杀数, -阵亡数, 存活回合数]`。
-- **公开测量与陪练梯队（9 陪练全梯度）**：
-  - 入门：`random / crawler / camper-bait`；中位线：`hunter / iron-guard / prism-arc`；强敌：`ricochet / vortex-sniper / phantom-step`；
+- **公开测量与陪练梯队（9 陪练全梯度，强档全员 1.2.0 原生两层闪避体系）**：
+  - 入门：`random / crawler / camper-bait`；中位线：`iron-guard / prism-arc / vanguard-arc`；强敌：`phantom-step / slab-wraith / apex-drift`；
   - 公开挑战 **108 局**（3 档 × 3 种子 × 3 组别 × 4 席），留出 **36 局**；`iteration` 为 **48 局强档加权分层**（强档 24 局，显著压低强敌方差）。
