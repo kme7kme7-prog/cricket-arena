@@ -47,7 +47,7 @@ function markdown(report) {
     lines.push('');
   }
   if (report.faults.length) {
-    lines.push('## 技术故障', '', '故障局不计胜负，也不会被静默重跑。确认是环境问题后可用 --retry 生成恢复记录。', '');
+    lines.push('## 技术故障', '', '故障局不计胜负，也不会被静默重跑。若确认只是本机多路并发争 CPU 导致的偶发超时，可降低 --jobs（如 --jobs 2）并加 --retry 1 生成恢复记录，无需手删批次目录。', '');
     const details = report.fault_details?.length ? report.fault_details : report.faults;
     for (const fault of details) lines.push('- ' + faultSummary(fault));
     lines.push('');

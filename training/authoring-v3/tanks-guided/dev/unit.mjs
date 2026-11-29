@@ -33,6 +33,55 @@ try {
     const expectedOpp = driver.SEATS === 2 ? 10 : 12;
     check(m.key + ': all ' + expectedOpp + ' opponents pass checkSource', oppOk === expectedOpp && roster.opponents.length === expectedOpp, oppOk + '/' + roster.opponents.length);
 
+    if (m.key === 'maze-ffa') {
+      const core = await import(pathToFileURL(path.join(ws, 'engine/maze/engine/engine.js')).href);
+      const constantsOk = core.RULES_VERSION === 'maze-tanks-1.3.0' && core.RULES.extraWallRemoval === 0.38 &&
+        core.RULES.bulletLife === 240 && core.RULES.bulletBounces === 5;
+      const probeCode = `export function reset(info) {}
+export function act(view, seat) {
+  const arr = [];
+  const obj = {};
+  let ok = Object.getPrototypeOf(view.tanks) === Object.getPrototypeOf(arr)
+    && Object.getPrototypeOf(view.maze.v) === Object.getPrototypeOf(arr)
+    && Object.getPrototypeOf(view.rules.weapons) === Object.getPrototypeOf(arr)
+    && Object.getPrototypeOf(view.maze) === Object.getPrototypeOf(obj)
+    && Object.isFrozen(view.maze) && Object.isFrozen(view.rules);
+  const cols = view.maze.cols, rows = view.maze.rows;
+  const c = view.maze.cellAt(view.me.x, view.me.y);
+  const center = view.maze.cellCenter(c);
+  ok = ok && Math.abs(center[0] - view.me.x) < 1e-9 && Math.abs(center[1] - view.me.y) < 1e-9;
+  ok = ok && view.maze.cellAt(-99999, -99999) === 0;
+  ok = ok && view.maze.cellAt(99999, 99999) === cols * rows - 1;
+  const col = c % cols, row = (c / cols) | 0;
+  const expect = [
+    col < cols - 1 && view.maze.v[row * (cols + 1) + col + 1] === 0,
+    row < rows - 1 && view.maze.h[(row + 1) * cols + col] === 0,
+    col > 0 && view.maze.v[row * (cols + 1) + col] === 0,
+    row > 0 && view.maze.h[row * cols + col] === 0,
+  ];
+  for (let d = 0; d < 4; d++) ok = ok && view.maze.open(col, row, d) === expect[d];
+  ok = ok && view.maze.distance(c, c) === 0 && view.maze.distance(-1, c) === -1;
+  let neighbor = -1;
+  const dc = [1, 0, -1, 0], dr = [0, 1, 0, -1];
+  for (let d = 0; d < 4; d++) if (expect[d]) { neighbor = (row + dr[d]) * cols + col + dc[d]; break; }
+  ok = ok && neighbor >= 0 && view.maze.distance(c, neighbor) === 1;
+  return ok ? 16 : 0;
+}
+`;
+      let bridgeOk = false, detail = '';
+      try {
+        const terrain = driver.mapSeed(101, m.map);
+        const seats = [0, 1, 2, 3].map(i => ({id: 'probe-' + i, name: 'probe-' + i, sha256: 'probe-' + i, code: probeCode}));
+        const replay = await driver.playJob({job: {map: {terrain, size: m.map}}, seats, seeds: seats.map((_, i) => (terrain ^ Math.imul(i + 1, 0x9e3779b9)) >>> 0), cap: 1});
+        driver.verifyReplay(replay);
+        bridgeOk = replay.meta.faults.every(x => x === 0) && replay.actions[0][0] === 'g';
+        detail = 'first-action ' + replay.actions[0][0] + ' faults ' + replay.meta.faults.join(',');
+      } catch (error) {
+        detail = error.message;
+      }
+      check('maze-ffa: 1.3.0 rules + guest-realm view/maze bridge', constantsOk && bridgeOk, detail + ' constants=' + constantsOk);
+    }
+
     // 3. init + check-bot PASS on starter, FAIL on inactive & illegal
     const initR = run('init.mjs', ['smoke-bot']);
     const cbPass = run('check-bot.mjs', ['--entry', 'smoke-bot', '--json']);

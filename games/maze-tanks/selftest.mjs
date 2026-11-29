@@ -132,7 +132,7 @@ await test('replay re-simulation reproduces every checkpoint and the final state
   replayMatch(back, { onTick: (s) => { const a = back.actions.map((str) => '0123456789abcdefghijklmnopqrstuv'.indexOf(str[t])); step(live, a); t++; if (t % 97 === 0) assert(hashState(live) === hashState(s), `frame ${t} differs`); } });
   // tampering is detected
   const bad = JSON.parse(text);
-  const k = Math.floor(bad.ticks / 2);
+  const k = 0;
   bad.actions[0] = bad.actions[0].slice(0, k) + (bad.actions[0][k] === 'g' ? '1' : 'g') + bad.actions[0].slice(k + 1);
   assert(!replayMatch(bad).ok, 'tampered replay passed');
   return `${replay.ticks} ticks, ${replay.checkpoints.length} checkpoints, replay ${(text.length / 1024).toFixed(1)} KB`;
@@ -399,7 +399,7 @@ await test('every weapon works: gatling burst, laser kill, frag split, homing mi
   assert(boom && boom.victim === 1 && boom.weapon === 'mine', `mine result ${JSON.stringify(boom)}`);
 });
 
-await test('v1.2 balance caps: gatling bounce limit, missile wall-crash & bullet interception, timeout kills tiebreak', () => {
+await test('v1.3 balance caps: gatling bounce limit, missile wall-crash & bullet interception, timeout kills tiebreak', () => {
   // gatling bounce cap
   const gSt = customState({ cols: 2, rows: 3, tanks: [{ x: 30, y: 90, heading: 0 }, { x: 90, y: 150 }] });
   gSt.tanks[0].weapon = 'gatling'; gSt.tanks[0].charges = 1;

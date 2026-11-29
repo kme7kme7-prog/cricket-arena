@@ -5,7 +5,7 @@
 // Bump RULES_VERSION whenever anything here or in the simulation changes
 // behaviour: replays record it and refuse to replay under a different version.
 
-export const RULES_VERSION = 'maze-tanks-1.2.0';
+export const RULES_VERSION = 'maze-tanks-1.3.0';
 
 export const RULES = Object.freeze({
   tps: 50,
@@ -20,7 +20,7 @@ export const RULES = Object.freeze({
     3: Object.freeze({ minCols: 7, maxCols: 10, minRows: 6, maxRows: 8 }),
     4: Object.freeze({ minCols: 7, maxCols: 10, minRows: 7, maxRows: 10 }), // square for 4p
   }),
-  extraWallRemoval: 0.30,    // fraction of remaining inner walls knocked out after the spanning pass
+  extraWallRemoval: 0.38,    // fraction of remaining inner walls knocked out after the spanning pass
 
   // --- tank ---
   tankLength: 26,            // hitbox along the barrel direction
@@ -33,8 +33,8 @@ export const RULES = Object.freeze({
   // --- normal gun ---
   bulletSpeed: 4.6,
   bulletRadius: 3.2,
-  bulletLife: 350,           // ticks (7 s, ~27 cells travel)
-  bulletBounces: 6,          // wall bounces a normal bullet survives; the next wall contact absorbs it
+  bulletLife: 240,           // ticks (4.8 s, ~18.4 cells travel)
+  bulletBounces: 5,          // wall bounces a normal bullet survives; the next wall contact absorbs it
   maxBullets: 5,             // live normal bullets per tank
   fireCooldown: 8,           // ticks between any two shots of the same tank
 

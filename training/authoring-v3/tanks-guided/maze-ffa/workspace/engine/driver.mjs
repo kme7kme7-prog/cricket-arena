@@ -1,4 +1,4 @@
-// maze-ffa 驱动：maze-tanks-1.2.0 内核（engine/maze/engine/* 逐字节复制）。
+// maze-ffa 驱动：maze-tanks-1.3.0 内核（engine/maze/engine/* 逐字节复制）。
 // 引擎原生 createMatch({players:4,rounds:7,seed})；bot 为 ESM
 // (export act/reset/name)，这里把源码剥掉 export 前缀装进 vm 沙箱逐席运行，
 // 每席注入独立确定性 Math.random（批次密钥派生），单次 act 由 vm 超时打断。
@@ -9,10 +9,11 @@ import vm from 'node:vm';
 import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {createMatch,step,getView,hashState,sanitizeAction,RULES,RULES_VERSION} from './maze/engine/engine.js';
+import {allPairs} from './maze/engine/maze.js';
 import {makeRandomFn} from './maze/engine/rng.js';
 import {replayMatch} from './maze/runner/runner.js';
 
-export const VARIANT='cricket-arena/maze-tanks-1.2.0/ffa';
+export const VARIANT='cricket-arena/maze-tanks-1.3.0/ffa';
 export const SEATS=4;
 export const MAPS=['set-a','set-b','set-c'];
 export const CAPS=[7];
@@ -62,19 +63,101 @@ function toSandboxSource(src){
     +'\n;globalThis.__api={act:typeof act==="function"?act:null,reset:typeof reset==="function"?reset:null};';
 }
 
+const BRIDGE_SCRIPT=new vm.Script(`
+(() => {
+  const deepFreeze = (value) => {
+    if (value && typeof value === 'object' && !Object.isFrozen(value)) {
+      for (const key of Object.keys(value)) deepFreeze(value[key]);
+      Object.freeze(value);
+    }
+    return value;
+  };
+  __guestRules = deepFreeze(JSON.parse(__rulesJson));
+  __guestMaze = null;
+  __setMaze = (mazeJson) => {
+    const p = JSON.parse(mazeJson);
+    const cols = p.cols, rows = p.rows, cell = p.cell, N = cols * rows;
+    const v = Object.freeze(p.v.slice());
+    const h = Object.freeze(p.h.slice());
+    const walls = Object.freeze(p.walls.map((w) => Object.freeze(w.slice())));
+    const dist = p.dist;
+    const mz = {
+      cols, rows, cell,
+      wallThickness: p.wallThickness,
+      symmetry: p.symmetry,
+      v, h, walls,
+      cellAt: (x, y) => {
+        let c = Math.floor(x / cell), r = Math.floor(y / cell);
+        if (c < 0) c = 0; else if (c >= cols) c = cols - 1;
+        if (r < 0) r = 0; else if (r >= rows) r = rows - 1;
+        return r * cols + c;
+      },
+      cellCenter: (i) => [(i % cols + 0.5) * cell, (((i / cols) | 0) + 0.5) * cell],
+      open: (c, r, dir) => {
+        if (dir === 0) return c < cols - 1 && v[r * (cols + 1) + c + 1] === 0;
+        if (dir === 1) return r < rows - 1 && h[(r + 1) * cols + c] === 0;
+        if (dir === 2) return c > 0 && v[r * (cols + 1) + c] === 0;
+        return r > 0 && h[r * cols + c] === 0;
+      },
+      distance: (a, b) => (a >= 0 && a < N && b >= 0 && b < N ? dist[a * N + b] : -1),
+    };
+    __guestMaze = Object.freeze(mz);
+    return true;
+  };
+  __callAct = (viewJson, seat) => {
+    const v = JSON.parse(viewJson);
+    v.me = v.tanks[seat];
+    v.maze = __guestMaze;
+    v.rules = __guestRules;
+    return __api.act(v, seat);
+  };
+  __callReset = (infoJson) => {
+    if (typeof __api.reset !== 'function') return undefined;
+    const info = JSON.parse(infoJson);
+    info.rules = __guestRules;
+    return __api.reset(info);
+  };
+})()
+`);
+
+function mazePayload(maze){
+  return json({cols:maze.cols,rows:maze.rows,cell:maze.cell,wallThickness:maze.t,symmetry:maze.sym,
+    v:maze.v,h:maze.h,walls:maze.walls,dist:Array.from(allPairs(maze))});
+}
+
+function viewPayload(view){
+  return json({rulesVersion:view.rulesVersion,seat:view.seat,tick:view.tick,round:view.round,
+    roundsTotal:view.roundsTotal,roundTick:view.roundTick,phase:view.phase,scores:view.scores,
+    roundKills:view.roundKills,tanks:view.tanks,shots:view.shots,mines:view.mines,crates:view.crates,
+    beams:view.beams,chargeBeams:view.chargeBeams});
+}
+
 function loadBot(code,rng){
   const checked=checkSource(code);
   if(!checked.ok)throw Object.assign(new Error(checked.error),{code:'error'});
   const ctx=vm.createContext({},{codeGeneration:{strings:false,wasm:false}});
   const setRng=new vm.Script('(fn)=>{Math.random=fn;}').runInContext(ctx,{timeout:RESET_MS});
   setRng(rng);
+  ctx.__rulesJson=json(RULES);
+  BRIDGE_SCRIPT.runInContext(ctx,{timeout:RESET_MS});
+  delete ctx.__rulesJson;
   try{new vm.Script(toSandboxSource(code)).runInContext(ctx,{timeout:RESET_MS});}
   catch(e){throw Object.assign(new Error(String(e&&e.message||e).slice(0,160)),{code:'error'});}
-  const callScript=new vm.Script('__out=__api[__k](__a,__b)');
+  const actScript=new vm.Script('__out=__callAct(__viewJson,__seat)');
+  const resetScript=new vm.Script('__out=__callReset(__infoJson)');
+  const mazeScript=new vm.Script('__out=__setMaze(__mazeJson)');
   return {
+    setMaze(payload){
+      ctx.__mazeJson=payload;ctx.__out=undefined;
+      mazeScript.runInContext(ctx,{timeout:RESET_MS});
+      ctx.__mazeJson=undefined;
+    },
     call(k,a,b,ms){
-      ctx.__k=k;ctx.__a=a;ctx.__b=b;ctx.__out=undefined;
-      try{callScript.runInContext(ctx,{timeout:ms});return {ok:true,value:ctx.__out};}
+      const script=k==='act'?actScript:resetScript;
+      if(k==='act'){ctx.__viewJson=a;ctx.__seat=b;}
+      else ctx.__infoJson=a;
+      ctx.__out=undefined;
+      try{script.runInContext(ctx,{timeout:ms});return {ok:true,value:ctx.__out};}
       catch(e){const timeout=/timed out/i.test(String(e&&e.message||e));
         return {ok:false,timeout,error:String(e&&e.message||e).slice(0,200)};}
     },
@@ -159,13 +242,19 @@ export async function playJob({job,seats,seeds,cap}){
     let bot;
     try{bot=loadBot(entry.code,makeRandomFn(seatSeed));}
     catch(err){throw new Error('启动故障：席 '+i+' '+String(err&&err.message||err).slice(0,160));}
-    const r=bot.call('reset',{seat:i,players:SEATS,rounds,actEvery:1,rules:RULES,rulesVersion:RULES_VERSION},null,RESET_MS);
+    const r=bot.call('reset',json({seat:i,players:SEATS,rounds,actEvery:1,rulesVersion:RULES_VERSION}),null,RESET_MS);
     if(!r.ok)throw new Error('启动故障：席 '+i+' reset '+(r.timeout?'超时':'抛错')+' '+String(r.error||''));
     bots.push(bot);
   }
   const events=[],checkpoints=[];
   const maxTicks=rounds*(RULES.roundMaxTicks+RULES.postRoundTicks+10)+10;
+  let lastRound=0;
   while(!state.over&&state.tick<maxTicks){
+    if(state.round!==lastRound){
+      const payload=mazePayload(state.maze);
+      for(const bot of bots)bot.setMaze(payload);
+      lastRound=state.round;
+    }
     const acts=new Array(SEATS).fill(0);
     for(let i=0;i<SEATS;i++){
       if(!state.tanks[i].alive)continue;
@@ -173,7 +262,7 @@ export async function playJob({job,seats,seeds,cap}){
       if(st.disabled)continue;
       const view=getView(state,i);
       const t0=performance.now();
-      const r=bots[i].call('act',view,i,STEP_MS);
+      const r=bots[i].call('act',viewPayload(view),i,STEP_MS);
       const ms=performance.now()-t0;
       st.calls++;st.totalMs+=ms;if(ms>st.maxMs)st.maxMs=ms;
       if(!r.ok){
@@ -316,11 +405,16 @@ export function fingerprint(replay,seat){
   const f=fightStats(replay.events||[],SEATS)[seat]||{};
   const bs=(replay.meta.botStats||[])[seat]||{};
   const actStr=replay.actions?.[seat]||'';
-  let fires=0;
-  for(let i=0;i<actStr.length;i++)if((CODE.indexOf(actStr[i])&16)!==0)fires++;
+  let moves=0,fires=0;
+  for(let i=0;i<actStr.length;i++){
+    const m=CODE.indexOf(actStr[i]);
+    if(m>0){if((m&15)!==0)moves++;if((m&16)!==0)fires++;}
+  }
   const aliveTicks=bs.calls||0;
+  const moveRate=aliveTicks>0?+(moves/aliveTicks).toFixed(4):0;
+  const fireRate=aliveTicks>0?+(fires/aliveTicks).toFixed(4):0;
   const firesPer1k=aliveTicks>0?+(fires*1000/aliveTicks).toFixed(1):0;
-  return {turns:replay.meta.turns,calls:aliveTicks,fires,firesPer1k,avgMs:bs.avgMs||0,timeouts:bs.timeouts||0,
+  return {turns:replay.meta.turns,calls:aliveTicks,moveRate,fireRate,fires,firesPer1k,avgMs:bs.avgMs||0,timeouts:bs.timeouts||0,
     errors:bs.errors||0,kills:f.kills||0,bounceKills:f.bounceKills||0,deaths:f.deaths||0,
     selfDeaths:f.selfDeaths||0,selfByWeapon:f.selfByWeapon||{},
     killedByWeapon:f.killedByWeapon||{},killedByBounce:f.killedByBounce||{},

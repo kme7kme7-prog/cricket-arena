@@ -108,9 +108,9 @@ const VARIANTS = {
     scoring: null,
   },
   'maze-ffa': {
-    title: '四人迷宫坦克动荡（Maze Tanks 4P FFA 1.2.0）',
-    rules: 'cricket-arena/maze-tanks-1.2.0/ffa',
-    guidedVersion: 'guided-v1.3',
+    title: '四人迷宫坦克动荡（Maze Tanks 4P FFA 1.3.0）',
+    rules: 'cricket-arena/maze-tanks-1.3.0/ffa',
+    guidedVersion: 'guided-v1.4',
     coreFile: 'maze/engine/engine.js',
     seats: 4,
     maps: ['set-a', 'set-b', 'set-c'],
@@ -276,6 +276,10 @@ export function act(view, seat) {
 ## 禁用项（静态扫描覆盖整份文件，包括注释！）
 
 沙箱静态检查禁止 \`import/require/process/eval/Date/performance/setTimeout/setInterval/queueMicrotask/fetch/XMLHttpRequest/WebSocket/localStorage/indexedDB/Worker/globalThis/async/await/Promise/Function/arguments\`；**注意：注释里出现这些词也会触发拦截**（\`check-bot.mjs\` 会报精确行号）。源码上限 65,536 字节。确定性随机请直接调用 \`Math.random()\`（已由每席独立播种）。
+
+## 沙箱性能与故障阈值
+
+单次 \`act\` 的 wall-clock 超时是 **50ms**；一场 match 内累计 **> 100 次超时**或 **> 20 次运行错误**会禁用该 bot，并把这场 match 记为技术故障。引擎会把 \`view\` 与 \`maze\` helper 以 guest-local 内存对象交给 bot（避免跨 vm realm 的访问悬崖）；即便如此，在并行 \`--jobs\` 评测下仍建议把单步 \`maxMs\` 控制在 **< 20ms**（理想 < 5ms）。
 ` : `# Bot API — ${v.title}
 
 ## 导出协议（同步全局函数 \`decide(state)\`）
@@ -357,20 +361,20 @@ ${isBrawl ? `## 观察对象 \`state\` 字段（4 人乱斗 2.6.0，与 \`engine
 
   const rules = isMaze ? `# 规则说明 — ${v.title}
 
-- **赛制**：4 人自由混战（FFA），每局打满 **7 回合（rounds=7）**；每回合动态生成 90° 旋转对称迷宫（7–10 列 × 7–10 行，破除 30% 内墙形成环路），4 辆坦克对称出生。
-- **物理与手感（1.2.0 公平竞技版）**：连续 2D 刚体 + OBB 碰撞（车体 \`26×20\`，炮管 \`17\`，50 ticks/s）；前进 \`2.7\` / 倒车 \`2.2\` / 转向 \`tankTurn=64\`（整除 4096，64 个规整离散朝向）；普通子弹速度 \`4.6\`、最多反弹 **6 次**、存活 **7 秒（350 ticks）**、每车最多同时 5 发；**子弹离开保护期后反弹回身会击杀发射者**。
+- **赛制**：4 人自由混战（FFA），每局打满 **7 回合（rounds=7）**；每回合动态生成 90° 旋转对称迷宫（7–10 列 × 7–10 行，破除 38% 内墙形成更丰富的环路/交叉口），4 辆坦克对称出生。
+- **物理与手感（1.3.0 公平竞技版）**：连续 2D 刚体 + OBB 碰撞（车体 \`26×20\`，炮管 \`17\`，50 ticks/s）；前进 \`2.7\` / 倒车 \`2.2\` / 转向 \`tankTurn=64\`（整除 4096，64 个规整离散朝向）；1.3.0 平衡常量为 \`extraWallRemoval: 0.38\`、\`bulletLife: 240\`（4.8s）、\`bulletBounces: 5\`；普通子弹速度 \`4.6\`、最多反弹 **5 次**、存活 **4.8 秒（240 ticks）**、每车最多同时 5 发；**子弹离开保护期后反弹回身会击杀发射者**。
 - **5 种道具武器（全部有界反弹、去随机轮盘、可反制）**：
   - \`gatling\`：20 发高速连射（\`5.8\` 速、\`90\` ticks、**限 2 跳反弹**、确定性 \`±12\` 扇形扫射，无随机抖动）；
   - \`laser\`：**蓄力 \`18\` ticks（0.36s）锁身并向全场公开红线预警（\`view.chargeBeams\`）**，蓄力结束沿折线瞬发杀伤光束（长度 \`480\` = 8 格、**限 4 跳反弹**；蓄力中被击毁则取消）；
   - \`frag\`：母弹（\`4.0\` 速、限 3 跳），飞行 \`>= 10\` ticks 后二次按 \`fire\` 引爆出 **16 片**破片（\`4.0–7.0\` 速、\`40\` ticks、**限 1 跳反弹**）；
   - \`missile\`：直飞 \`12\` ticks 后按迷宫 BFS 追踪最近**敌方**坦克（永不主动掉头锁定发射者），\`3.4\` 速、\`200\` ticks（4 秒）燃料、转向 \`56\`、**零反弹（撞墙即毁）且可被炮弹直接打爆拦截**；
   - \`mine\`：3 颗地雷，\`75\` ticks 激活、半径 \`12\`、存活 \`1500\` ticks。
-  - 道具箱从第 \`150\` ticks 起每 \`300\` ticks 按地图旋转对称同武器成组刷新（每车上限 2 箱）。
+  - 道具箱从第 \`150\` ticks 起每 \`300\` ticks 按地图旋转对称同武器成组刷新；\`maxCratesPerPlayer: 2\` 限制的是**全场同时存在道具箱总数**不超过 \`玩家数 × 2\`（4P 即全场最多 8 箱），不是每辆坦克只能拾取 2 次。
 - **单回合胜负与超时决胜**：
   - 仅剩 1 辆存活并撑过 \`150\` ticks 收尾期得 1 分；全灭平局。
   - 达到 **\`2250\` ticks（45 秒）**上限时，**存活坦克中本回合击杀数（\`roundKills\`）唯一最多者直接获胜**（\`reason: 'timeout-kills'\`），并列则平局（\`timeout\`）。
 - **整局排名**：先比 7 回合胜场数，同分再依次比 \`[击杀数, -阵亡数, 存活回合数]\`。
-- **公开测量与陪练梯队（4 档 12 陪练全梯度，弱→强平滑衔接，强档全员 1.2.0 原生两层闪避体系）**：
+- **公开测量与陪练梯队（4 档 12 陪练全梯度，弱→强平滑衔接，强档全员 1.3.0 原生两层闪避体系）**：
   - 入门：\`random / crawler / camper-bait\`；进阶：\`scout-aim / crate-chaser / corridor-guard\`；中位线：\`iron-guard / prism-arc / vanguard-arc\`；强敌：\`phantom-step / slab-wraith / apex-drift\`；
   - 公开挑战 **144 局**（4 档 × 3 种子 × 3 组别 × 4 席），留出 **48 局**；\`iteration\` 为 **56 局强档加权分层**（强档 24 局，显著压低强敌方差）。
 ` : isBrawl ? `# 规则说明 — ${v.title}
@@ -391,7 +395,7 @@ ${isBrawl ? `## 观察对象 \`state\` 字段（4 人乱斗 2.6.0，与 \`engine
 - **评分**：单批次同 \`(seed, map, opponent)\` 交换 A/B 阵营打 2 局（胜 1、平 0.5、负 0）；全量公开挑战 **180 局**（4 档 10 对手 × 3 种子 × 3 地图 × 2 席），留出 **60 局**。
 `;
 
-  const tankGeometry = isMaze ? `## 精确物理与工程规格（读完不必反推引擎！）
+  const tankGeometry = isMaze ? `## 精确物理与工程规格速查
 
 ### 1. 每 Tick 精确结算管线（\`engine.js:step\`）
 
@@ -417,17 +421,24 @@ function pointHitsTankOBB(px, py, r, tank) {
 }
 \`\`\`
 
-### 3. 完整弹种与武器参数总表（\`maze-tanks-1.2.0\`）
+### 3. 完整弹种与武器参数总表（\`maze-tanks-1.3.0\`）
 
 | 弹种 \`kind\` | 速度 | 半径 \`r\` | 寿命 \`ttl\` | 最大反弹 \`bouncesLeft\` | \`ownerSafe\` / 特殊机制 |
 |---|---:|---:|---:|---:|---|
-| \`bullet\` | \`4.6\` | \`3.2\` | \`350\` | \`6\`（第 7 撞吸收） | 离开 \`OBB + r + 3.2\` 后解除；每车最多 5 发；可直接击落拦截导弹 |
+| \`bullet\` | \`4.6\` | \`3.2\` | \`240\` | \`5\`（第 6 撞吸收） | 离开 \`OBB + r + 3.2\` 后解除；每车最多 5 发；可直接击落拦截导弹 |
 | \`gatling\` | \`5.8\` | \`2.0\` | \`90\` | \`2\`（第 3 撞吸收） | 20 发每 3 tick 一发；确定性扇形 \`±12\` 摆动 |
 | \`laser\` | 瞬发 | \`1.5\` | 蓄力 \`18\` | \`4\`（长 \`480\`） | 蓄力期间锁身并在 \`view.chargeBeams\` 公开预警红线；前 \`21\` 单位免疫发射者 |
 | \`frag\` | \`4.0\` | \`5.0\` | \`200\` | \`3\` | 飞行 \`>=10\` tick 后二次按 \`fire\` 引爆（期间不可射普通弹） |
 | \`piece\` | \`4.0–7.0\` | \`1.6\` | \`40\` | \`1\`（第 2 撞吸收） | 破片母弹炸出 \`16\` 片，\`ownerSafe: false\` |
 | \`missile\` | \`3.4\` | \`4.0\` | \`200\` | \`0\`（撞墙即毁） | 直飞 \`12\` tick 后按 BFS 锁最近**敌方**（转向 \`56\`，永不主动锁主人）；可绕急弯甩撞墙或用炮弹拦截 |
 | \`mine\` | \`0\` | \`12.0\` | \`1500\` | — | 3 颗；\`75\` tick 激活；离开后可伤己 |
+
+### 4. 四个尖锐武器/物理边界 case
+
+- **激光自伤边界**：光束只在离开车体的前 \`21\` 单位（\`barrelLength + 4\`）免疫发射者；**超过 21 单位后不再免疫，包括经墙面反射回到发射者身上的段，激光会击杀发射者！**
+- **加特林不可取消**：一旦扣下加特林，\`20\` 发连射会按既定间隔全部持续射完，**即使目标提前死亡也不能取消**（发射者自己死亡才会清空剩余连发）。
+- **破片母弹到期自爆**：\`frag\` 母弹 \`ttl=200\` 耗尽时，无论飞到哪里都会自动原地炸裂成 \`16\` 片破片，且破片 \`ownerSafe: false\`；请务必保持安全距离！
+- **出膛扫掠**：所有投射物都从**坦克中心**生成，并连续扫掠到炮口尖端（\`barrelLength = 17\`）；这段扫掠决定贴身命中、出生即撞墙/吸收等 point-blank 结果，不是瞬移到炮口外才开始碰撞。
 
 ## 推荐 5 步迭代主线（迷宫坦克）
 
@@ -528,6 +539,26 @@ ${tankGeometry}`;
 5. 达成 5 个行为不同版本后，跑 \`evaluate --sweep full\`（${v.minValidGames} 局）并用 \`node tools/export.mjs --entry <作品>\` 与 \`node tools/verify-export.mjs --entry <作品>\` 完成导出与双校验。
 `;
 
+  const readme = `# ${v.title} — 工作区入口
+
+这是坦克 AI 持续迭代训练工作区。请先按顺序阅读：
+
+1. \`开始任务.md\`：最短启动路径与交付循环
+2. \`AGENTS.md\`：工作区边界、硬门槛与安全红线
+3. \`RULES.md\`：赛制、排名、地图与陪练梯队
+4. \`MECHANICS.md\`：精确物理参数、诊断工具与噪声提示
+5. \`engine/API.md\`：bot 导出协议、观察字段与沙箱限制
+
+作者唯一可写目录是 \`entries/<作品代号>/\`。常用入口命令：
+
+\`\`\`bash
+node tools/init.mjs <作品代号>
+node tools/check-bot.mjs --entry <作品代号>
+node tools/evaluate.mjs --entry <作品代号> --stage challenge --sweep iteration
+node tools/status.mjs --entry <作品代号>
+\`\`\`
+`;
+
   const fullPrompt = `# 参赛任务说明（${v.title}）
 
 你正在参加一场完整的持续迭代坦克 AI 开发赛（\`${v.rules}\`）。请先读 \`AGENTS.md\`、\`RULES.md\`、\`MECHANICS.md\` 和 \`engine/API.md\`，再按以下节奏推进：
@@ -543,7 +574,7 @@ ${tankGeometry}`;
     'RULES.md': rules,
     'MECHANICS.md': mechanics,
     'engine/API.md': api,
-    'README.md': startGuide,
+    'README.md': readme,
     '开始任务.md': startGuide,
     'bot-authoring/完整提示词.md': fullPrompt,
   };

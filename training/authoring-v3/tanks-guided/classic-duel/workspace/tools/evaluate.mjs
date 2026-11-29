@@ -160,8 +160,8 @@ function compact(done, args = {}) {
   }
   console.log('\n== 本次紧凑汇总 ==');
   console.log(line('总体', score));
-  for (const tier of TIERS) console.log(line(TIER_LABEL[tier] || tier, score.byTier[tier]));
   console.log(line('实战均分（中强）', score.competitive));
+  for (const tier of TIERS) console.log(line(TIER_LABEL[tier] || tier, score.byTier[tier]));
   for (const mapId of D.MAPS) if (score.bySize[mapId]?.games) console.log(line('map ' + mapId, score.bySize[mapId]));
   const reasonText = Object.entries(reasons).sort((a, b) => b[1] - a[1]).map(([k, v]) => k + '=' + v).join(', ');
   if (reasonText) console.log('  结束原因: ' + reasonText);
@@ -217,6 +217,7 @@ async function main() {
   const me = sourceLedger(dir).find(row => row.sha256 === source);
   const coverage = coverageCheck(me, cfg, args.entry);
   console.log('\n本批有效局 ' + total + '，技术故障 ' + faults + '。当前稿累计挑战 ' + (me?.games ?? 0) + ' 局。');
+  if (faults > 0) console.log('提示：若为本机多路并发争 CPU 导致的偶发超时，可降低 --jobs（如 --jobs 2）并加 --retry 1 重跑，无需手删批次目录。');
   if (jobs.length > 1) {
     for (const check of coverage.checks) console.log('  ' + (check.have >= check.need ? 'OK  ' : '缺  ') + check.label + ' ' + check.have + '/' + check.need);
     if (coverage.gaps.length) console.log('还差 ' + coverage.gaps.length + ' 项；补齐最省事的是 node tools/evaluate.mjs --entry ' + args.entry + ' --stage challenge --sweep full（缓存会复用已完成批次）');

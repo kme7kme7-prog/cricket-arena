@@ -27,7 +27,7 @@
       "group": "novice",
       "tier": "novice",
       "path": "bot-authoring/opponents/duel-raider.js",
-      "sha256": "eb0d1ab7663bd3e9df4b8b4dbd6e18a1c09fd7b314667256c333e119b11044d0"
+      "sha256": "483ddecf5733c2ecc9cba1e5f56e2dc1839e45ec01aadfd9a223fa614d5cf560"
     },
     {
       "id": "duel-flanker",
@@ -36,7 +36,7 @@
       "group": "novice",
       "tier": "novice",
       "path": "bot-authoring/opponents/duel-flanker.js",
-      "sha256": "20ca4145328c9e4a3abd8691b104a1e1f66e27505212b244ab1c2d2cf9f346e9"
+      "sha256": "15295bf2781876fca95c23d6ee6e5a9bc9410a8b560d77747a2efe5e1dc50de8"
     },
     {
       "id": "duel-tactician",
@@ -45,7 +45,7 @@
       "group": "midline",
       "tier": "midline",
       "path": "bot-authoring/opponents/duel-tactician.js",
-      "sha256": "c976359d534794ab365cf925e406cac3ffb44915072609e99eb28696b1e8b30e"
+      "sha256": "6736feb9b3f2c7ee39d48740b9352b75552011dc68275a03589c22e20aa2b2b7"
     },
     {
       "id": "duel-raptor",
@@ -54,7 +54,7 @@
       "group": "midline",
       "tier": "midline",
       "path": "bot-authoring/opponents/duel-raptor.js",
-      "sha256": "150502d5fdd6ca36ab64d4555580e772babbbcb58f6dc01396389d56d7e4c23e"
+      "sha256": "d57439603c19a9824beb186ace165aec5590a74af7783999dbf44fa08980fbfd"
     },
     {
       "id": "duel-polaris",
@@ -63,7 +63,7 @@
       "group": "midline",
       "tier": "midline",
       "path": "bot-authoring/opponents/duel-polaris.js",
-      "sha256": "df3b16da57594e5fe26e3f63d522399723dcb423e450e4edc9d630beb5a11878"
+      "sha256": "f9b25dc4ccd1bad0d53b1e44063d775d3a387b1a8b3a4509c00cb294c29fcdf5"
     },
     {
       "id": "duel-parallax",
@@ -72,7 +72,7 @@
       "group": "strong",
       "tier": "strong",
       "path": "bot-authoring/opponents/duel-parallax.js",
-      "sha256": "bb8b12cd3d7d6f312ab39fee33ad25c7605308767561e6650297ac78a93704fb"
+      "sha256": "a93c9d8022a33d91ee9c51f191305aab8da69f989a72b91a77583d9af9512e57"
     },
     {
       "id": "duel-phantom",
@@ -81,7 +81,7 @@
       "group": "strong",
       "tier": "strong",
       "path": "bot-authoring/opponents/duel-phantom.js",
-      "sha256": "54239f634cf6190b2c090354a9dff06d1853c861dc4fc3d3a336bbddd45c15b0"
+      "sha256": "d765e59b55709764f590cad18093f857048715db4c1035cfaff47f48a1203c16"
     },
     {
       "id": "duel-sidecut",
@@ -90,7 +90,7 @@
       "group": "strong",
       "tier": "strong",
       "path": "bot-authoring/opponents/duel-sidecut.js",
-      "sha256": "03f86fdb26df142cc4230e126cdc6e97f29639cd2179a3dd03cfa4fa674a5bd4"
+      "sha256": "9469b2b4a5946f496e9a9b154034c39db53b442ecf537c9aee0e4d38ee29e607"
     }
   ]
 }

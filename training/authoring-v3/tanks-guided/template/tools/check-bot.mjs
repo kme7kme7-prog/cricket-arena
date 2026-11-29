@@ -6,7 +6,7 @@ import {BUDGET} from '../engine/budget.mjs';
 import {entryDir, readCandidate, hash, tierRoster, opponentBytes} from './lib/common.mjs';
 
 function parseArgs(argv) {
-  const args = {seed: 101, map: D.MAPS[0], cap: D.VARIANT.includes('maze') ? 2 : 180, json: false};
+  const args = {seed: 101, map: D.MAPS[0], cap: D.VARIANT.includes('maze') ? 4 : 180, json: false};
   for (let i = 0; i < argv.length; i++) {
     if (!argv[i].startsWith('--')) continue;
     const raw = argv[i].slice(2);
@@ -103,6 +103,7 @@ async function main() {
     console.log(JSON.stringify(summary, null, 2));
   } else {
     console.log(result + ' check-bot (' + D.VARIANT + ')');
+    if (D.VARIANT.includes('maze') && args.cap < 7) console.log('提示：可用 --cap 7 检查完整 7 回合道具与长局耗时。');
     if (problem) console.log('*** FAIL 原因：' + problem);
     console.log('map ' + args.map + ' seed ' + args.seed + ' turns ' + replay.meta.turns + ' ranks ' + JSON.stringify(replay.meta.ranks) + ' (' + elapsed.toFixed(0) + 'ms)');
     if (avgMs !== null || maxMs !== null) {

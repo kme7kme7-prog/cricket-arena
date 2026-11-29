@@ -227,10 +227,10 @@ try {
   console.log('');
   console.log('== 竞争力 ==');
   console.log(scoreLine('challenge 总体', challenge) + (challenge.games ? '，技术故障 ' + challenge.faults : ''));
+  console.log('  ' + scoreLine('实战均分（中强）', challenge.competitive));
   for (const tier of TIERS) {
     console.log('  ' + scoreLine((tierName[tier] || tier).padEnd(4), challenge.byTier[tier]));
   }
-  console.log('  ' + scoreLine('实战均分（中位线+强敌）', challenge.competitive));
   if ((challenge.rookieGap ?? 0) >= 0.20) {
     console.log('  提示：总体分受入门档拉高，请重点看中位线/强敌与实战均分。');
   }

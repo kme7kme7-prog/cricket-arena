@@ -1,6 +1,6 @@
 {
   "schema": "cricket-arena/authoring-policy/3",
-  "version": "cricket-arena/maze-tanks-1.2.0/ffa/guided-v1.3",
+  "version": "cricket-arena/maze-tanks-1.3.0/ffa/guided-v1.4",
   "seats": 4,
   "minIterationGames": 16,
   "practice": {

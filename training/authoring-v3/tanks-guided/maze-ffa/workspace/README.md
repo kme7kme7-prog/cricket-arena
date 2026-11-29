@@ -1,7 +1,18 @@
-# 开始任务 — 四人迷宫坦克动荡（Maze Tanks 4P FFA 1.2.0）
+# 四人迷宫坦克动荡（Maze Tanks 4P FFA 1.3.0） — 工作区入口
 
-1. 阅读 `AGENTS.md`、`RULES.md`、`MECHANICS.md` 与 `engine/API.md`。
-2. 初始化作品：`node tools/init.mjs <你的作品代号>`。
-3. 编写并迭代 `entries/<作品>/bot.js`，先跑 `node tools/check-bot.mjs --entry <作品>` 验证无协议错误且不是静止机器人。
-4. 按循环迭代：`evaluate --sweep version` → `feedback` / `inspect-replay` → 修改假设 → `evaluate --sweep iteration` → `compare --a best --b current`。
-5. 达成 5 个行为不同版本后，跑 `evaluate --sweep full`（144 局）并用 `node tools/export.mjs --entry <作品>` 与 `node tools/verify-export.mjs --entry <作品>` 完成导出与双校验。
+这是坦克 AI 持续迭代训练工作区。请先按顺序阅读：
+
+1. `开始任务.md`：最短启动路径与交付循环
+2. `AGENTS.md`：工作区边界、硬门槛与安全红线
+3. `RULES.md`：赛制、排名、地图与陪练梯队
+4. `MECHANICS.md`：精确物理参数、诊断工具与噪声提示
+5. `engine/API.md`：bot 导出协议、观察字段与沙箱限制
+
+作者唯一可写目录是 `entries/<作品代号>/`。常用入口命令：
+
+```bash
+node tools/init.mjs <作品代号>
+node tools/check-bot.mjs --entry <作品代号>
+node tools/evaluate.mjs --entry <作品代号> --stage challenge --sweep iteration
+node tools/status.mjs --entry <作品代号>
+```

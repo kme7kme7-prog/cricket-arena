@@ -1,6 +1,6 @@
 {
   "schema": "cricket-arena/authoring-opponents/2",
-  "rules": "cricket-arena/maze-tanks-1.2.0/ffa",
+  "rules": "cricket-arena/maze-tanks-1.3.0/ffa",
   "opponents": [
     {
       "id": "random",
@@ -36,7 +36,7 @@
       "group": "novice",
       "tier": "novice",
       "path": "bot-authoring/opponents/scout-aim.js",
-      "sha256": "be0a94f95d0c3bd5afad1f133eaf7f3480f67ed453785deeb2254aefff3a9708"
+      "sha256": "7c6d59e8069c6eace415ab9edc849d0da5b0ddb5ee10c92ead85dd9f448b185e"
     },
     {
       "id": "crate-chaser",
@@ -45,7 +45,7 @@
       "group": "novice",
       "tier": "novice",
       "path": "bot-authoring/opponents/crate-chaser.js",
-      "sha256": "d1b9d5f02f568f5709508ddb16ec41bc3d4b48b4b0f73cb324875a8adfac4c59"
+      "sha256": "437941d5718d62d1a61c5d62aa8ab6c0e1bc74fd780bf12cf731dbf039acc7d7"
     },
     {
       "id": "corridor-guard",
@@ -54,7 +54,7 @@
       "group": "novice",
       "tier": "novice",
       "path": "bot-authoring/opponents/corridor-guard.js",
-      "sha256": "12ebd40226105aaaa243145c94fd526761bd2f6e82f01b9211849c4583ebc063"
+      "sha256": "52c1e7dc2f267d2fb8b373d853ca0d526e90157d0e6ede0f85cc330fa1a8ee0f"
     },
     {
       "id": "iron-guard",
@@ -63,7 +63,7 @@
       "group": "midline",
       "tier": "midline",
       "path": "bot-authoring/opponents/iron-guard.js",
-      "sha256": "b7c2a886f9af985df7da70baa27bc09fa11d863bb88eea102020a0360830dcfe"
+      "sha256": "0f8752c79c6709bba16174a0f37d64ef39d5bf39f8293f44c9c0e312810df496"
     },
     {
       "id": "prism-arc",
@@ -72,7 +72,7 @@
       "group": "midline",
       "tier": "midline",
       "path": "bot-authoring/opponents/prism-arc.js",
-      "sha256": "02d61163a69792737b207c60658e59d46fac5924840d38194c6f98be678fa56c"
+      "sha256": "5175679189f20ecb7675f4b180d27d74f94e4bdfdfdedee6e243700399f1c571"
     },
     {
       "id": "vanguard-arc",
@@ -81,7 +81,7 @@
       "group": "midline",
       "tier": "midline",
       "path": "bot-authoring/opponents/vanguard-arc.js",
-      "sha256": "bfd4d2923aca4dca13584796ea31d5a8b5437418da8e0557a3cf2ef73009d1c4"
+      "sha256": "426aee85ff7907923b6cd6b3250a3fe42fc29cda51e3affc3f5845b34a2f9d98"
     },
     {
       "id": "phantom-step",
@@ -90,7 +90,7 @@
       "group": "strong",
       "tier": "strong",
       "path": "bot-authoring/opponents/phantom-step.js",
-      "sha256": "e025f0c9acdc70d70052485d74d960a6410558655978fa375b853aee4498a5a0"
+      "sha256": "3906c7f03627f805e73c2000d15dc378b8b9cea21adc6cea84d4874c9e63f4fe"
     },
     {
       "id": "slab-wraith",
@@ -99,7 +99,7 @@
       "group": "strong",
       "tier": "strong",
       "path": "bot-authoring/opponents/slab-wraith.js",
-      "sha256": "06bb791bfc19d679fa79a98bac38f8a383639b746ef83d578ee2a8882b3e54c7"
+      "sha256": "c45154548285dacadfebdf330fe37ba464cebd2bc0eb8d6eae6b5397b2f97c4d"
     },
     {
       "id": "apex-drift",
@@ -108,7 +108,7 @@
       "group": "strong",
       "tier": "strong",
       "path": "bot-authoring/opponents/apex-drift.js",
-      "sha256": "cd412f58b23809bd20c0a9eb845fafa713a38b6e13916de0580bd857a8c91285"
+      "sha256": "51d7fba1805aa8caefa185710fca82ddaf08e45078c9d7378567fd3a42f292a0"
     }
   ]
 }
