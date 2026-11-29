@@ -1,0 +1,747 @@
+.account-entry {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 15px;
+  border: 1px solid var(--line-89977d);
+  color: inherit;
+  background: transparent;
+  flex-shrink: 0;
+  margin-left: 16px;
+  font-size: 13px;
+}
+.account-entry span {
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.account-entry:hover {
+  color: var(--text-728443);
+}
+/* 头像库（2026-09-30）：入口按钮与会员视图里的头像行、点选网格 */
+.account-entry-avatar {
+  width: 20px;
+  height: 20px;
+  margin: -3px 0;
+  border-radius: 50%;
+}
+.account-avatar-row .account-email-value {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.account-avatar {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border-radius: 50%;
+}
+.account-avatar-picks {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--line-a3ad8c-50);
+}
+.account-avatar-picks button {
+  aspect-ratio: 1;
+  padding: 2px;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+  transition: transform 0.2s var(--ease-out), border-color 0.15s;
+}
+.account-avatar-picks button:hover {
+  transform: translateY(-2px);
+}
+.account-avatar-picks button[aria-pressed='true'] {
+  border-color: var(--text-main);
+}
+.account-avatar-picks img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.account-legal a {
+  color: inherit;
+  text-underline-offset: 3px;
+}
+@media (max-width: 520px) {
+  .account-avatar-picks {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+/* The popup is the stack; only the front sheet scrolls. */
+.account-dialog[data-slot='dialog-content'] {
+  width: calc(100% - 64px);
+  max-width: 540px;
+  padding: 0;
+  gap: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-25302b);
+  overflow: visible;
+  box-shadow: none;
+  --tw-ring-shadow: 0 0 transparent;
+  animation: none;
+  opacity: 1;
+  transform: none;
+  transition: none;
+}
+.account-dialog[data-starting-style],
+.account-dialog[data-ending-style] {
+  opacity: 1;
+  transform: none;
+}
+.account-overlay[data-slot='dialog-overlay'] {
+  animation: none;
+  opacity: 1;
+  transition: opacity 0.32s ease;
+}
+.account-overlay[data-starting-style],
+.account-overlay[data-ending-style] {
+  opacity: 0;
+}
+.account-paper {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border: 1px solid var(--line-a5ad96);
+  transform-origin: left center;
+  transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+  box-shadow: var(--shadow-1, 0 8px 18px var(--surface-172219-13));
+}
+.account-paper span {
+  position: absolute;
+  bottom: 17px;
+  right: 25px;
+  font-size: 9px;
+  letter-spacing: 0.18em;
+  color: var(--text-68715a);
+}
+.account-paper-back {
+  background: var(--surface-b8c2a4);
+  transform: translate(-13px, 7px) rotate(-4deg);
+}
+.account-paper-middle {
+  background: var(--surface-e0dfcc);
+  transform: translate(12px, 10px) rotate(2.7deg);
+  transition-delay: 0.06s;
+}
+.account-dialog[data-starting-style] .account-paper {
+  transform: translateX(-35px) rotate(0deg);
+}
+.account-sheet {
+  min-width: 0;
+  position: relative;
+  isolation: isolate;
+  max-height: calc(100dvh - 96px);
+  overflow-y: auto;
+  overflow-x: hidden;
+  border: 1px solid var(--line-abb09a);
+  background-color: var(--surface-f0f0e4);
+  transition:
+    height 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+    clip-path 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+  clip-path: inset(-100px -100px -100px -100px);
+  background-image:
+    linear-gradient(
+      90deg,
+      transparent 27px,
+      var(--surface-bc7056-17) 27px,
+      var(--surface-bc7056-17) 28px,
+      transparent 28px
+    ),
+    repeating-linear-gradient(
+      0deg,
+      transparent 0,
+      transparent 27px,
+      var(--surface-6e7951-4) 27px,
+      var(--surface-6e7951-4) 28px
+    ),
+    radial-gradient(var(--surface-505635-9) 0.55px, transparent 0.8px);
+  background-size:
+    auto,
+    auto,
+    4px 4px;
+  box-shadow:
+    var(--shadow-2, 0 2px 3px var(--surface-182118-8),
+    0 24px 70px var(--surface-101c23-27));
+  scrollbar-width: thin;
+  scrollbar-color: var(--surface-aab397) transparent;
+}
+.account-sheet-content {
+  padding: 24px 36px 18px 48px;
+}
+.account-dialog[data-starting-style] .account-sheet {
+  clip-path: inset(-100px 100% -100px -100px);
+}
+.account-sheet::before {
+  content: '';
+  position: absolute;
+  left: 9px;
+  top: 83px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--surface-7e8976-42);
+  box-shadow:
+    var(--shadow-3, inset 1px 2px 3px var(--surface-293425-33),
+    0 156px var(--surface-7e8976-42),
+    0 312px var(--surface-7e8976-42));
+}
+.account-paper-meta {
+  display: flex;
+  justify-content: space-between;
+  padding-bottom: 14px;
+  margin-right: 15px;
+  border-bottom: 1px solid var(--line-939b78-33);
+  color: var(--text-6d775d);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+}
+.account-heading {
+  position: relative;
+  padding: 26px 0 21px;
+}
+.account-eyebrow {
+  font-size: 9px;
+  letter-spacing: 0.2em;
+  color: var(--text-738052);
+  margin-bottom: 13px;
+}
+.account-dialog h2 {
+  position: relative;
+  z-index: 1;
+  font-size: 29px;
+  font-weight: 650;
+  letter-spacing: -0.055em;
+  line-height: 1.4;
+  max-width: 330px;
+}
+.account-dialog [data-slot='dialog-description'] {
+  position: relative;
+  z-index: 1;
+  color: var(--text-697060);
+  font-size: 12px;
+  margin-top: 10px;
+  line-height: 1.7;
+}
+.account-stamp {
+  position: absolute;
+  right: -9px;
+  top: 14px;
+  width: 88px;
+  height: 88px;
+  border: 2px solid var(--line-708153);
+  outline: 1px solid var(--line-708153);
+  outline-offset: -6px;
+  border-radius: 50%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-708153);
+  opacity: 0.2;
+  transform: rotate(14deg);
+  pointer-events: none;
+  animation: account-stamp 0.8s 0.14s both;
+}
+.account-stamp span {
+  font-size: 9px;
+  letter-spacing: 0.1em;
+}
+.account-stamp b {
+  font-size: 10px;
+}
+.account-form,
+.account-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.account-modes {
+  display: flex;
+  position: relative;
+  margin: 0 0 12px;
+  border-bottom: 2px solid var(--line-25302b);
+  gap: 5px;
+}
+.account-modes button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex: 1;
+  padding: 12px 13px;
+  background: var(--surface-dfe2d1);
+  color: var(--text-78816d);
+  border: 1px solid var(--line-aab298);
+  border-bottom: 0;
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
+  transition:
+    background 0.25s,
+    color 0.25s,
+    translate 0.25s;
+}
+.account-modes button span {
+  font-size: 10px;
+  opacity: 0.65;
+}
+.account-modes button small {
+  margin-left: auto;
+  font-size: 8px;
+  letter-spacing: 0.1em;
+  color: inherit;
+}
+.account-modes button:hover {
+  background: var(--surface-d3dac0);
+}
+.account-modes button[aria-pressed='true'] {
+  background: var(--surface-25302b);
+  color: var(--text-dcfa63);
+  translate: 0 -3px;
+  box-shadow: var(--shadow-4, 0 3px var(--surface-25302b));
+}
+.account-fields {
+  animation: none;
+}
+.account-fields > * {
+  animation: none;
+}
+.account-fields > :nth-child(n + 3) {
+  animation-delay: 0.06s;
+}
+.account-fields > :nth-child(n + 5) {
+  animation-delay: 0.12s;
+}
+.account-form label {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+}
+.account-label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.account-label small {
+  font-size: 8px !important;
+  letter-spacing: 0.15em;
+  font-weight: 400;
+  color: var(--text-879079) !important;
+}
+.account-form input {
+  display: block;
+  width: 100%;
+  padding: 12px 13px;
+  margin-top: 7px;
+  background: var(--surface-ffffff-34);
+  border: 1px solid var(--line-a3ad8c-50);
+  border-bottom: 2px solid var(--line-8e997a);
+  font: inherit;
+  font-size: 16px;
+  border-radius: 0;
+  transition:
+    background 0.2s,
+    border-color 0.2s,
+    box-shadow 0.2s;
+}
+.account-form input::placeholder {
+  color: var(--text-a1a691);
+  font-size: 12px;
+  font-weight: 400;
+}
+.account-form input:focus {
+  outline: none;
+  background: var(--surface-fffef2);
+  border-color: var(--line-7b8b49);
+  box-shadow:
+    var(--shadow-5, inset 4px 0 var(--surface-cfe95a),
+    0 3px 0 var(--surface-819052-8));
+}
+.account-form small {
+  color: var(--text-798169);
+  font-size: 10px;
+  line-height: 1.6;
+}
+.password-field {
+  display: flex;
+  align-items: center;
+  position: relative;
+}
+.password-field input {
+  padding-right: 48px;
+}
+.password-field button {
+  position: absolute;
+  right: 6px;
+  top: 12px;
+  padding: 8px;
+  color: var(--text-69755c);
+  transition: color 0.2s;
+}
+.password-field button:hover {
+  color: var(--text-25302b);
+}
+.account-error {
+  color: var(--text-a23423);
+  font-size: 12px;
+  min-height: 12px;
+}
+.account-error:empty {
+  min-height: 0;
+}
+.account-notice {
+  color: var(--text-55733f);
+  font-size: 12px;
+  line-height: 1.6;
+  min-height: 12px;
+}
+.account-notice:empty {
+  min-height: 0;
+}
+.account-link {
+  align-self: flex-start;
+  padding: 0;
+  margin-top: -2px;
+  background: none;
+  border: none;
+  color: var(--text-69755c);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-underline-offset: 4px;
+  transition: color 0.2s;
+}
+.account-link:hover {
+  color: var(--text-25302b);
+}
+.code-field {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+.code-field input {
+  flex: 1;
+  min-width: 0;
+}
+.account-code-send {
+  flex: none;
+  margin-top: 7px;
+  padding: 0 14px;
+  background: var(--surface-dfe2d1);
+  color: var(--text-25302b);
+  border: 1px solid var(--line-a3ad8c);
+  border-bottom: 2px solid var(--line-8e997a);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  transition:
+    background 0.2s,
+    color 0.2s;
+}
+.account-code-send:hover:not(:disabled) {
+  background: var(--surface-25302b);
+  color: var(--text-dcfa63);
+}
+.account-code-send:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+/* Turnstile 人机验证块（服务端未配密钥时不存在）：官方组件约 65px 高，
+   占位防加载前后布局跳动 */
+.account-turnstile {
+  min-height: 65px;
+  margin: 2px 0;
+}
+.account-email-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 13px;
+  background: var(--surface-ffffff-34);
+  border: 1px solid var(--line-a3ad8c-50);
+  border-left: 4px solid var(--line-cfe95a);
+}
+.account-email-row .account-label {
+  flex: none;
+}
+.account-email-value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--text-3c4636);
+}
+.account-email-action {
+  flex: none;
+  padding: 7px 12px;
+  background: var(--surface-dfe2d1);
+  color: var(--text-25302b);
+  border: 1px solid var(--line-a3ad8c);
+  border-bottom: 2px solid var(--line-8e997a);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  transition:
+    background 0.2s,
+    color 0.2s;
+}
+.account-email-action:hover:not(:disabled) {
+  background: var(--surface-25302b);
+  color: var(--text-dcfa63);
+}
+.account-submit {
+  position: relative;
+  overflow: hidden;
+  margin-top: 7px;
+  background: var(--surface-25302b);
+  color: var(--text-d9fb51);
+  padding: 16px 20px;
+  text-align: left;
+  font-size: 15px;
+  font-weight: 700;
+  box-shadow: var(--shadow-6, 3px 3px 0 var(--surface-a2ad87));
+  transition:
+    transform 0.2s,
+    box-shadow 0.2s,
+    background 0.2s;
+}
+.account-submit::after {
+  content: '';
+  position: absolute;
+  right: 20px;
+  top: 50%;
+  width: 34px;
+  height: 7px;
+  transform: translateY(-50%) skewX(-25deg);
+  background: repeating-linear-gradient(
+    90deg,
+    var(--surface-d9fb51) 0 5px,
+    transparent 5px 10px
+  );
+  transition: width 0.3s;
+}
+.account-submit:hover:not(:disabled) {
+  transform: translate(-1px, -2px);
+  box-shadow: var(--shadow-7, 5px 6px 0 var(--surface-a2ad87));
+  background: var(--surface-344332);
+}
+.account-submit:hover::after {
+  width: 54px;
+}
+.account-submit:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: var(--shadow-8, 0 0 var(--surface-a2ad87));
+}
+.account-submit:disabled {
+  opacity: 0.6;
+}
+.account-paper-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-top: 1px dashed var(--line-929e7c-50);
+  margin-top: 22px;
+  padding-top: 13px;
+  color: var(--text-7c856d);
+  font-size: 8px;
+  letter-spacing: 0.12em;
+}
+.account-barcode {
+  height: 17px;
+  width: 49px;
+  opacity: 0.65;
+  background: repeating-linear-gradient(
+    90deg,
+    var(--surface-69765a) 0 2px,
+    transparent 2px 4px,
+    var(--surface-69765a) 4px 5px,
+    transparent 5px 8px
+  );
+}
+.account-dialog > [data-slot='dialog-close'] {
+  top: 15px;
+  right: 14px;
+  z-index: 2;
+  border-radius: 0;
+  color: var(--text-59634d);
+  transition:
+    transform 0.25s,
+    background 0.25s;
+}
+.account-dialog > [data-slot='dialog-close']:hover {
+  transform: rotate(90deg);
+  background: var(--surface-dde4ca);
+}
+.account-dialog button:focus-visible {
+  outline: 2px solid var(--line-798c38);
+  outline-offset: 3px;
+}
+.comment-login {
+  padding: 10px 0;
+  color: var(--text-4c613c);
+  text-align: left;
+  text-decoration: underline;
+}
+/* 换纸动画（2026-09-24 用户选定 D / 卡片拍落，对照页 reference/account-turn-review.html）：
+   新页从上方拍落桌面；2026-09-25 用户反馈「提醒字是歪的」——去掉起始的歪斜，
+   只保留拍落的位移与缩放，落定全程文字水平。底纸堆的姿态偏移由组件按翻页次数
+   换目标值，走 .account-paper 已有的 0.65s transform 过渡 */
+.account-page {
+  animation: none;
+}
+.account-verified {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-55733f);
+}
+.account-verified::before {
+  content: '✓';
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--surface-cfe95a);
+  color: var(--text-25302b);
+  font-size: 11px;
+}
+.account-success {
+  padding: 34px 0 26px;
+  text-align: center;
+}
+.account-success-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 46px;
+  margin-bottom: 14px;
+  border: 2px solid var(--line-25302b);
+  border-radius: 50%;
+  background: var(--surface-cfe95a);
+  color: var(--text-25302b);
+  font-size: 20px;
+  font-weight: 700;
+  box-shadow: var(--shadow-6, 3px 3px 0 var(--surface-a2ad87));
+}
+.account-success h2 {
+  margin: 0 auto 8px;
+  /* 全局 .account-dialog h2 的 max-width:330px 是给登录页长标题避开印章的；
+     成功页的短标题继承它会变成一个靠左的 330px 盒，文字只在盒内居中——
+     整体吊在卡片中轴左边 60px+，用户看到的就是「提醒字是歪的」（2026-09-25） */
+  max-width: none;
+}
+.account-success p {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-798169);
+  line-height: 1.7;
+}
+@keyframes account-stamp {
+  from {
+    opacity: 0;
+    transform: rotate(25deg) scale(1.35);
+  }
+  to {
+    opacity: 0.2;
+    transform: rotate(14deg) scale(1);
+  }
+}
+@media (max-width: 700px) {
+  .lobby-header {
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 90px;
+    padding-block: 14px;
+    gap: 12px;
+  }
+  .lobby-header .account-entry {
+    margin-left: 0;
+  }
+  .header-right .account-entry {
+    margin-left: 0;
+    padding: 8px;
+  }
+  .account-entry span {
+    max-width: 110px;
+  }
+  .account-dialog[data-slot='dialog-content'] {
+    width: calc(100% - 48px);
+  }
+  .account-sheet-content {
+    padding: 20px 22px 16px 35px;
+  }
+  .account-sheet {
+    /* dvh 而非 svh：配合 index.html 的 interactive-widget=resizes-content，
+       软键盘弹起时布局视口被压缩，纸面跟着缩，提交按钮才不会被键盘盖住 */
+    max-height: calc(100dvh - 70px);
+  }
+  .account-dialog h2 {
+    font-size: 25px;
+  }
+  .account-modes button {
+    padding: 12px 9px;
+    gap: 6px;
+  }
+  .account-paper-meta {
+    font-size: 8px;
+  }
+  .account-stamp {
+    right: 0;
+  }
+}
+@media (max-height: 800px) {
+  .account-heading {
+    padding-block: 17px 15px;
+  }
+  .account-paper-meta {
+    padding-bottom: 10px;
+  }
+  .account-eyebrow {
+    margin-bottom: 9px;
+  }
+  .account-form,
+  .account-fields {
+    gap: 8px;
+  }
+  .account-form input {
+    padding-block: 10px;
+  }
+  .account-modes {
+    margin-bottom: 6px;
+  }
+  .account-paper-footer {
+    margin-top: 16px;
+    padding-top: 10px;
+  }
+  .account-submit {
+    padding-block: 13px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .account-dialog[data-slot='dialog-content'],
+  .account-overlay[data-slot='dialog-overlay'],
+  .account-dialog * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
