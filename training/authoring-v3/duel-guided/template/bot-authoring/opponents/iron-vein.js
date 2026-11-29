@@ -1,4 +1,4 @@
-// artery — duel-supply-3.0.0 参赛 bot
+// artery — duel-supply-3.1.0 参赛 bot
 // v4 矛头制：最大栈=矛头负责扩张/攻城/拦截/斩首；内陆与次栈沿己地向矛头收拢；
 // 主城保留随敌力缩放的后备；终局摊兵抗 1400 损兵。
 // 观察适配层不转发 supplied_own_cells，断粮连通在己格上自行 BFS。

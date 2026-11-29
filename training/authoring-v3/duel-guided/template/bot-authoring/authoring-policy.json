@@ -1,7 +1,7 @@
 {
   "schema": "cricket-arena/authoring-policy/5",
   "version": "duel-guided-1.0",
-  "note": "双人 1v1 Guided 3.0.0 门槛。每批是同一 (seed,size,opponent) 交换先手 2 局；full=9x3x3x2=162 局，iteration=54 局拉丁方，version=18 局冒烟。",
+  "note": "双人 1v1 Guided 3.1.0 门槛。每批是同一 (seed,size,opponent) 交换先手 2 局；full=9x3x3x2=162 局，iteration=54 局拉丁方，version=18 局冒烟。",
   "practice": {
     "cap": 600,
     "mode": "rotate",

@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Duel Guided core 3.0.0 ("sudden death").
+ * Duel Guided core 3.1.0 ("sudden death").
  * Rules logic descends from the frozen duel internal core, with the FFA 2.0.0
  * three-phase endgame transplanted exactly: reveal/no-income at 1200,
  * attrition at 1400, lexicographic adjudication at 1800.
@@ -145,6 +145,17 @@ function income(state, eligibleCells) {
   }
 }
 
+function supplyStarvation(state, eligibleCells) {
+  if (!eligibleCells || state.time % 5 !== 0) return;
+  const eligible = eligibleCells(state);
+  if (!eligible) return;
+  const {H, W, owner, army, eliminated} = state;
+  for (let i = 0; i < H * W; i++) {
+    if (owner[i] < 0 || eliminated[owner[i]] || eligible[i] || army[i] <= 1) continue;
+    army[i] -= 1;
+  }
+}
+
 function attrition(state) {
   if (state.time < ATTRITION_START_TURN || state.time % ATTRITION_INTERVAL !== 0) return;
   const {H, W, owner, army, eliminated} = state;
@@ -175,7 +186,7 @@ function terminalWinner(state) {
   return rows[0].seat;
 }
 
-function tick(state, actions, eligibleCells) {
+function tick(state, actions, eligibleCells, supplyStarve = false) {
   if (state.done) return state;
   if (!Array.isArray(actions) || actions.length !== state.N) throw new Error('tick requires two actions');
   state.events = [];
@@ -184,6 +195,7 @@ function tick(state, actions, eligibleCells) {
   state.time++;
   if (state.time === SUDDEN_DEATH_TURN) state.events.push({type: 'sudden-death', phase: 'reveal-no-income', turn: SUDDEN_DEATH_TURN});
   if (state.winner < 0) income(state, eligibleCells);
+  if (supplyStarve) supplyStarvation(state, eligibleCells);
   if (state.time === ATTRITION_START_TURN) state.events.push({type: 'sudden-death', phase: 'attrition', turn: ATTRITION_START_TURN});
   attrition(state);
   const alive = state.eliminated.flatMap((out, i) => out ? [] : [i]);

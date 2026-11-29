@@ -165,7 +165,7 @@ function markdown(out) {
     lines.push('- 批次 ' + data.reports + '，有效局 ' + data.games + '，技术故障 ' + data.faults,
       '- 两两比较得分 ' + data.points + ' / ' + data.comparisons + '（每局与对手比较一次：胜 1、平 0.5、负 0）',
       '- 独胜 ' + data.sole_wins + '，并列/共享 ' + data.ties_or_shared + '，到顶仍存活 ' + data.alive_at_cap,
-      '- 3.0.0 决战期：进入 1200+ ' + data.sudden_death_games + ' 局，1400+ 疲劳 ' + data.attrition_games +
+      '- 3.1.0 决战期：进入 1200+ ' + data.sudden_death_games + ' 局，1400+ 疲劳 ' + data.attrition_games +
         ' 局；1800 裁决胜/负/真并列 ' + data.adjudicated_win + '/' + data.adjudicated_loss + '/' + data.true_tie,
       '- 地图尺寸 ' + JSON.stringify(data.sizes) + '，席位 ' + Object.keys(data.by_seat).join('、'), '');
     for (const [key, value] of Object.entries(data.by_source)) {

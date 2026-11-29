@@ -128,6 +128,11 @@ function compact(done){
  const losses=lossEntries(done);
  if(losses.length){
   const shown=losses.slice(0,12).map(x=>x.id+'@'+x.size+' vs '+x.opp+' t'+x.turns+(x.tag==='draw'?' [draw]':'')+' ('+x.reason+')');
+  const avgTurn=Math.round(losses.reduce((sum,x)=>sum+x.turns,0)/losses.length);
+  const captureLosses=losses.filter(x=>x.reason!=='turn-limit').length;
+  const turnLimitLosses=losses.length-captureLosses;
+  const entry=done[0]?.report?.entry||'<entry>';
+  console.log('  败局快报：均回合 '+avgTurn+'，斩将 '+captureLosses+' 局 / 到顶 '+turnLimitLosses+' 局；详细归因可运行 node tools/feedback.mjs --entry '+entry);
   console.log('  losses ('+losses.length+'): '+shown.join('；')+(losses.length>12?'；…另有 '+(losses.length-12)+' 局':''));
   if(losses[0].replay)console.log('  首个败局复盘: node tools/inspect-replay.mjs --replay '+losses[0].replay+' --turn '+Math.max(1,losses[0].turns-20)+' --seat 0');
  }

@@ -14,17 +14,18 @@ const imp = async (rel, ws = WS) => import(pathToFileURL(path.join(ws, rel)).hre
 const {noiseBand, plateauScan} = await imp('tools/lib/analysis.mjs');
 const standard = (await import(pathToFileURL(path.join(WS, 'engine/core/standard.cjs')).href)).default;
 const supply = (await import(pathToFileURL(path.join(WS, 'engine/core/supply.cjs')).href)).default;
+const mapgen = (await import(pathToFileURL(path.join(WS, 'engine/core/mapgen.cjs')).href)).default;
 const {legacySource, modernSource} = await imp('engine/shared.mjs');
 const {batchMetrics} = await imp('tools/lib/batch.mjs');
 const {analyzeGames} = await imp('tools/lib/diagnose.mjs');
 
-// 3.0.0 sudden death: reveal/no-income exactly at 1200.
+// 3.1.0 sudden death: reveal/no-income exactly at 1200.
 const s1199 = standard.createGame({seed: 1, size: 14, maxTurns: 1800});
 s1199.time = 1199;
 const before = Array.from(s1199.army);
 standard.step(s1199, [null, null]);
 const revealEvents = s1199.events.filter(e => e.type === 'sudden-death' && e.phase === 'reveal-no-income');
-check('3.0.0 t=1200 reveals, stops income, emits exactly one event',
+check('3.1.0 t=1200 reveals, stops income, emits exactly one event',
   s1199.time === 1200 && revealEvents.length === 1 && standard.visMask(s1199, 0).every(Boolean) &&
   Array.from(s1199.army).every((v, i) => v === before[i]), JSON.stringify(revealEvents));
 
@@ -37,7 +38,7 @@ attr.owner[10] = 1; attr.army[10] = 100; attr.eliminated[1] = true;
 attr.owner[11] = 0; attr.army[11] = 1; attr.isGeneral[11] = 1;
 attr.time = 1399;
 standard.step(attr, [null, null]);
-check('3.0.0 t=1400 attrition exact values and floor one',
+check('3.1.0 t=1400 attrition exact values and floor one',
   JSON.stringify([0,1,2,3,4].map(i => attr.army[i])) === JSON.stringify([1,49,50,98,99]) &&
   attr.army[5] === 1 && attr.army[10] === 100 &&
   attr.events.filter(e => e.type === 'sudden-death' && e.phase === 'attrition').length === 1,
@@ -52,9 +53,9 @@ function terminalFixture(tie) {
   return st;
 }
 const decisive = terminalFixture(false); standard.step(decisive,[null,null]);
-check('3.0.0 t=1800 lexicographic adjudication', decisive.done && decisive.reason === 'turn-limit' && decisive.winner === 1, 'winner '+decisive.winner);
+check('3.1.0 t=1800 lexicographic adjudication', decisive.done && decisive.reason === 'turn-limit' && decisive.winner === 1, 'winner '+decisive.winner);
 const tied = terminalFixture(true); tied.time = 1799; standard.step(tied,[null,null]);
-check('3.0.0 t=1800 exact tie remains winner -1', tied.done && tied.reason === 'turn-limit' && tied.winner === -1, 'winner '+tied.winner);
+check('3.1.0 t=1800 exact tie remains winner -1', tied.done && tied.reason === 'turn-limit' && tied.winner === -1, 'winner '+tied.winner);
 
 // Supply connectivity: cut-off land does not produce while connected land does.
 const sp = supply.createGame({seed: 1, size: 14, maxTurns: 100});
@@ -68,6 +69,103 @@ check('supply connectivity controls production', sp.army[0] === 2 && sp.army[1] 
   JSON.stringify([sp.army[0],sp.army[1],sp.army[20]]));
 const spObs = supply.observe(sp,0);
 check('supply observation exposes supplied_own_cells', Array.isArray(spObs.supplied_own_cells) && spObs.supplied_own_cells[0][0] === true && spObs.supplied_own_cells[1][6] === false);
+
+// 3.1.0 multi-symmetry map generation: seed sweep, exact terrain symmetry,
+// general distance/exits, full connectivity, and 28-40 neutral garrisons.
+function normalizedTerrain(v) { return v === 1 ? 2 : v === 2 ? 1 : v; }
+function exactSymmetryTypes(grid) {
+  const size = grid.length;
+  return mapgen.SYMMETRIES.filter(symmetry => {
+    for (let r = 0; r < size; r++) for (let c = 0; c < size; c++) {
+      const [rr, cc] = symmetry.pair(r, c, size);
+      if (grid[rr][cc] !== normalizedTerrain(grid[r][c])) return false;
+    }
+    return true;
+  }).map(symmetry => symmetry.id);
+}
+function mapQAFacts(grid) {
+  const size = grid.length, flat = grid.flat(), g0 = flat.indexOf(1), g1 = flat.indexOf(2);
+  const r0 = Math.floor(g0 / size), c0 = g0 % size, r1 = Math.floor(g1 / size), c1 = g1 % size;
+  const dist = new Int16Array(size * size).fill(-1), queue = [g0];
+  dist[g0] = 0;
+  for (let head = 0; head < queue.length; head++) {
+    const cell = queue[head], r = Math.floor(cell / size), c = cell % size;
+    for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+      const nr = r + dr, nc = c + dc;
+      if (nr < 0 || nr >= size || nc < 0 || nc >= size || grid[nr][nc] === -2) continue;
+      const next = nr * size + nc;
+      if (dist[next] < 0) { dist[next] = dist[cell] + 1; queue.push(next); }
+    }
+  }
+  let open = 0, connected = 0;
+  for (let i = 0; i < flat.length; i++) if (flat[i] !== -2) { open++; if (dist[i] >= 0) connected++; }
+  const exits = cell => {
+    const r = Math.floor(cell / size), c = cell % size;
+    return [[-1,0],[1,0],[0,-1],[0,1]].filter(([dr,dc]) => r+dr >= 0 && r+dr < size && c+dc >= 0 && c+dc < size && grid[r+dr][c+dc] !== -2).length;
+  };
+  return {distance: Math.abs(r0-r1)+Math.abs(c0-c1), open, connected, exits0: exits(g0), exits1: exits(g1)};
+}
+const typesBySize = new Map([[14,new Set()],[18,new Set()],[22,new Set()]]);
+const cityCountsBySize = new Map([[14,[]],[18,[]],[22,[]]]);
+let mapFailures = 0, mapQaFailures = 0, cityRangeFailures = 0, symmetryAmbiguities = 0;
+const mapSweepStarted = Date.now();
+for (const size of [14,18,22]) for (let seed = 1; seed <= 120; seed++) {
+  try {
+    const grid = mapgen.makeGrid(seed, size);
+    const types = exactSymmetryTypes(grid);
+    if (types.length !== 1) symmetryAmbiguities++;
+    for (const type of types) typesBySize.get(size).add(type);
+    const qa = mapQAFacts(grid);
+    if (qa.distance < Math.max(8, Math.floor(size * 0.7)) || qa.connected !== qa.open || qa.exits0 < 3 || qa.exits1 < 3) mapQaFailures++;
+    const cities = grid.flat().filter(v => v > 2);
+    cityCountsBySize.get(size).push(cities.length);
+    if (cities.some(v => v < 28 || v > 40)) cityRangeFailures++;
+    mapgen.mapSeed(seed, size);
+  } catch {
+    mapFailures++;
+  }
+}
+const avgCities = size => {
+  const arr = cityCountsBySize.get(size);
+  return +(arr.reduce((a, b) => a + b, 0) / Math.max(1, arr.length)).toFixed(2);
+};
+const mapSweepMs = Date.now() - mapSweepStarted;
+check('3.1.0 mapgen 120 seeds x 3 sizes: makeGrid/mapSeed all succeed quickly',
+  mapFailures === 0 && mapSweepMs < 5000, 'failures '+mapFailures+' in '+mapSweepMs+'ms');
+check('3.1.0 mapgen emits all 4 exact symmetry types at every size',
+  [14,18,22].every(size => [0,1,2,3].every(type => typesBySize.get(size).has(type))) && symmetryAmbiguities === 0,
+  JSON.stringify(Object.fromEntries([...typesBySize].map(([size,types]) => [size,[...types].sort()]))));
+check('3.1.0 mapgen keeps distance/connectivity QA and 28-40 neutral city garrisons',
+  mapQaFailures === 0 && cityRangeFailures === 0, 'qa '+mapQaFailures+' city '+cityRangeFailures);
+check('3.1.0 mapgen scales neutral city count with map area (14 < 18 < 22)',
+  avgCities(14) >= 6 && avgCities(14) <= 9 && avgCities(18) >= 10 && avgCities(18) <= 14 && avgCities(22) >= 16 && avgCities(22) <= 20 && avgCities(14) < avgCities(18) && avgCities(18) < avgCities(22),
+  JSON.stringify({s14: avgCities(14), s18: avgCities(18), s22: avgCities(22)}));
+
+// 3.1.0 supply starvation: only disconnected owned cells in supply mode decay.
+function starvationFixture(engine) {
+  const st = engine.createGame({seed: 1, size: 14, maxTurns: 100});
+  st.owner.fill(-1); st.army.fill(0); st.isCity.fill(0); st.isGeneral.fill(0); st.eliminated = [false, false];
+  st.owner[0] = 0; st.army[0] = 1; st.isGeneral[0] = 1;
+  st.owner[1] = 0; st.army[1] = 4;
+  st.owner[20] = 0; st.army[20] = 3;
+  st.owner[21] = 0; st.army[21] = 1;
+  return st;
+}
+const starve = starvationFixture(supply); starve.time = 4;
+supply.step(starve, [null, null]);
+check('3.1.0 supply starvation hits disconnected cells at t%5=0 with floor one',
+  starve.time === 5 && starve.army[20] === 2 && starve.army[21] === 1 && starve.army[1] === 4,
+  JSON.stringify([starve.army[1], starve.army[20], starve.army[21]]));
+const noStarveYet = starvationFixture(supply); noStarveYet.time = 3;
+supply.step(noStarveYet, [null, null]);
+check('3.1.0 supply starvation does not fire off-cycle',
+  noStarveYet.time === 4 && noStarveYet.army[20] === 3 && noStarveYet.army[21] === 1,
+  JSON.stringify([noStarveYet.army[20], noStarveYet.army[21]]));
+const standardNoStarve = starvationFixture(standard); standardNoStarve.time = 4;
+standard.step(standardNoStarve, [null, null]);
+check('3.1.0 standard mode never applies supply starvation',
+  standardNoStarve.time === 5 && standardNoStarve.army[20] === 3 && standardNoStarve.army[21] === 1,
+  JSON.stringify([standardNoStarve.army[20], standardNoStarve.army[21]]));
 
 // v1.1 regression: modernSource forwards supplied_own_cells in supply mode and omits in standard mode.
 const stdRuntime = (await import(pathToFileURL(path.join(WS, 'engine/engine/core-runtime.js')).href)).default;

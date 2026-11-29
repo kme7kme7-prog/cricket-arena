@@ -1,12 +1,12 @@
 'use strict';
-// FFA-compatible two-seat runtime facade over the duel 3.0.0 core. The public
+// FFA-compatible two-seat runtime facade over the duel 3.1.0 core. The public
 // bot protocol remains modern five-integer at the workspace boundary; inside
 // the frozen-runtime adapter actions use the legacy four-field form.
 const CORE = require('../core/standard.cjs');
 const {makeGrid, mapSeed} = require('../core/mapgen.cjs');
 
 const VERSION = 'aob-generals-ffa-1.0.0';
-const VARIANT = 'cricket-arena/duel-standard-3.0.0';
+const VARIANT = 'cricket-arena/duel-standard-3.1.0';
 const DIRS = CORE.DIRS;
 const SUDDEN_DEATH_TURN = CORE.SUDDEN_DEATH_TURN;
 const ATTRITION_START_TURN = CORE.ATTRITION_START_TURN;

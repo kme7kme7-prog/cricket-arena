@@ -1,23 +1,23 @@
 {
   "schema": "cricket-arena/authoring-workspace/3",
-  "rules": "cricket-arena/duel-supply-3.0.0",
+  "rules": "cricket-arena/duel-supply-3.1.0",
   "node": ">=22",
-  "core_sha256": "af89c358ffcbefaee35774bc91a22c854937e7d0a8c00768f2b3487c7b22b565",
-  "runtime_sha256": "5afc2fb0588614333cf3cb57017f4b2bf98e56b86b7abefeafd8e81277808f38",
+  "core_sha256": "aa69db117a2ea5f5fcdc84f35142e8d06ec53d5899f86e2d831e6ffa2b4d010b",
+  "runtime_sha256": "f17d9de210eb3f98e6bce28905531db6f3e17bf169bc0147126d72be8154c05d",
   "runtime_hashes": {
-    "API.md": "cdeb70f60949b59d76fb50f85cfe5830fe51ab6651c72c0f0f2a7452921a2c11",
+    "API.md": "41d34bfc6c1e13262fcfba727b53429e70600576c22548a0888def3d7cfd114a",
     "LICENSE-JAX.txt": "c616dbd4408af7175ffd6d0a395ec8336bb4472b3c53624fe8f39d3abd9f69e3",
     "bot-worker.cjs": "5b061b4706f8932e10340c654e294da3bf912fae3f15cfa90c11cc62718dd598",
     "budget.mjs": "0570875dd5ef75b267c5de7b907d27eac7bb4f67629ea5eccec415f210bf8ded",
     "child.mjs": "3b916f0f0ee3009e93beb8b23d359d39d98e74957e3080f3632c89dd2032f02f",
-    "core/internal.cjs": "8a7cdab5abae174bfa76bb94228c529fdca1a5acbbeb96de255acbc6a060cf09",
-    "core/mapgen.cjs": "24e649126d7e1e4b3290f6d387d901331380714f30b8a0add991aa8c57bd323d",
-    "core/standard.cjs": "b8506169e63bf1c94a6d153763db5f344646f8df15fd2f48d9f268c66ea28f61",
-    "core/supply.cjs": "517503efda3b05ce341c6a8d5a1d867f0b26b8df57fbbad2bd0e6240639c5130",
+    "core/internal.cjs": "fdf0bc113cbcf5b5376d42d4edd4f87b6be3cbb2f71a7702c346951da317f24e",
+    "core/mapgen.cjs": "459b88628c042738dc6ca5e9c3bbb7190d16240e0bd9f4dc327b80f967ad2672",
+    "core/standard.cjs": "b03404fd9f5d9721223e11756d9f79e167b485e8a15023808a22c600f02024c2",
+    "core/supply.cjs": "95f54f2f0fa68581123ff5b58e80a37653f9f5808cf7bcfb0ea54c5d18922984",
     "duel.mjs": "0ecdd15d40a645c1afd45a105486abcf0cdbfdb7527e5901739b8c5465062dc7",
     "engine/bot-worker.js": "642c7fa7aee71ac2b112db33d5168b6f1b721e3c1b02c05af796d9e226f65fa5",
     "engine/browser-worker.js": "3c559afc56b0fa92f81cbb6ad62f16485728efd1a485ac7b340892dda616ad99",
-    "engine/core-runtime.js": "af89c358ffcbefaee35774bc91a22c854937e7d0a8c00768f2b3487c7b22b565",
+    "engine/core-runtime.js": "aa69db117a2ea5f5fcdc84f35142e8d06ec53d5899f86e2d831e6ffa2b4d010b",
     "engine/core.js": "31024a14cb1d9df1f2e4efd3f744995bdf158706defdb3845d3043f5398d26e2",
     "engine/replay.js": "ff1d7d89cb5300729c760348dd2b2620219fa0fdcc2890b2f52d8c9dafc90acc",
     "engine/runtime.js": "699853c800419e829a91acdb71f12a7b50db202c8dfb73044512a1c5ea0124f3",
@@ -103,11 +103,11 @@
   "files": [
     {
       "path": "开始任务.md",
-      "sha256": "38b02f6eab56ed3922ad841df8856df9ee5a8672e3d93c3ca54142cb1d4ec912"
+      "sha256": "7527185fb48ba9626ccef9c591f573d54b9bfbcb94b61ff43e71ab659b3ba95a"
     },
     {
       "path": "AGENTS.md",
-      "sha256": "f61470638ba67c91d7998395fca4e0e363c240893833982af51014a3a93894b6"
+      "sha256": "da85f2de54796dcb5457548fb18fa059cb2f91c0c1ae6b0e1a83b05fc9d2da5f"
     },
     {
       "path": "bot-authoring/完整提示词.md",
@@ -115,11 +115,11 @@
     },
     {
       "path": "bot-authoring/训练对手清单.json",
-      "sha256": "545465c9903f3e5ee36d69fb580570572a42dc2e0e7b4ca34ae651c6dc1c74b9"
+      "sha256": "82fbb5d0a45e458e4a474e34f74ce57160f79eff948e62787a6767cc52560b6a"
     },
     {
       "path": "bot-authoring/authoring-policy.json",
-      "sha256": "9f972ebbf400f9dbbf38d42b9fb3d0b8d79e0d7fdcd2bb6814416ba6ad3c81f8"
+      "sha256": "70802451adeff48429f97dfb1a35667527437343c47672fd0f866b2531d8fe4e"
     },
     {
       "path": "bot-authoring/opponents/citadel.js",
@@ -159,7 +159,7 @@
     },
     {
       "path": "engine/API.md",
-      "sha256": "cdeb70f60949b59d76fb50f85cfe5830fe51ab6651c72c0f0f2a7452921a2c11"
+      "sha256": "41d34bfc6c1e13262fcfba727b53429e70600576c22548a0888def3d7cfd114a"
     },
     {
       "path": "engine/bot-worker.cjs",
@@ -175,19 +175,19 @@
     },
     {
       "path": "engine/core/internal.cjs",
-      "sha256": "8a7cdab5abae174bfa76bb94228c529fdca1a5acbbeb96de255acbc6a060cf09"
+      "sha256": "fdf0bc113cbcf5b5376d42d4edd4f87b6be3cbb2f71a7702c346951da317f24e"
     },
     {
       "path": "engine/core/mapgen.cjs",
-      "sha256": "24e649126d7e1e4b3290f6d387d901331380714f30b8a0add991aa8c57bd323d"
+      "sha256": "459b88628c042738dc6ca5e9c3bbb7190d16240e0bd9f4dc327b80f967ad2672"
     },
     {
       "path": "engine/core/standard.cjs",
-      "sha256": "b8506169e63bf1c94a6d153763db5f344646f8df15fd2f48d9f268c66ea28f61"
+      "sha256": "b03404fd9f5d9721223e11756d9f79e167b485e8a15023808a22c600f02024c2"
     },
     {
       "path": "engine/core/supply.cjs",
-      "sha256": "517503efda3b05ce341c6a8d5a1d867f0b26b8df57fbbad2bd0e6240639c5130"
+      "sha256": "95f54f2f0fa68581123ff5b58e80a37653f9f5808cf7bcfb0ea54c5d18922984"
     },
     {
       "path": "engine/duel.mjs",
@@ -203,7 +203,7 @@
     },
     {
       "path": "engine/engine/core-runtime.js",
-      "sha256": "af89c358ffcbefaee35774bc91a22c854937e7d0a8c00768f2b3487c7b22b565"
+      "sha256": "aa69db117a2ea5f5fcdc84f35142e8d06ec53d5899f86e2d831e6ffa2b4d010b"
     },
     {
       "path": "engine/engine/core.js",
@@ -223,7 +223,7 @@
     },
     {
       "path": "engine/manifest.json",
-      "sha256": "a6e0e5d94a0837b0f9a4ce510d38df0de0b163e4279cf980b5247c2fd46ee589"
+      "sha256": "c7915a41ac3bd076721bef3a1c4021fdde3d6bc7c9b23d8a31e3f1a139a54ace"
     },
     {
       "path": "engine/match.mjs",
@@ -247,7 +247,7 @@
     },
     {
       "path": "MECHANICS.md",
-      "sha256": "18ae66839b8a040e7b2efd850fb25f752eb1dc7b2ddeb5f31f311b61ebfe7db5"
+      "sha256": "0d15e551116e98100b48fcc20605856d49b7eae31a7f43c99eda721cb6812fc8"
     },
     {
       "path": "README.md",
@@ -255,7 +255,7 @@
     },
     {
       "path": "RULES.md",
-      "sha256": "4fca5d1a6e3bcd2a5c7f29ca78848dae388acd049130b72c0c0387b108835d40"
+      "sha256": "0e599c9f7684aa71e2e1def884df84b4573cd506b7af980fb786150e9a0e5fdd"
     },
     {
       "path": "tools/check-bot.mjs",
@@ -271,7 +271,7 @@
     },
     {
       "path": "tools/evaluate.mjs",
-      "sha256": "f7fbc686b08dcc36ac74195a4e1b3776eb58d5ceb8ee83226121553776c242d2"
+      "sha256": "4da3922e06d6b4a5d5ba39326a6fd1fb823334059f844540aeafe30b10d2b16a"
     },
     {
       "path": "tools/export.mjs",
@@ -279,7 +279,7 @@
     },
     {
       "path": "tools/feedback.mjs",
-      "sha256": "b3cd0e1b07db2fd5d90fb0faa8acf904d38ff13779aa4ff0b5e405360a3861d2"
+      "sha256": "6b06582d061ab7fcfaf08200b2659752310a4a0f6cd52175803960a922cf995e"
     },
     {
       "path": "tools/init.mjs",
@@ -303,7 +303,7 @@
     },
     {
       "path": "tools/lib/diagnose.mjs",
-      "sha256": "6bc17311cb703260e139d02ef26e6e276cd63604574d2fcd56d881fd7f4c4f5a"
+      "sha256": "dcb9b3598aa61bb285eb7ff7643fb8c8ee40707752483ab272e928f38572581e"
     },
     {
       "path": "tools/lib/export-verify.mjs",

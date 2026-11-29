@@ -1,7 +1,7 @@
 {
   "schema": 2,
   "defaultDeny": true,
-  "note": "双人 Guided 3.0.0 固定陪练。tier 按仓库既有 162 局实测起步胜率重新分档：rookie/midline/strong 各三位； starter_win_rate 是历史实测参考，不是当前版本强度承诺。",
+  "note": "双人 Guided 3.1.0 固定陪练。tier 按仓库既有 162 局实测起步胜率重新分档：rookie/midline/strong 各三位；历史起步胜率已移除，tier 只作为当前训练参考，不是强度承诺。",
   "tiers": [
     {
       "id": "rookie",
@@ -24,7 +24,6 @@
       "api": "legacy",
       "path": "bot-authoring/opponents/random.js",
       "group": "guided",
-      "starter_win_rate": 1,
       "sha256": "cdc8fc25f2ac1aeb967c013a3d651ea5d9501f81bbbde87c75c6714b8766fff8"
     },
     {
@@ -34,7 +33,6 @@
       "api": "legacy",
       "path": "bot-authoring/opponents/fortress.js",
       "group": "guided",
-      "starter_win_rate": 1,
       "sha256": "044ff9d73caf87aca7436f6ece3ede2f815b69598e507c2e49915d80c24eba7f"
     },
     {
@@ -44,7 +42,6 @@
       "api": "legacy",
       "path": "bot-authoring/opponents/locust.js",
       "group": "guided",
-      "starter_win_rate": 0.78,
       "sha256": "36088866d1e6979da63bbd75019c014da94eb03f421bcda34a9a64aa400bf870"
     },
     {
@@ -54,7 +51,6 @@
       "api": "legacy",
       "path": "bot-authoring/opponents/vanguard.js",
       "group": "guided",
-      "starter_win_rate": 0.56,
       "sha256": "0eeb501b5e658236246af18a82b79bf38cc97bbb590bc8756932fc02d0774a27"
     },
     {
@@ -64,7 +60,6 @@
       "api": "legacy",
       "path": "bot-authoring/opponents/warden.js",
       "group": "guided",
-      "starter_win_rate": 0.22,
       "sha256": "53705497c09ba8e1a3ae3dc68f83adf0f00c6dd47d4f3b08c8440faccaa28663"
     },
     {
@@ -74,7 +69,6 @@
       "api": "legacy",
       "path": "bot-authoring/opponents/tideblade.js",
       "group": "guided",
-      "starter_win_rate": 0.33,
       "sha256": "e3f5973e2a7970e5de4db8eef2b5ee1b8a0cae2226d77c8bd274cdf3564d233d"
     },
     {
@@ -84,7 +78,6 @@
       "api": "legacy",
       "path": "bot-authoring/opponents/citadel.js",
       "group": "guided",
-      "starter_win_rate": 0.11,
       "sha256": "39cf349ab3bc864382b920e2f5841105d861693cc951b0f61bbc15d03e23d66d"
     },
     {
@@ -94,7 +87,6 @@
       "api": "legacy",
       "path": "bot-authoring/opponents/stardrift.js",
       "group": "guided",
-      "starter_win_rate": 0.06,
       "sha256": "126ac6ab8a129a3323b6c146d13bf35ef35f9809a7174aa7922efd36c794f8b8"
     },
     {
@@ -104,7 +96,6 @@
       "api": "modern",
       "path": "bot-authoring/opponents/iron-vein.js",
       "group": "guided",
-      "starter_win_rate": 0.04,
       "sha256": "72a86b2b87a8808a4ef19792e6257bd5a7bc8de03486dc29ff19efa190eeea1d"
     }
   ]

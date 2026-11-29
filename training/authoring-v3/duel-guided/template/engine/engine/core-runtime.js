@@ -1,5 +1,5 @@
 'use strict';
-// FFA-compatible two-seat runtime facade over the duel 3.0.0 core. The public
+// FFA-compatible two-seat runtime facade over the duel 3.1.0 core. The public
 // bot protocol remains modern five-integer at the workspace boundary; inside
 // the frozen-runtime adapter actions use the legacy four-field form.
 const CORE = require('../core/__VARIANT__.cjs');

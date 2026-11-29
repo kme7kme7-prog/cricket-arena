@@ -1,7 +1,7 @@
 'use strict';
 const core = require('./internal.cjs');
 const {makeGrid} = require('./mapgen.cjs');
-const VERSION = 'cricket-arena/duel-standard-3.0.0';
+const VERSION = 'cricket-arena/duel-standard-3.1.0';
 function createGame({grid, seed = 1, size = 18, maxTurns = core.DEFAULT_MAX_TURNS} = {}) {
   return core.gameFromGrid(grid || makeGrid(seed, size), maxTurns);
 }

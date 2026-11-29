@@ -555,7 +555,7 @@ export function narrate(games, cfg, analysis = analyzeGames(games, cfg)) {
     (analysis.elimination.earliest ?? '无') + (analysis.elimination.unknown ? '；另有 ' + analysis.elimination.unknown + ' 局缺少淘汰证据' : ''));
 
   const endgame = analysis.endgame;
-  lines.push('', '3.0.0 决战期统计：',
+  lines.push('', '3.1.0 决战期统计：',
     '  进入 1200+ 决战期 ' + endgame.sudden_death_games + '/' + analysis.games +
     ' 局（全图可见且停止产兵），进入 1400+ 疲劳衰减 ' + endgame.attrition_games + ' 局；' +
     '决战期斩首胜 ' + endgame.sudden_death_decap_wins + ' / 斩首负 ' + endgame.sudden_death_decap_losses,

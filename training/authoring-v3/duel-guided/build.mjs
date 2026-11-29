@@ -28,7 +28,7 @@ function copyTemplate(dest, variant) {
     if (rel === 'engine/engine/core-runtime.js') {
       bytes = utf8(bytes.toString('utf8')
         .replaceAll('__VARIANT__', variant)
-        .replaceAll('__RULES__', 'cricket-arena/duel-' + variant + '-3.0.0'));
+        .replaceAll('__RULES__', 'cricket-arena/duel-' + variant + '-3.1.0'));
     }
     fs.writeFileSync(target, bytes);
   }
@@ -67,7 +67,7 @@ function workspaceManifest(dest, variant, engine) {
   const roster = JSON.parse(fs.readFileSync(path.join(dest, 'bot-authoring/训练对手清单.json'), 'utf8'));
   const manifest = {
     schema: 'cricket-arena/authoring-workspace/3',
-    rules: 'cricket-arena/duel-' + variant + '-3.0.0',
+    rules: 'cricket-arena/duel-' + variant + '-3.1.0',
     node: '>=22',
     core_sha256: engine.core_sha256,
     runtime_sha256: engine.runtime_sha256,
@@ -87,7 +87,7 @@ for (const variant of ['standard', 'supply']) {
   removeFilesOnly(dest);
   copyTemplate(dest, variant);
   extras(dest, variant);
-  const engine = engineManifest(dest, 'cricket-arena/duel-' + variant + '-3.0.0');
+  const engine = engineManifest(dest, 'cricket-arena/duel-' + variant + '-3.1.0');
   workspaceManifest(dest, variant, engine);
   console.log('built ' + variant + '/workspace · core ' + engine.core_sha256 + ' · runtime ' + engine.runtime_sha256);
 }
