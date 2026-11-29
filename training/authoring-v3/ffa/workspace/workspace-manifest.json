@@ -90,7 +90,7 @@
   "files": [
     {
       "path": "AGENTS.md",
-      "sha256": "955f475b1be72028cf06b2aadcf4ddec7c6cac5644faba669e6752ca595cb79d"
+      "sha256": "7b43d7440ce0706d72df11707e23782322db0088bfcbcf5495005f79fc3cad5f"
     },
     {
       "path": "MECHANICS.md",
@@ -98,7 +98,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "66d37ab50d36a9fc45d097aafdfc5f1448a1b76c1a7f56dde0761d1675f80627"
+      "sha256": "7bc46f9036e2ee78a1aa6efdbdc8fe242c525cf02da27167ba74b9da460a226b"
     },
     {
       "path": "RULES.md",
@@ -134,7 +134,7 @@
     },
     {
       "path": "bot-authoring/完整提示词.md",
-      "sha256": "f896f944e7ca441ad71d486781582a7d133c2ee13e758799f0def63f9121e653"
+      "sha256": "291fd2b1dd2c26b1c16a137325ff9dd7782086728c601124ef5533aecfb140e3"
     },
     {
       "path": "bot-authoring/训练对手清单.json",
@@ -346,7 +346,7 @@
     },
     {
       "path": "开始任务.md",
-      "sha256": "018621e6e6765078498abc39831b6f580bc982450536805c4e4d9d811db22a24"
+      "sha256": "88dab6a831ba097b67fd4a9ef2e2f99147fcb544caeff820e7905c5c629735b0"
     }
   ]
 }

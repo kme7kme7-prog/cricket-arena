@@ -51,7 +51,7 @@
       "api": "modern",
       "group": "novice",
       "tier": "novice",
-      "sha256": "7c6d59e8069c6eace415ab9edc849d0da5b0ddb5ee10c92ead85dd9f448b185e"
+      "sha256": "be0a94f95d0c3bd5afad1f133eaf7f3480f67ed453785deeb2254aefff3a9708"
     },
     {
       "id": "crate-chaser",
@@ -59,7 +59,7 @@
       "api": "modern",
       "group": "novice",
       "tier": "novice",
-      "sha256": "437941d5718d62d1a61c5d62aa8ab6c0e1bc74fd780bf12cf731dbf039acc7d7"
+      "sha256": "d1b9d5f02f568f5709508ddb16ec41bc3d4b48b4b0f73cb324875a8adfac4c59"
     },
     {
       "id": "corridor-guard",
@@ -67,7 +67,7 @@
       "api": "modern",
       "group": "novice",
       "tier": "novice",
-      "sha256": "52c1e7dc2f267d2fb8b373d853ca0d526e90157d0e6ede0f85cc330fa1a8ee0f"
+      "sha256": "12ebd40226105aaaa243145c94fd526761bd2f6e82f01b9211849c4583ebc063"
     },
     {
       "id": "iron-guard",
@@ -75,7 +75,7 @@
       "api": "modern",
       "group": "midline",
       "tier": "midline",
-      "sha256": "0f8752c79c6709bba16174a0f37d64ef39d5bf39f8293f44c9c0e312810df496"
+      "sha256": "b7c2a886f9af985df7da70baa27bc09fa11d863bb88eea102020a0360830dcfe"
     },
     {
       "id": "prism-arc",
@@ -83,7 +83,7 @@
       "api": "modern",
       "group": "midline",
       "tier": "midline",
-      "sha256": "5175679189f20ecb7675f4b180d27d74f94e4bdfdfdedee6e243700399f1c571"
+      "sha256": "02d61163a69792737b207c60658e59d46fac5924840d38194c6f98be678fa56c"
     },
     {
       "id": "vanguard-arc",
@@ -91,7 +91,7 @@
       "api": "modern",
       "group": "midline",
       "tier": "midline",
-      "sha256": "426aee85ff7907923b6cd6b3250a3fe42fc29cda51e3affc3f5845b34a2f9d98"
+      "sha256": "bfd4d2923aca4dca13584796ea31d5a8b5437418da8e0557a3cf2ef73009d1c4"
     },
     {
       "id": "phantom-step",
@@ -99,7 +99,7 @@
       "api": "modern",
       "group": "strong",
       "tier": "strong",
-      "sha256": "3906c7f03627f805e73c2000d15dc378b8b9cea21adc6cea84d4874c9e63f4fe"
+      "sha256": "e025f0c9acdc70d70052485d74d960a6410558655978fa375b853aee4498a5a0"
     },
     {
       "id": "slab-wraith",
@@ -107,7 +107,7 @@
       "api": "modern",
       "group": "strong",
       "tier": "strong",
-      "sha256": "c45154548285dacadfebdf330fe37ba464cebd2bc0eb8d6eae6b5397b2f97c4d"
+      "sha256": "06bb791bfc19d679fa79a98bac38f8a383639b746ef83d578ee2a8882b3e54c7"
     },
     {
       "id": "apex-drift",
@@ -115,7 +115,7 @@
       "api": "modern",
       "group": "strong",
       "tier": "strong",
-      "sha256": "51d7fba1805aa8caefa185710fca82ddaf08e45078c9d7378567fd3a42f292a0"
+      "sha256": "cd412f58b23809bd20c0a9eb845fafa713a38b6e13916de0580bd857a8c91285"
     }
   ],
   "files": [
@@ -125,7 +125,7 @@
     },
     {
       "path": "AGENTS.md",
-      "sha256": "44519107448724f645503e963e75b907d397bfab49f46d6a4d5b4507362dd21a"
+      "sha256": "3ec3dbe4f937b42ac2377e07610f44ec24dc54975fdc73d7c1b8fc4b80220176"
     },
     {
       "path": "bot-authoring/完整提示词.md",
@@ -133,7 +133,7 @@
     },
     {
       "path": "bot-authoring/训练对手清单.json",
-      "sha256": "3d33a2f4622e9c6dfdbf78e69c602738d8104c150796d9712e865401b3e6aa80"
+      "sha256": "e4db893ab4eda1a514bcd2414ff7ccf893054fe96d2677f53a3ab2296c1af680"
     },
     {
       "path": "bot-authoring/authoring-policy.json",
@@ -141,7 +141,7 @@
     },
     {
       "path": "bot-authoring/opponents/apex-drift.js",
-      "sha256": "51d7fba1805aa8caefa185710fca82ddaf08e45078c9d7378567fd3a42f292a0"
+      "sha256": "cd412f58b23809bd20c0a9eb845fafa713a38b6e13916de0580bd857a8c91285"
     },
     {
       "path": "bot-authoring/opponents/camper-bait.js",
@@ -149,11 +149,11 @@
     },
     {
       "path": "bot-authoring/opponents/corridor-guard.js",
-      "sha256": "52c1e7dc2f267d2fb8b373d853ca0d526e90157d0e6ede0f85cc330fa1a8ee0f"
+      "sha256": "12ebd40226105aaaa243145c94fd526761bd2f6e82f01b9211849c4583ebc063"
     },
     {
       "path": "bot-authoring/opponents/crate-chaser.js",
-      "sha256": "437941d5718d62d1a61c5d62aa8ab6c0e1bc74fd780bf12cf731dbf039acc7d7"
+      "sha256": "d1b9d5f02f568f5709508ddb16ec41bc3d4b48b4b0f73cb324875a8adfac4c59"
     },
     {
       "path": "bot-authoring/opponents/crawler.js",
@@ -161,15 +161,15 @@
     },
     {
       "path": "bot-authoring/opponents/iron-guard.js",
-      "sha256": "0f8752c79c6709bba16174a0f37d64ef39d5bf39f8293f44c9c0e312810df496"
+      "sha256": "b7c2a886f9af985df7da70baa27bc09fa11d863bb88eea102020a0360830dcfe"
     },
     {
       "path": "bot-authoring/opponents/phantom-step.js",
-      "sha256": "3906c7f03627f805e73c2000d15dc378b8b9cea21adc6cea84d4874c9e63f4fe"
+      "sha256": "e025f0c9acdc70d70052485d74d960a6410558655978fa375b853aee4498a5a0"
     },
     {
       "path": "bot-authoring/opponents/prism-arc.js",
-      "sha256": "5175679189f20ecb7675f4b180d27d74f94e4bdfdfdedee6e243700399f1c571"
+      "sha256": "02d61163a69792737b207c60658e59d46fac5924840d38194c6f98be678fa56c"
     },
     {
       "path": "bot-authoring/opponents/random.js",
@@ -177,15 +177,15 @@
     },
     {
       "path": "bot-authoring/opponents/scout-aim.js",
-      "sha256": "7c6d59e8069c6eace415ab9edc849d0da5b0ddb5ee10c92ead85dd9f448b185e"
+      "sha256": "be0a94f95d0c3bd5afad1f133eaf7f3480f67ed453785deeb2254aefff3a9708"
     },
     {
       "path": "bot-authoring/opponents/slab-wraith.js",
-      "sha256": "c45154548285dacadfebdf330fe37ba464cebd2bc0eb8d6eae6b5397b2f97c4d"
+      "sha256": "06bb791bfc19d679fa79a98bac38f8a383639b746ef83d578ee2a8882b3e54c7"
     },
     {
       "path": "bot-authoring/opponents/vanguard-arc.js",
-      "sha256": "426aee85ff7907923b6cd6b3250a3fe42fc29cda51e3affc3f5845b34a2f9d98"
+      "sha256": "bfd4d2923aca4dca13584796ea31d5a8b5437418da8e0557a3cf2ef73009d1c4"
     },
     {
       "path": "engine/API.md",

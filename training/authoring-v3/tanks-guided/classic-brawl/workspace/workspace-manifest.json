@@ -57,7 +57,7 @@
       "api": "modern",
       "group": "novice",
       "tier": "novice",
-      "sha256": "5b967041ebd3bf15b407158f9e3448f2c03198538c218f7e1c0166565fdb311b"
+      "sha256": "79d67e9022aa7d15e28b5cd447e0a5dc70c4f9a44d2c4fc3f85771ad575fe94c"
     },
     {
       "id": "novice-shrike",
@@ -65,7 +65,7 @@
       "api": "modern",
       "group": "novice",
       "tier": "novice",
-      "sha256": "580d5c07c6996a2eace170e405cc69f92da93d439a0c8bdc8da71b4da780ee82"
+      "sha256": "bc5820c2eaeb62eb8dd90ee20823d39dcc990c594e74360efb4158e4259b95c0"
     },
     {
       "id": "novice-viper",
@@ -73,7 +73,7 @@
       "api": "modern",
       "group": "novice",
       "tier": "novice",
-      "sha256": "d62d622fb95ae68f17dd12f1ffdcabaf90f579ccbe5decde92a61ee8156e5662"
+      "sha256": "9698a9021de197f76b8d5f6c398fbd3ac88ce437b7e6fc3dbb86c990dc1f0e0e"
     },
     {
       "id": "mid-ocelot",
@@ -81,7 +81,7 @@
       "api": "modern",
       "group": "midline",
       "tier": "midline",
-      "sha256": "61145584c4349165b29e1d060ea859480956c7a8f7b8114968f8e09cf2d08dfb"
+      "sha256": "0f1e52fd46460051a9bf53f2e5805ba4f0960c0bdb3b236af0ac38cbe09ddb05"
     },
     {
       "id": "mid-polaris",
@@ -89,7 +89,7 @@
       "api": "modern",
       "group": "midline",
       "tier": "midline",
-      "sha256": "03e1f480119c2a4b62d5827d9a6219f5708d53574678f8b76e6952dfcf715e0f"
+      "sha256": "919f76c34d35d30c5b1f52b97ad73b47e702bd258fa687f0981432244c08d5c0"
     },
     {
       "id": "mid-kestrel",
@@ -97,7 +97,7 @@
       "api": "modern",
       "group": "midline",
       "tier": "midline",
-      "sha256": "ad8ea19b2e760977dc854c6f23d0466c0c0aa2725892814b0d1bc1c4d56d190e"
+      "sha256": "3a45e4868bd3d6f94a5a52e555efdd036a8f2a2bf4ae3f1f3384aa9a60b34353"
     },
     {
       "id": "strong-prism",
@@ -105,7 +105,7 @@
       "api": "modern",
       "group": "strong",
       "tier": "strong",
-      "sha256": "e1bcda567c50c51145fbe404d06d6072f675fcebde69c17a4c304d0434cf956d"
+      "sha256": "7841063b6bd6c5342769e4a21dd0cf1ce7c65ef233a13761d4cb15f5d85faa0c"
     },
     {
       "id": "strong-parallax",
@@ -113,7 +113,7 @@
       "api": "modern",
       "group": "strong",
       "tier": "strong",
-      "sha256": "8bacb26f6a52248fbf4450a9945c5d0c01444892e6f50bb15a902cb61e588365"
+      "sha256": "9e1b9d1e429c4095876a1eeb48fa5e046187125508ed819be7e6f7f93e09d32a"
     },
     {
       "id": "strong-beam",
@@ -121,7 +121,7 @@
       "api": "modern",
       "group": "strong",
       "tier": "strong",
-      "sha256": "57967d8406926be6303554f5b94edc5b3f11d71e47211cf267c4ae1590771aa3"
+      "sha256": "c0e444b16ef74813f131c5bab0c9d5f85260901a5edbb5d132abdc2f1b38287f"
     }
   ],
   "files": [
@@ -131,7 +131,7 @@
     },
     {
       "path": "AGENTS.md",
-      "sha256": "2863c4de3c2a5a23e2b443523d980f9d9ea6e854584d6b63b64c317e1d16d4b1"
+      "sha256": "0d68e53b8010574bbb480eb574b0c9feda6d8d84e10418d0cd8225eec6e0faa2"
     },
     {
       "path": "bot-authoring/完整提示词.md",
@@ -139,7 +139,7 @@
     },
     {
       "path": "bot-authoring/训练对手清单.json",
-      "sha256": "3058cedcb707a12d903772e85abb6da48014b6d0d37f785b08d0a74be2df11aa"
+      "sha256": "fa62c3f2fdaa896217eaf014d0cf32385bf97246571fa7e07a8e833db654302d"
     },
     {
       "path": "bot-authoring/authoring-policy.json",
@@ -147,27 +147,27 @@
     },
     {
       "path": "bot-authoring/opponents/mid-kestrel.js",
-      "sha256": "ad8ea19b2e760977dc854c6f23d0466c0c0aa2725892814b0d1bc1c4d56d190e"
+      "sha256": "3a45e4868bd3d6f94a5a52e555efdd036a8f2a2bf4ae3f1f3384aa9a60b34353"
     },
     {
       "path": "bot-authoring/opponents/mid-ocelot.js",
-      "sha256": "61145584c4349165b29e1d060ea859480956c7a8f7b8114968f8e09cf2d08dfb"
+      "sha256": "0f1e52fd46460051a9bf53f2e5805ba4f0960c0bdb3b236af0ac38cbe09ddb05"
     },
     {
       "path": "bot-authoring/opponents/mid-polaris.js",
-      "sha256": "03e1f480119c2a4b62d5827d9a6219f5708d53574678f8b76e6952dfcf715e0f"
+      "sha256": "919f76c34d35d30c5b1f52b97ad73b47e702bd258fa687f0981432244c08d5c0"
     },
     {
       "path": "bot-authoring/opponents/novice-shrike.js",
-      "sha256": "580d5c07c6996a2eace170e405cc69f92da93d439a0c8bdc8da71b4da780ee82"
+      "sha256": "bc5820c2eaeb62eb8dd90ee20823d39dcc990c594e74360efb4158e4259b95c0"
     },
     {
       "path": "bot-authoring/opponents/novice-viper.js",
-      "sha256": "d62d622fb95ae68f17dd12f1ffdcabaf90f579ccbe5decde92a61ee8156e5662"
+      "sha256": "9698a9021de197f76b8d5f6c398fbd3ac88ce437b7e6fc3dbb86c990dc1f0e0e"
     },
     {
       "path": "bot-authoring/opponents/novice-vortex.js",
-      "sha256": "5b967041ebd3bf15b407158f9e3448f2c03198538c218f7e1c0166565fdb311b"
+      "sha256": "79d67e9022aa7d15e28b5cd447e0a5dc70c4f9a44d2c4fc3f85771ad575fe94c"
     },
     {
       "path": "bot-authoring/opponents/rookie-01.js",
@@ -183,15 +183,15 @@
     },
     {
       "path": "bot-authoring/opponents/strong-beam.js",
-      "sha256": "57967d8406926be6303554f5b94edc5b3f11d71e47211cf267c4ae1590771aa3"
+      "sha256": "c0e444b16ef74813f131c5bab0c9d5f85260901a5edbb5d132abdc2f1b38287f"
     },
     {
       "path": "bot-authoring/opponents/strong-parallax.js",
-      "sha256": "8bacb26f6a52248fbf4450a9945c5d0c01444892e6f50bb15a902cb61e588365"
+      "sha256": "9e1b9d1e429c4095876a1eeb48fa5e046187125508ed819be7e6f7f93e09d32a"
     },
     {
       "path": "bot-authoring/opponents/strong-prism.js",
-      "sha256": "e1bcda567c50c51145fbe404d06d6072f675fcebde69c17a4c304d0434cf956d"
+      "sha256": "7841063b6bd6c5342769e4a21dd0cf1ce7c65ef233a13761d4cb15f5d85faa0c"
     },
     {
       "path": "engine/API.md",

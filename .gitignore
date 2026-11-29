@@ -65,4 +65,5 @@ _handoff_src/
 .local/
 
 # 可重复生成的工作区发布包目录
+training/authoring-v3/dist/
 training/authoring-v3/*/dist/
