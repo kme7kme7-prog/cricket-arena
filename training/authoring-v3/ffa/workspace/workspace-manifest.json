@@ -44,7 +44,7 @@
       "api": "modern",
       "group": "modern-accepted",
       "tier": "midline",
-      "sha256": "384e0cc754e5f75c861e9c2b16dee34e60bb79f019afe418bad31cad166a091f"
+      "sha256": "36ec731b04cbf1adfe9b3b5f1a832d18e988dab46068d93b9d5609ee46f6d94d"
     },
     {
       "id": "ridge",
@@ -52,7 +52,7 @@
       "api": "modern",
       "group": "modern-accepted",
       "tier": "midline",
-      "sha256": "e2528d194dd2ff7d5f634bee556941f867a9405db59a4821242556d7f6cf2b67"
+      "sha256": "09ae9df31d94a64122eb4e482271403be75bfbad9c6a4fe80b83ce6fa6e2de8c"
     },
     {
       "id": "ember",
@@ -60,7 +60,7 @@
       "api": "modern",
       "group": "modern-accepted",
       "tier": "midline",
-      "sha256": "759eea957a4bcf46d5bf413b95fc6ff903c34ee8f8c2e52feb46cffa6b47aa13"
+      "sha256": "7ec982d8d0340cc590637e7e99f3ca14b2c74c1cea0bb9e97cbe1846896db505"
     },
     {
       "id": "stardrift",
@@ -68,7 +68,7 @@
       "api": "show1",
       "group": "strong-tier",
       "tier": "strong",
-      "sha256": "ce69ca70de4c1d3d3e79ab695cb45dad8175d0c5e239e144619eae7d3668fe67"
+      "sha256": "9a0fd734e991751d2bbfe887c5a9a76f3de8a173d152994a65512fb0e6d4702b"
     },
     {
       "id": "tideblade",
@@ -76,7 +76,7 @@
       "api": "show1",
       "group": "strong-tier",
       "tier": "strong",
-      "sha256": "396cc18ac8f5cccc49da6f985e7baac26e38b334abe48991d39db04a5877afcc"
+      "sha256": "65361310cf2d5ae4ab5fc36e8ca2a19c84cf4ec31861acb37b351ea724285f87"
     },
     {
       "id": "warden",
@@ -84,13 +84,13 @@
       "api": "show1",
       "group": "strong-tier",
       "tier": "strong",
-      "sha256": "42b8ea9caa99bbde38c7f633511e15817c3a0470cb62e48b7a946b1b87dd57a0"
+      "sha256": "240105a247ad239473add283b256b28fe51fd0f0e5af2c1e0961e2e79a8b1281"
     }
   ],
   "files": [
     {
       "path": "AGENTS.md",
-      "sha256": "c33e3a2716bfb42960c600d2088149e2de7cbaa4c2b95d1c75d273f3bd1bc1fb"
+      "sha256": "955f475b1be72028cf06b2aadcf4ddec7c6cac5644faba669e6752ca595cb79d"
     },
     {
       "path": "MECHANICS.md",
@@ -110,35 +110,35 @@
     },
     {
       "path": "bot-authoring/opponents/crescent.js",
-      "sha256": "384e0cc754e5f75c861e9c2b16dee34e60bb79f019afe418bad31cad166a091f"
+      "sha256": "36ec731b04cbf1adfe9b3b5f1a832d18e988dab46068d93b9d5609ee46f6d94d"
     },
     {
       "path": "bot-authoring/opponents/ember.js",
-      "sha256": "759eea957a4bcf46d5bf413b95fc6ff903c34ee8f8c2e52feb46cffa6b47aa13"
+      "sha256": "7ec982d8d0340cc590637e7e99f3ca14b2c74c1cea0bb9e97cbe1846896db505"
     },
     {
       "path": "bot-authoring/opponents/ridge.js",
-      "sha256": "e2528d194dd2ff7d5f634bee556941f867a9405db59a4821242556d7f6cf2b67"
+      "sha256": "09ae9df31d94a64122eb4e482271403be75bfbad9c6a4fe80b83ce6fa6e2de8c"
     },
     {
       "path": "bot-authoring/opponents/stardrift.js",
-      "sha256": "ce69ca70de4c1d3d3e79ab695cb45dad8175d0c5e239e144619eae7d3668fe67"
+      "sha256": "9a0fd734e991751d2bbfe887c5a9a76f3de8a173d152994a65512fb0e6d4702b"
     },
     {
       "path": "bot-authoring/opponents/tideblade.js",
-      "sha256": "396cc18ac8f5cccc49da6f985e7baac26e38b334abe48991d39db04a5877afcc"
+      "sha256": "65361310cf2d5ae4ab5fc36e8ca2a19c84cf4ec31861acb37b351ea724285f87"
     },
     {
       "path": "bot-authoring/opponents/warden.js",
-      "sha256": "42b8ea9caa99bbde38c7f633511e15817c3a0470cb62e48b7a946b1b87dd57a0"
+      "sha256": "240105a247ad239473add283b256b28fe51fd0f0e5af2c1e0961e2e79a8b1281"
     },
     {
       "path": "bot-authoring/完整提示词.md",
-      "sha256": "de9b95defe6e80bd8ac7b0a7c792e56497ec895f6a5c8a8bfece86fea2863d0b"
+      "sha256": "f896f944e7ca441ad71d486781582a7d133c2ee13e758799f0def63f9121e653"
     },
     {
       "path": "bot-authoring/训练对手清单.json",
-      "sha256": "10c49ecac62e1f8acc53574b7bfa2b7fd760124a2b90522e8984627da83e0446"
+      "sha256": "61664938a60111a92869832663ad72ce14a9a9a1ad08b4c7a6d43394060c7002"
     },
     {
       "path": "engine/API.md",
@@ -346,7 +346,7 @@
     },
     {
       "path": "开始任务.md",
-      "sha256": "f00fd80912b7cf5dadadb9201ceb6e94c2869072626dddf39cf68f8aec41a706"
+      "sha256": "018621e6e6765078498abc39831b6f580bc982450536805c4e4d9d811db22a24"
     }
   ]
 }

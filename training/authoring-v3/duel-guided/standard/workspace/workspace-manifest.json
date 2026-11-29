@@ -57,7 +57,7 @@
       "api": "legacy",
       "group": "guided",
       "tier": "midline",
-      "sha256": "6c1e093853f365be4ac946fc5688f3c68d08b19ea94bf9068df0be4560876673"
+      "sha256": "0eeb501b5e658236246af18a82b79bf38cc97bbb590bc8756932fc02d0774a27"
     },
     {
       "id": "warden",
@@ -65,7 +65,7 @@
       "api": "legacy",
       "group": "guided",
       "tier": "midline",
-      "sha256": "05a9086beafef15f741d323cad018e0628a7c2f25a7769cf16fc83c13fb22a73"
+      "sha256": "53705497c09ba8e1a3ae3dc68f83adf0f00c6dd47d4f3b08c8440faccaa28663"
     },
     {
       "id": "tideblade",
@@ -73,7 +73,7 @@
       "api": "legacy",
       "group": "guided",
       "tier": "midline",
-      "sha256": "b1f9acc4e3d27a27ba3265abf74f1cbdf570409e0615c9ab79e58876dcf1385e"
+      "sha256": "e3f5973e2a7970e5de4db8eef2b5ee1b8a0cae2226d77c8bd274cdf3564d233d"
     },
     {
       "id": "citadel",
@@ -81,7 +81,7 @@
       "api": "legacy",
       "group": "guided",
       "tier": "strong",
-      "sha256": "ad2454cfecc9cb4bc773781463774162bf869e0a60e297bda7e56f205c6471d0"
+      "sha256": "39cf349ab3bc864382b920e2f5841105d861693cc951b0f61bbc15d03e23d66d"
     },
     {
       "id": "stardrift",
@@ -89,7 +89,7 @@
       "api": "legacy",
       "group": "guided",
       "tier": "strong",
-      "sha256": "78e422425ebbec2881d5cfc5194df09daa277db75b8c03174b04af6f6426c5e6"
+      "sha256": "126ac6ab8a129a3323b6c146d13bf35ef35f9809a7174aa7922efd36c794f8b8"
     },
     {
       "id": "iron-vein",
@@ -97,7 +97,7 @@
       "api": "modern",
       "group": "guided",
       "tier": "strong",
-      "sha256": "26ee9a546881cd88971c87ab3ea974d8384c1e3b01daa163d5e6bc31c14cef41"
+      "sha256": "72a86b2b87a8808a4ef19792e6257bd5a7bc8de03486dc29ff19efa190eeea1d"
     }
   ],
   "files": [
@@ -107,15 +107,15 @@
     },
     {
       "path": "AGENTS.md",
-      "sha256": "2015c66fbfe8179f8984d3044becc3ffc8f44f74f4a2c98a6e15e16a55c01d81"
+      "sha256": "f61470638ba67c91d7998395fca4e0e363c240893833982af51014a3a93894b6"
     },
     {
       "path": "bot-authoring/完整提示词.md",
-      "sha256": "d927a43e36f43a8760b72e27432fa2be971a84263cc76e45160527bb25715254"
+      "sha256": "596f7db2643e3a7f16ef44462c3025ebd52924b64e3b4392cdb8e06fba5f66f5"
     },
     {
       "path": "bot-authoring/训练对手清单.json",
-      "sha256": "465a0965680d78848e6fe0491cf504ce8beda69738c12f304dca6143571722c7"
+      "sha256": "545465c9903f3e5ee36d69fb580570572a42dc2e0e7b4ca34ae651c6dc1c74b9"
     },
     {
       "path": "bot-authoring/authoring-policy.json",
@@ -123,7 +123,7 @@
     },
     {
       "path": "bot-authoring/opponents/citadel.js",
-      "sha256": "ad2454cfecc9cb4bc773781463774162bf869e0a60e297bda7e56f205c6471d0"
+      "sha256": "39cf349ab3bc864382b920e2f5841105d861693cc951b0f61bbc15d03e23d66d"
     },
     {
       "path": "bot-authoring/opponents/fortress.js",
@@ -131,7 +131,7 @@
     },
     {
       "path": "bot-authoring/opponents/iron-vein.js",
-      "sha256": "26ee9a546881cd88971c87ab3ea974d8384c1e3b01daa163d5e6bc31c14cef41"
+      "sha256": "72a86b2b87a8808a4ef19792e6257bd5a7bc8de03486dc29ff19efa190eeea1d"
     },
     {
       "path": "bot-authoring/opponents/locust.js",
@@ -143,19 +143,19 @@
     },
     {
       "path": "bot-authoring/opponents/stardrift.js",
-      "sha256": "78e422425ebbec2881d5cfc5194df09daa277db75b8c03174b04af6f6426c5e6"
+      "sha256": "126ac6ab8a129a3323b6c146d13bf35ef35f9809a7174aa7922efd36c794f8b8"
     },
     {
       "path": "bot-authoring/opponents/tideblade.js",
-      "sha256": "b1f9acc4e3d27a27ba3265abf74f1cbdf570409e0615c9ab79e58876dcf1385e"
+      "sha256": "e3f5973e2a7970e5de4db8eef2b5ee1b8a0cae2226d77c8bd274cdf3564d233d"
     },
     {
       "path": "bot-authoring/opponents/vanguard.js",
-      "sha256": "6c1e093853f365be4ac946fc5688f3c68d08b19ea94bf9068df0be4560876673"
+      "sha256": "0eeb501b5e658236246af18a82b79bf38cc97bbb590bc8756932fc02d0774a27"
     },
     {
       "path": "bot-authoring/opponents/warden.js",
-      "sha256": "05a9086beafef15f741d323cad018e0628a7c2f25a7769cf16fc83c13fb22a73"
+      "sha256": "53705497c09ba8e1a3ae3dc68f83adf0f00c6dd47d4f3b08c8440faccaa28663"
     },
     {
       "path": "engine/API.md",

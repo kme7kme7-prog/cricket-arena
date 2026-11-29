@@ -49,7 +49,7 @@
       "api": "modern",
       "group": "novice",
       "tier": "novice",
-      "sha256": "b012bf0adeb1549bfe4eea5f3d7a7b851e7c26e6c9e69f86530e33321f13b78f"
+      "sha256": "eb0d1ab7663bd3e9df4b8b4dbd6e18a1c09fd7b314667256c333e119b11044d0"
     },
     {
       "id": "duel-flanker",
@@ -57,7 +57,7 @@
       "api": "modern",
       "group": "novice",
       "tier": "novice",
-      "sha256": "27456533bdeea29ad058cf7d17fba3523ff5b070758e675301b6de74f32d6516"
+      "sha256": "20ca4145328c9e4a3abd8691b104a1e1f66e27505212b244ab1c2d2cf9f346e9"
     },
     {
       "id": "duel-tactician",
@@ -65,7 +65,7 @@
       "api": "modern",
       "group": "midline",
       "tier": "midline",
-      "sha256": "a69f20c22ca2559d7cf296143f86c7baedebe0d1aed6f687a512917f894ce064"
+      "sha256": "c976359d534794ab365cf925e406cac3ffb44915072609e99eb28696b1e8b30e"
     },
     {
       "id": "duel-raptor",
@@ -73,7 +73,7 @@
       "api": "modern",
       "group": "midline",
       "tier": "midline",
-      "sha256": "502909cb3e0070cd2c6c763d0bca1d35867f9f6397bc58dcdfa2e3eafd7ad52d"
+      "sha256": "150502d5fdd6ca36ab64d4555580e772babbbcb58f6dc01396389d56d7e4c23e"
     },
     {
       "id": "duel-polaris",
@@ -81,7 +81,7 @@
       "api": "modern",
       "group": "midline",
       "tier": "midline",
-      "sha256": "518aec6174b03ef609a410a5548e669ebf5ca966850a865272423b1c39c0a518"
+      "sha256": "df3b16da57594e5fe26e3f63d522399723dcb423e450e4edc9d630beb5a11878"
     },
     {
       "id": "duel-parallax",
@@ -89,7 +89,7 @@
       "api": "modern",
       "group": "strong",
       "tier": "strong",
-      "sha256": "55b2b8054f3e75bac919c4e15c3a113632e0aba0514b373bcded68c69f77ed20"
+      "sha256": "bb8b12cd3d7d6f312ab39fee33ad25c7605308767561e6650297ac78a93704fb"
     },
     {
       "id": "duel-phantom",
@@ -97,7 +97,7 @@
       "api": "modern",
       "group": "strong",
       "tier": "strong",
-      "sha256": "e85c683505ab2208f391657ba7d96b172b32a60a5c22cb0f6e42faa9c44e1eda"
+      "sha256": "54239f634cf6190b2c090354a9dff06d1853c861dc4fc3d3a336bbddd45c15b0"
     },
     {
       "id": "duel-sidecut",
@@ -105,7 +105,7 @@
       "api": "modern",
       "group": "strong",
       "tier": "strong",
-      "sha256": "bedcad0618b11f29bdb1474db979fa049d66ee565076ed49118be34944937ffb"
+      "sha256": "03f86fdb26df142cc4230e126cdc6e97f29639cd2179a3dd03cfa4fa674a5bd4"
     }
   ],
   "files": [
@@ -115,7 +115,7 @@
     },
     {
       "path": "AGENTS.md",
-      "sha256": "c0ad71cdece4d32566f76c91e5b0e8172bb0d616f3cb88dae738395bc93d2272"
+      "sha256": "c9bdd76c648e46df2b3f41dabf82b3fb5038127e0c7bece7bcb7729815e3757e"
     },
     {
       "path": "bot-authoring/完整提示词.md",
@@ -123,7 +123,7 @@
     },
     {
       "path": "bot-authoring/训练对手清单.json",
-      "sha256": "3fe56c0ff37565efe3bc8f588185384cfe30c08f32e20a621550e50f4967eab6"
+      "sha256": "59d5f5b6c3bbff6ae400ac2123f5888b5729f434269a66dfe426adb43c6ef65d"
     },
     {
       "path": "bot-authoring/authoring-policy.json",
@@ -131,7 +131,7 @@
     },
     {
       "path": "bot-authoring/opponents/duel-flanker.js",
-      "sha256": "27456533bdeea29ad058cf7d17fba3523ff5b070758e675301b6de74f32d6516"
+      "sha256": "20ca4145328c9e4a3abd8691b104a1e1f66e27505212b244ab1c2d2cf9f346e9"
     },
     {
       "path": "bot-authoring/opponents/duel-guard.js",
@@ -139,23 +139,23 @@
     },
     {
       "path": "bot-authoring/opponents/duel-parallax.js",
-      "sha256": "55b2b8054f3e75bac919c4e15c3a113632e0aba0514b373bcded68c69f77ed20"
+      "sha256": "bb8b12cd3d7d6f312ab39fee33ad25c7605308767561e6650297ac78a93704fb"
     },
     {
       "path": "bot-authoring/opponents/duel-phantom.js",
-      "sha256": "e85c683505ab2208f391657ba7d96b172b32a60a5c22cb0f6e42faa9c44e1eda"
+      "sha256": "54239f634cf6190b2c090354a9dff06d1853c861dc4fc3d3a336bbddd45c15b0"
     },
     {
       "path": "bot-authoring/opponents/duel-polaris.js",
-      "sha256": "518aec6174b03ef609a410a5548e669ebf5ca966850a865272423b1c39c0a518"
+      "sha256": "df3b16da57594e5fe26e3f63d522399723dcb423e450e4edc9d630beb5a11878"
     },
     {
       "path": "bot-authoring/opponents/duel-raider.js",
-      "sha256": "b012bf0adeb1549bfe4eea5f3d7a7b851e7c26e6c9e69f86530e33321f13b78f"
+      "sha256": "eb0d1ab7663bd3e9df4b8b4dbd6e18a1c09fd7b314667256c333e119b11044d0"
     },
     {
       "path": "bot-authoring/opponents/duel-raptor.js",
-      "sha256": "502909cb3e0070cd2c6c763d0bca1d35867f9f6397bc58dcdfa2e3eafd7ad52d"
+      "sha256": "150502d5fdd6ca36ab64d4555580e772babbbcb58f6dc01396389d56d7e4c23e"
     },
     {
       "path": "bot-authoring/opponents/duel-rookie.js",
@@ -163,11 +163,11 @@
     },
     {
       "path": "bot-authoring/opponents/duel-sidecut.js",
-      "sha256": "bedcad0618b11f29bdb1474db979fa049d66ee565076ed49118be34944937ffb"
+      "sha256": "03f86fdb26df142cc4230e126cdc6e97f29639cd2179a3dd03cfa4fa674a5bd4"
     },
     {
       "path": "bot-authoring/opponents/duel-tactician.js",
-      "sha256": "a69f20c22ca2559d7cf296143f86c7baedebe0d1aed6f687a512917f894ce064"
+      "sha256": "c976359d534794ab365cf925e406cac3ffb44915072609e99eb28696b1e8b30e"
     },
     {
       "path": "engine/API.md",

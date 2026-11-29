@@ -227,7 +227,7 @@ node tools/verify-export.mjs --entry <作品>
 - 单步墙钟预算 **50ms**；在 \`evaluate --jobs\` 多进程并行负载下存在 CPU 竞争，建议将 \`check-bot.mjs\` 单步最大耗时控制在 **< 20ms**（理想 < 5ms）。
 - 只写 \`entries/<作品代号>/\`。不修改引擎、规则、工具、陪练、清单或 manifest，不访问网络，不做 git 操作。
 - 严禁针对公开种子 \`101/202/303\` 编写硬编码特化或逆向种子绕过不确定性；正式评审与留出均使用独立种子。
-- 允许阅读陪练思路，禁止克隆结构。每个有意义版本在 \`strategy.md\` 与 \`iteration-log.jsonl\` 记录 假设 → 改动 → 结果 → 下一个假设。
+- 仅可参考入门演示陪练，不查阅或抄袭进阶/中位/强敌陪练源码。每个有意义版本在 \`strategy.md\` 与 \`iteration-log.jsonl\` 记录 假设 → 改动 → 结果 → 下一个假设。
 `;
 
   const api = isMaze ? `# Bot API — 迷宫坦克动荡（${v.rules}）

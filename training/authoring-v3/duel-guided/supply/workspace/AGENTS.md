@@ -28,12 +28,12 @@ node tools/verify-export.mjs --entry <作品>
 ## 视图与接口提醒（防踩坑）
 
 - **现代参赛 bot 视图**：`entries/<作品>/bot.js` 收到的是**二维数组**观察（`armies[r][c]`，`H = armies.length`，`W = armies[0].length`，**没有** `v.w`/`v.h`），返回五整数 `[pass, row, col, direction, split]`；断粮版额外提供二维布尔数组 `supplied_own_cells[r][c]`。
-- **内置旧陪练视图**：`bot-authoring/opponents/*.js` 使用旧协议一维平铺数组 + `v.w`/`v.h`，由引擎兼容层隔离运行。阅读陪练思路时**切勿照抄** `v.w`/`v.h` 或一维下标；`check-bot.mjs` 会对 0% 有效走步直接判 FAIL。
+- **内置旧陪练视图**：`bot-authoring/opponents/*.js` 使用旧协议一维平铺数组，由引擎兼容层隔离运行，与参赛 bot 的二维接口不同；`check-bot.mjs` 会对 0% 有效走步直接判 FAIL。
 - **并行耗时安全线**：单回合墙钟预算 500ms，但 `evaluate --jobs` 多进程并行时存在 CPU 竞争；请将 `check-bot.mjs` 单线程 `max` 控制在 **< 100ms（建议 < 50ms）**。
 
 ## 纪律与禁令
 
 - 只写 `entries/<作品代号>/`。不修改引擎、规则、工具、陪练、清单或 manifest，不读取网络和其他作者目录，不做 git 操作。
-- 允许理解陪练思路，禁止克隆结构。每个有意义的版本都在 `strategy.md` 与迭代日志记录假设、改动、实测结果和下一假设。
+- 仅可参考入门演示陪练了解基本用法，不查阅或抄袭中位/强敌陪练源码。每个有意义的版本都在 `strategy.md` 与迭代日志记录假设、改动、实测结果和下一假设。
 - **严禁利用确定性地图生成器逆向/枚举种子来绕过战争迷雾**（例如首回合从 `structures_in_fog` 反推未见城市兵力或地图布局）。此行为违反公平竞赛原则；正式评审与留出均使用独立种子，且禁止任何针对公开种子 `101/202/303` 的硬编码或种子反演。
 - `--focus` 只支持 `seed/size/tier/opponent` 四键，逗号组合，例如 `opponent=stardrift,size=14`。普通输局不是技术故障；抛错、超时、非法协议和无法加载才是故障并单列。
