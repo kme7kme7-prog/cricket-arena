@@ -1,0 +1,104 @@
+/* 蛐蛐场首页：hero.css（原版档案 Hero）之外的全部本站样式。
+   色值取自 docs/reference/aob-landing/app/theme-tokens.css 的纸面 / 墨色两套。 */
+
+:root, [data-theme='paper'] {
+  --paper: #dfe3dd;
+  --surface-raised: #f0f2ec;
+  --surface-inset: #1c2423;
+  --text-main: #1c2423;
+  --text-faint: #59635d;
+  --text-on-inset: #e8eee6;
+  --text-on-inset-muted: #a9b8a3;
+  --acid: #d9fb51;
+  --accent: #d9fb51;
+  --on-signal: #1c2423;
+  --focus: #688515;
+  --control-line: #788577;
+  --shadow-contact: rgb(0 0 0 / 28%);
+  --shadow-edge: rgb(236 235 230 / 6%);
+  --action-edge: #a2ad87;
+  --mark-shadow: #a2ad87;
+  --nav-hover: #697c33;
+  --mono: 'Bahnschrift', 'Consolas', monospace;
+  --sans: 'MiSans', 'HarmonyOS Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+  --ease-out: cubic-bezier(.22,1,.36,1);
+  color-scheme: light;
+}
+[data-theme='ink'] {
+  --paper: #191918;
+  --surface-raised: #272724;
+  --surface-inset: #0d0d0c;
+  --text-main: #ecebe6;
+  --text-faint: #b6b1a5;
+  --text-on-inset: #ecebe6;
+  --text-on-inset-muted: #c2beb3;
+  --accent: #f2a365;
+  --acid: var(--accent);
+  --on-signal: #192020;
+  --focus: var(--accent);
+  --control-line: #79796f;
+  --action-edge: #89725c;
+  --mark-shadow: #3c3a35;
+  --nav-hover: var(--accent);
+  color-scheme: dark;
+}
+
+/* 与原版一致：等效 80% 浏览器缩放。视口单位不随 zoom 放大，所以整页外壳用 125svh 补回。 */
+html { zoom: .8; background: var(--paper); }
+body { margin: 0; min-height: 125svh; background: var(--paper); color: var(--text-main); font: 16px/1.6 var(--sans); -webkit-font-smoothing: antialiased; }
+
+/* ---------------------------------------------------------------- 顶栏 */
+.next-header { height: 76px; display: flex; align-items: center; gap: 28px; border-bottom: 1px solid var(--hr-rule); flex-shrink: 0; }
+.lobby-brand { display: flex; align-items: center; gap: 13px; color: inherit; font: 400 22px var(--sans); letter-spacing: -.02em; white-space: nowrap; }
+.lobby-brand .brand-tag { font-weight: 800; margin-left: .14em; }
+.lobby-brand small { font: 12px var(--mono); letter-spacing: .12em; color: var(--text-faint); margin-left: 6px; }
+.lobby-mark { display: block; background: var(--surface-inset); color: var(--acid); font: 800 36px/.9 var(--mono); width: 40px; height: 40px; text-align: center; transform: skew(-12deg); box-shadow: 3px 3px 0 var(--mark-shadow); transition: transform 180ms var(--ease-out), box-shadow 180ms var(--ease-out); }
+.lobby-brand:hover .lobby-mark { transform: skew(-12deg) translate(-1px, -2px); box-shadow: 4px 5px 0 var(--mark-shadow); }
+.lobby-brand:active .lobby-mark { transform: skew(-12deg) translate(1px, 1px); box-shadow: 0 0 0 var(--mark-shadow); }
+.next-header .next-brand { font-size: 20px; gap: 12px; flex-shrink: 0; }
+.next-header nav { margin-left: auto; display: flex; gap: 26px; }
+.next-header nav a { display: flex; align-items: center; font-size: 15px; white-space: nowrap; color: var(--text-main); transition: color .2s; }
+.next-header nav a:hover { color: var(--nav-hover); }
+.next-utilities { display: flex; align-items: center; gap: 16px; }
+.home-theme { display: inline-flex; align-items: center; gap: 9px; min-height: 44px; padding: 0 14px; border: 1px solid var(--hr-rule); background: none; color: var(--text-main); font: 14px var(--sans); cursor: pointer; }
+.home-theme:hover { border-color: var(--control-line); background: var(--surface-raised); }
+.home-theme i { width: 9px; height: 9px; background: var(--accent); box-shadow: 0 0 0 1px var(--hr-rule); }
+
+/* ---------------------------------------------------------------- 本站对 Hero 的补充 */
+.hr-copy h1, .hr-file-name, .hr-active-info h2, .hr-file-head b { font-family: var(--sans); }
+.hr-enter svg, .hr-random svg, .hr-discover svg, .hr-arrows svg, .hr-copy-foot svg { flex: none; }
+/* 当前那张卡片点击直接进游戏；侧面两张点击是切换。 */
+.hr-file { cursor: pointer; }
+.hr-file-image { position: relative; }
+.hr-file-image img { background: var(--surface-inset); }
+.hr-file-image .hr-file-live { position: absolute; left: 10px; top: 10px; display: flex; align-items: center; gap: 7px; padding: 3px 9px; background: var(--surface-inset); color: var(--text-on-inset); font: 12px var(--mono); letter-spacing: .08em; }
+.hr-file-image .hr-file-live::before { content: ''; width: 6px; height: 6px; background: var(--acid); }
+.hr-active-info h2 a { display: inline-flex; align-items: center; gap: 12px; }
+.hr-active-info h2 a svg { color: var(--text-faint); transition: transform 180ms var(--ease-out); }
+.hr-active-info h2 a:hover svg { transform: translate(3px, -3px); color: var(--text-main); }
+.hr-active-stats { display: flex; gap: 22px; margin-top: 14px; font: 14px var(--mono); letter-spacing: .06em; color: var(--text-faint); }
+.hr-active-stats b { color: var(--text-main); font-weight: 600; margin-right: 6px; }
+
+/* ---------------------------------------------------------------- 页脚 */
+.legal-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; border-top: 1px solid var(--hr-rule); font-size: 13px; color: var(--text-faint); }
+.legal-footer p { margin: 0; }
+.legal-footer nav { display: flex; flex-wrap: wrap; gap: 4px 18px; }
+.legal-footer a:hover { color: var(--text-main); text-decoration: underline; text-underline-offset: 4px; }
+
+/* 窄屏顶栏改成两行网格。hero.css 原稿里也有这几条（品牌跨两行），这里把位置写死，
+   避免两边的规则叠出错位。 */
+@media (max-width: 960px) {
+  .next-header { height: auto; min-height: 88px; display: grid; grid-template-columns: auto 1fr; column-gap: 18px; align-content: center; }
+  .hr-header .next-brand { grid-column: 1; grid-row: 1 / 3; }
+  .hr-header .next-utilities { grid-column: 2; grid-row: 1; justify-self: end; }
+  .hr-header nav { grid-column: 2; grid-row: 2; justify-content: flex-end; margin-left: 0; gap: 18px; }
+}
+@media (max-width: 760px) {
+  .hr-header .next-brand { grid-column: 1; grid-row: 1; }
+  .hr-header .next-utilities { grid-column: 2; grid-row: 1; }
+  .hr-header nav { grid-column: 1 / -1; grid-row: 2; justify-content: flex-start; }
+  .next-header nav a { font-size: 13px; }
+  .lobby-brand small { display: none; }
+  .home-theme span { display: none; }
+}
+
