@@ -210,7 +210,12 @@
       clearTimeout(deadline);
       delete html.dataset.entry;
       const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-      if (!reduced && cover) {
+      // 页面可以自己接管揭开（window.ArenaEntry.reveal = async (cover) => {...}），
+      // 例如 /one/ 把进度条变成地平线。最多等 4 秒，超时照常移除遮罩。
+      const custom = window.ArenaEntry.reveal;
+      if (typeof custom === 'function' && cover) {
+        await Promise.race([Promise.resolve().then(() => custom(cover, {reduced})).catch(() => {}), new Promise((r) => setTimeout(r, 4000))]);
+      } else if (!reduced && cover) {
         // 不渲染的页面里动画时间轴可能不走，同样加一个上限。
         const wipe = cover.animate([{transform: 'translateX(0)'}, {transform: 'translateX(100%)'}],
           {duration: 650, easing: 'cubic-bezier(.65,0,.25,1)', fill: 'forwards'});

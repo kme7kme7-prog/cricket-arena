@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#dfe3dd">
+<script>
+  (() => {
+    let t;
+    try { t = localStorage.getItem('aob-theme'); } catch {}
+    if (t === 'system') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'ink' : 'paper';
+    if (t !== 'paper' && t !== 'ink') t = 'paper';
+    const r = document.documentElement;
+    r.dataset.theme = t;
+    r.style.colorScheme = t === 'ink' ? 'dark' : 'light';
+    document.querySelector('meta[name="theme-color"]').content = t === 'ink' ? '#121211' : '#dfe3dd';
+  })();
+</script>
+<style>
+  html { background: #dfe3dd; } html[data-theme="ink"] { background: #191918; }
+  html[data-entry]::after { content: ''; position: fixed; inset: 0; z-index: 2147483646; background: inherit; }
+</style>
+<script src="/home/boot.js"></script>
+<title>一镜到底 · 蛐蛐场 ARENA OF BIAS</title>
+<meta name="description" content="一镜到底的蛐蛐场：从加载线到地平线，穿过三个游戏，推进一场真实对局，再拉出整排榜单。">
+<link rel="stylesheet" href="/fonts/misans-webfont-4.3.1/misans.css">
+<link rel="stylesheet" href="/one/one.css">
+<script type="module" src="/one/one.js"></script>
+</head>
+<body>
+<div id="one"></div>
+<noscript><p style="padding:24px">这一页需要 JavaScript。<a href="/">回首页</a></p></noscript>
+</body>
+</html>
