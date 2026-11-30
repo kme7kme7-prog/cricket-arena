@@ -40,10 +40,10 @@ function shardGeometry() {
 export const LOOKS = {
   pebble: {
     geo: () => new THREE.IcosahedronGeometry(0.5, 2), flat: false,
-    size: (r) => 0.022 * (0.45 + 3.2 * r * r * r * r), orient: 'tumble',
+    size: (r) => 0.024 * (0.4 + 4.2 * r ** 5), orient: 'tumble',
     material: () => new THREE.MeshPhysicalMaterial({color: 0xffffff, metalness: 0, roughness: 0.38, clearcoat: 0.8, clearcoatRoughness: 0.22}),
-    mono: true, env: 0.75, ao: {radius: 0.16, intensity: 1}, dof: {aperture: 0.0065, maxblur: 0.0095},
-    bloom: [0.42, 0.55, 0.78], grain: 0.055, vignette: 0.55, bgDark: 0.6, camScale: 0.78, tempo: 0.55, count: 16000, countMobile: 8000,
+    mono: true, env: 0.3, key: 3.4, rim: 1.8, exposure: 0.95, ao: {radius: 0.16, intensity: 1.15}, dof: {aperture: 0.012, maxblur: 0.014},
+    bloom: [0.22, 0.5, 0.88], grain: 0.055, vignette: 0.55, bgDark: 0.6, camScale: 0.92, tempo: 0.55, count: 9000, countMobile: 5000,
   },
   grain: {
     geo: () => new THREE.SphereGeometry(0.5, 16, 10).scale(0.3, 0.3, 1), flat: false,
@@ -104,7 +104,7 @@ export class ShardView {
     const r = this.renderer = new THREE.WebGLRenderer({canvas, antialias: false, powerPreference: 'high-performance'});
     r.setPixelRatio(dpr);
     r.toneMapping = THREE.ACESFilmicToneMapping;
-    r.toneMappingExposure = 1.05;
+    r.toneMappingExposure = L.exposure ?? 1.05;
     r.shadowMap.enabled = shadows;
     r.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -118,7 +118,7 @@ export class ShardView {
 
     this.camera = new THREE.PerspectiveCamera(35, 1, 0.1, 30);
 
-    const key = new THREE.DirectionalLight(0xffffff, L.mono ? 2.2 : 2.8);
+    const key = new THREE.DirectionalLight(0xffffff, L.key ?? 2.8);
     key.position.set(2.2, 3.6, 1.4);
     key.castShadow = shadows;
     key.shadow.mapSize.set(2048, 2048);
@@ -127,7 +127,7 @@ export class ShardView {
     key.shadow.normalBias = 0.012;
     scene.add(key);
     // 轮廓光：每帧摆到镜头的斜后方，给每颗卵石勾一道亮边
-    this.rim = new THREE.DirectionalLight(0xffffff, L.mono ? 2.6 : 0.45);
+    this.rim = new THREE.DirectionalLight(0xffffff, L.rim ?? 0.45);
     scene.add(this.rim);
 
     const mesh = this.mesh = new THREE.InstancedMesh(L.geo(), L.material(), N);
@@ -198,7 +198,7 @@ export class ShardView {
     lin(c.accent, this.cAccent);
     if (L.mono) {
       // 单色：白灰卵石，发亮的颗粒只是更白；强调色留给关键时刻
-      this.cBase.copy(flash).lerp(new THREE.Color(0xffffff), 0.2).multiplyScalar(0.62);
+      this.cBase.copy(flash).lerp(new THREE.Color(0xffffff), 0.2).multiplyScalar(0.5);
       this.cHi.copy(new THREE.Color(0xffffff));
     } else {
       this.cBase.copy(base).lerp(flash, 0.35).multiplyScalar(0.55);
