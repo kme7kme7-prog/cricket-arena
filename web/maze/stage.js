@@ -29,8 +29,12 @@ const rnd = (a, b) => a + Math.random() * (b - a); // visual only, never touches
 const lerpAngle = (a, b, t) => { let d = ((b - a + 2048) & 4095) - 2048; return a + d * t; };
 
 export class Stage {
-  constructor(canvas, { names = [], labels = true, pad = 16, top = null } = {}) {
+  constructor(canvas, { names = [], labels = true, pad = 16, top = null, skin = null } = {}) {
     this.cv = canvas;
+    // skin：可选的「简笔皮肤」（首页用）。传了就换成纸面配色、去掉发光和立体阴影、震屏减弱；
+    // 不传就是迷宫坦克页自己的原版画面，一处不变。
+    this.S = skin;
+    this.box = null;       // 首页用：{x, y, w, h, dpr}，画在别人画布里的这一块，不自己改画布尺寸
     this.padPx = pad;      // css px around the arena
     this.topPx = top;      // css px reserved at the top (null = room for the scoreboard)
     this.ctx = canvas.getContext('2d');
@@ -53,6 +57,7 @@ export class Stage {
   }
 
   setNames(names) { this.names = names; }
+  setSkin(skin) { this.S = skin; this.bg = null; }
 
   /** Forget all transient effects (seeking, new match). */
   reset(state) {
@@ -149,7 +154,7 @@ export class Stage {
         if (fx) {
           this.explode(e.x, e.y, e.victim, 1);
           const text = nb > 0 ? (self ? `自爆 · 反弹 ×${nb}` : `反弹 ×${nb} 击毁`) : self ? '自爆' : '击毁';
-          this.floaters.push({ x: e.x, y: e.y - 20, text, color: SEAT_LIGHT[e.killer], life: 0, max: nb > 1 ? 110 : 80, big: nb > 1 && !self });
+          this.floaters.push({ x: e.x, y: e.y - 20, text, color: SEAT_LIGHT[e.killer], s: e.killer, life: 0, max: nb > 1 ? 110 : 80, big: nb > 1 && !self });
         }
         break;
       }
@@ -221,11 +226,11 @@ export class Stage {
     for (let k = 0; k < 3; k++) this.particles.push({ k: 'smoke', x, y, vx: rnd(-0.4, 0.4), vy: rnd(-0.4, 0.4), life: 0, max: rnd(14, 22), size: rnd(2, 3), grow: 0.12, c: '#b8c0b8' });
   }
   flashAt(x, y, color, r, life) { this.particles.push({ k: 'flash', x, y, vx: 0, vy: 0, life: 0, max: life, size: r, c: color }); }
-  ring(x, y, color, r, life) { this.particles.push({ k: 'ring', x, y, vx: 0, vy: 0, life: 0, max: life, size: r, c: color }); }
+  ring(x, y, color, r, life, s = -1) { this.particles.push({ k: 'ring', x, y, vx: 0, vy: 0, life: 0, max: life, size: r, c: color, s }); }
   explode(x, y, seat, power) {
     this.flashAt(x, y, '#fff2c6', 46 * power, 9);
     this.ring(x, y, '#ffd28a', 54 * power, 24);
-    this.ring(x, y, seat >= 0 ? SEAT_COLORS[seat] : '#ff9f43', 34 * power, 32);
+    this.ring(x, y, seat >= 0 ? SEAT_COLORS[seat] : '#ff9f43', 34 * power, 32, seat);
     for (let k = 0; k < 30 * power; k++) {
       const a = rnd(0, TAU), v = rnd(0.6, 3.6) * power;
       this.particles.push({ k: 'fire', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0, max: rnd(18, 36), size: rnd(3, 7), c: k % 3 ? '#ff9f43' : '#ffd166', drag: 0.9, grow: -0.06 });
@@ -236,7 +241,7 @@ export class Stage {
     }
     if (seat >= 0) for (let k = 0; k < 10; k++) {
       const a = rnd(0, TAU), v = rnd(1.5, 4.2);
-      this.particles.push({ k: 'debris', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0, max: rnd(30, 55), size: rnd(2, 4), c: k % 2 ? SEAT_COLORS[seat] : SEAT_DARK[seat], drag: 0.9, rot: rnd(0, TAU), vr: rnd(-0.4, 0.4) });
+      this.particles.push({ k: 'debris', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0, max: rnd(30, 55), size: rnd(2, 4), c: k % 2 ? SEAT_COLORS[seat] : SEAT_DARK[seat], s: seat, drag: 0.9, rot: rnd(0, TAU), vr: rnd(-0.4, 0.4) });
     }
     for (let k = 0; k < 14; k++) this.spark(x, y, '#fff4d6', 5 * power);
     this.shake = Math.max(this.shake, 11 * power);
@@ -245,6 +250,7 @@ export class Stage {
   // ------------------------------------------------------------ layout
 
   fit(state) {
+    if (this.box) return this.fitBox(state);
     const m = state.maze;
     const W = m.cols * m.cell, H = m.rows * m.cell;
     const rect = this.cv.getBoundingClientRect();
@@ -263,6 +269,7 @@ export class Stage {
 
   /** Static layer: floor + walls, rendered once per maze/size. */
   buildBackground(state) {
+    if (this.S) return this.buildSketchBackground(state);
     const m = state.maze, v = this.view;
     const c = document.createElement('canvas');
     c.width = v.w; c.height = v.h;
@@ -326,17 +333,18 @@ export class Stage {
 
     let sx = 0, sy = 0;
     if (this.shake > 0.05) {
-      sx = rnd(-1, 1) * this.shake * v.scale * 0.5; sy = rnd(-1, 1) * this.shake * v.scale * 0.5;
+      const amp = this.shake * v.scale * 0.5 * (this.S ? this.S.shake : 1);
+      sx = rnd(-1, 1) * amp; sy = rnd(-1, 1) * amp;
       this.shake *= Math.pow(0.86, k);
     }
     g.setTransform(1, 0, 0, 1, 0, 0);
-    if (sx || sy) { g.fillStyle = '#0b100d'; g.fillRect(0, 0, v.w, v.h); }
+    if ((sx || sy) && !this.S) { g.fillStyle = '#0b100d'; g.fillRect(0, 0, v.w, v.h); }
     g.drawImage(this.bg, sx, sy);
     g.setTransform(v.scale, 0, 0, v.scale, v.ox + sx, v.oy + sy);
 
     const m = state.maze;
     // round reveal: a sweeping light across the floor
-    if (this.reveal < 1) {
+    if (this.reveal < 1 && !this.S) {
       const W = m.cols * m.cell, H = m.rows * m.cell;
       const x = -W * 0.3 + (W * 1.6) * this.reveal;
       const lg = g.createLinearGradient(x - 80, 0, x + 80, H);
@@ -356,6 +364,7 @@ export class Stage {
   }
 
   drawDecals(g) {
+    if (this.S) return this.sketchDecals(g);
     for (const d of this.decals) {
       if (d.kind === 'scorch') {
         const rg = g.createRadialGradient(d.x, d.y, 0, d.x, d.y, d.r);
@@ -375,6 +384,7 @@ export class Stage {
   }
 
   drawCrates(g, state) {
+    if (this.S) return this.sketchCrates(g, state);
     for (const c of state.crates) {
       const info = WEAPON_INFO[c.weapon];
       const bob = Math.sin(this.time * 3 + c.id) * 1.6;
@@ -400,6 +410,7 @@ export class Stage {
   }
 
   drawMines(g, state) {
+    if (this.S) return this.sketchMines(g, state);
     for (const mn of state.mines) {
       const armed = mn.armIn <= 0;
       const col = SEAT_COLORS[mn.owner];
@@ -421,6 +432,7 @@ export class Stage {
   }
 
   drawTanks(g, state, alpha, k) {
+    if (this.S) return this.sketchTanks(g, state, alpha, k);
     for (const t of state.tanks) {
       if (!t.alive) continue;
       const p = this.prevTanks[t.seat];
@@ -462,6 +474,7 @@ export class Stage {
   }
 
   drawShots(g, state, alpha) {
+    if (this.S) return this.sketchShots(g, state, alpha);
     g.save();
     g.lineCap = 'round';
     for (const s of state.shots) {
@@ -533,6 +546,7 @@ export class Stage {
   }
 
   drawBeams(g, state) {
+    if (this.S) return this.sketchBeams(g, state);
     const chargeBeams = state.chargeBeams || [];
     if (chargeBeams.length) {
       g.save();
@@ -601,6 +615,7 @@ export class Stage {
       ps[w++] = p;
     }
     ps.length = w;
+    if (this.S) { this.sketchParticles(g); if (ps.length > 1600) ps.splice(0, ps.length - 1600); return; }
     for (const p of ps) {
       const f = 1 - p.life / p.max;
       if (p.k === 'smoke' || p.k === 'dust') {
@@ -656,6 +671,7 @@ export class Stage {
   }
 
   drawFloaters(g, k) {
+    if (this.S) return this.sketchFloaters(g, k);
     const out = [];
     g.save();
     g.textAlign = 'center'; g.textBaseline = 'middle';
@@ -673,6 +689,264 @@ export class Stage {
     g.restore();
     this.floaters = out;
   }
+  // ------------------------------------------------------------ 简笔皮肤（首页用）
+  // 动画和特效的种类跟原版完全一样（插值、履带、后坐、开火、反弹火花、爆炸、烟、残骸、震屏、飘字），
+  // 只是换了画法：纸面配色；不用叠加发光；不画立体阴影和渐变；烟是空心圈，火是几笔短线，
+  // 闪光是放射线；震屏按 skin.shake 减弱。
+
+  /** 首页用：画在别人画布里 box 那一块，不改画布尺寸。 */
+  fitBox(state) {
+    const m = state.maze, b = this.box, dpr = b.dpr || 1, v = this.view;
+    const W = m.cols * m.cell, H = m.rows * m.cell, cw = this.cv.width, ch = this.cv.height;
+    const scale = Math.min((b.w * dpr) / W, (b.h * dpr) / H);
+    if (v.scale !== scale || this.mazeRef !== m || v.w !== cw || v.h !== ch) this.bg = null;
+    v.scale = scale; v.w = cw; v.h = ch;
+    v.ox = b.x * dpr + (b.w * dpr - W * scale) / 2;
+    v.oy = b.y * dpr + (b.h * dpr - H * scale) / 2;
+    this.dpr = dpr;
+  }
+
+  seatInk(i) { return (this.S.seats && this.S.seats[i]) || this.S.ink; }
+
+  buildSketchBackground(state) {
+    const m = state.maze, v = this.view, S = this.S;
+    const c = document.createElement('canvas');
+    c.width = v.w; c.height = v.h;
+    const g = c.getContext('2d');
+    g.translate(v.ox, v.oy); g.scale(v.scale, v.scale);
+    const px = 1 / v.scale;
+    // 地面不铺色，只在格子交点点一个小点
+    g.fillStyle = S.grid;
+    for (let r = 0; r <= m.rows; r++) for (let col = 0; col <= m.cols; col++) g.fillRect(col * m.cell - 1.5 * px, r * m.cell - 1.5 * px, 3 * px, 3 * px);
+    // 墙：一块实心墨色，没有投影和斜面
+    g.fillStyle = S.wall;
+    for (const w of m.walls) g.fillRect(w[0], w[1], w[2] - w[0], w[3] - w[1]);
+    this.bg = c;
+    this.mazeRef = m;
+  }
+
+  sketchDecals(g) {
+    const S = this.S;
+    for (const d of this.decals) {
+      if (d.kind === 'scorch') {
+        // 焦痕：几笔放射的短线
+        g.strokeStyle = hexA(S.faint, 0.5); g.lineWidth = 1.2; g.lineCap = 'round';
+        g.beginPath();
+        for (let i = 0; i < 7; i++) {
+          const a = d.rot + i * TAU / 7, r0 = d.r * 0.4, r1 = d.r * (0.72 + 0.06 * (i % 3));
+          g.moveTo(d.x + Math.cos(a) * r0, d.y + Math.sin(a) * r0); g.lineTo(d.x + Math.cos(a) * r1, d.y + Math.sin(a) * r1);
+        }
+        g.stroke();
+      } else if (d.kind === 'wreck') {
+        g.save();
+        g.translate(d.x, d.y);
+        drawTankSketch(g, d.h * TAU / 4096, d.seat, 0, 0, true, d, S);
+        g.restore();
+        if (this.time - d.born < 6 && Math.random() < 0.25) {
+          this.particles.push({ k: 'smoke', x: d.x + rnd(-5, 5), y: d.y + rnd(-5, 5), vx: rnd(-0.1, 0.25), vy: rnd(-0.35, -0.1), life: 0, max: rnd(40, 70), size: rnd(3, 5), grow: 0.12, c: '#4b524d', drag: 0.98 });
+        }
+      }
+    }
+  }
+
+  sketchCrates(g, state) {
+    const S = this.S;
+    for (const c of state.crates) {
+      const info = WEAPON_INFO[c.weapon];
+      g.save();
+      g.translate(c.x, c.y + Math.sin(this.time * 3 + c.id) * 1.6); g.rotate(Math.sin(this.time * 1.4 + c.id) * 0.12);
+      g.fillStyle = S.bg; roundRect(g, -9, -9, 18, 18, 4); g.fill();
+      g.strokeStyle = S.ink; g.lineWidth = 1.3; g.stroke();
+      g.fillStyle = S.ink;
+      g.font = 'bold 12px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(info.glyph, 0, 0.5);
+      g.restore();
+    }
+  }
+
+  sketchMines(g, state) {
+    const S = this.S, r0 = RULES.mineRadius * 0.55;
+    for (const mn of state.mines) {
+      const armed = mn.armIn <= 0, col = this.seatInk(mn.owner);
+      g.fillStyle = S.bg; g.beginPath(); g.arc(mn.x, mn.y, r0, 0, TAU); g.fill();
+      g.strokeStyle = col; g.lineWidth = 1.5; g.stroke();
+      const on = armed && Math.sin(this.time * 9 + mn.id) > 0;
+      g.fillStyle = on ? S.accent : col; g.beginPath(); g.arc(mn.x, mn.y, 2.2, 0, TAU); g.fill();
+      if (armed) {
+        const pr = (this.time * 0.8 + mn.id * 0.13) % 1;
+        g.strokeStyle = hexA(S.faint, 0.5 * (1 - pr)); g.lineWidth = 1;
+        g.beginPath(); g.arc(mn.x, mn.y, RULES.mineRadius * (0.6 + pr * 0.9), 0, TAU); g.stroke();
+      }
+    }
+  }
+
+  sketchTanks(g, state, alpha, k) {
+    const S = this.S;
+    for (const t of state.tanks) {
+      if (!t.alive) continue;
+      const p = this.prevTanks[t.seat];
+      const x = p && p.alive ? p.x + (t.x - p.x) * alpha : t.x;
+      const y = p && p.alive ? p.y + (t.y - p.y) * alpha : t.y;
+      const h = p && p.alive ? lerpAngle(p.h, t.heading, alpha) : t.heading;
+      const fxs = this.tankFx[t.seat] || { recoil: 0, odo: 0, spawn: 1 };
+      fxs.spawn = Math.min(1, fxs.spawn + 0.05 * k);
+      fxs.recoil *= Math.pow(0.8, k);
+      const a = h * TAU / 4096;
+      const sc = 0.7 + 0.3 * easeOut(fxs.spawn);
+      if (fxs.spawn < 1) {
+        g.strokeStyle = hexA(this.seatInk(t.seat), 0.8 * (1 - fxs.spawn)); g.lineWidth = 1.5;
+        g.beginPath(); g.arc(x, y, 16 + 26 * (1 - easeOut(fxs.spawn)), 0, TAU); g.stroke();
+      }
+      g.save();
+      g.translate(x, y);
+      g.scale(sc, sc);
+      drawTankSketch(g, a, t.seat, fxs.odo, fxs.recoil, false, null, S);
+      // 带着武器：炮塔盖上一个朱色小点（不发光）
+      const w = t.weapon || (t.burst > 0 ? 'gatling' : t.shellId ? 'frag' : null);
+      if (w) {
+        const lx = Math.cos(a) * -4 - Math.sin(a) * -2.2, ly = Math.sin(a) * -4 + Math.cos(a) * -2.2;
+        g.fillStyle = S.accent; g.beginPath(); g.arc(lx, ly, 1.9, 0, TAU); g.fill();
+      }
+      g.restore();
+    }
+  }
+
+  sketchShots(g, state, alpha) {
+    const S = this.S;
+    g.save();
+    g.lineCap = 'round';
+    for (const s of state.shots) {
+      const p = this.prevShots.get(s.id);
+      const x = p && p.h === s.h ? p.x + (s.x - p.x) * alpha : s.x;
+      const y = p && p.h === s.h ? p.y + (s.y - p.y) * alpha : s.y;
+      const col = this.seatInk(s.owner);
+      if (s.kind === 'missile') {
+        g.save();
+        g.translate(x, y); g.rotate(s.h * TAU / 4096);
+        g.fillStyle = S.bg; g.strokeStyle = S.ink; g.lineWidth = 1;
+        g.beginPath(); g.moveTo(8, 0); g.lineTo(-5, -3.2); g.lineTo(-5, 3.2); g.closePath(); g.fill(); g.stroke();
+        g.fillStyle = col; g.fillRect(-6, -3.6, 3, 7.2);
+        const fl = 4 + Math.random() * 3;
+        g.strokeStyle = S.accent; g.lineWidth = 1.2;
+        g.beginPath(); g.moveTo(-7, -1.6); g.lineTo(-7 - fl, 0); g.lineTo(-7, 1.6); g.stroke();
+        g.restore();
+        continue;
+      }
+      const piece = s.kind === 'piece', frag = s.kind === 'frag', gat = s.kind === 'gatling';
+      const r = piece ? s.r * 0.9 : gat ? s.r : frag ? s.r * 0.95 : s.r * 0.92;
+      // 拖尾：同一种画法，只是用席位色、不发光
+      const tr = this.trails.get(s.id);
+      if (tr && tr.length >= 4) {
+        const n = tr.length / 2;
+        for (let i = 1; i < n; i++) {
+          const f = i / n;
+          const x0 = tr[(i - 1) * 2], y0 = tr[(i - 1) * 2 + 1];
+          const x1 = i === n - 1 ? x : tr[i * 2], y1 = i === n - 1 ? y : tr[i * 2 + 1];
+          g.strokeStyle = hexA(col, 0.32 * f * f);
+          g.lineWidth = r * 2 * (0.25 + 0.75 * f);
+          g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
+        }
+      }
+      const lastLeg = s.bounces === 0;
+      g.globalAlpha = lastLeg ? 0.55 + 0.45 * (Math.sin(this.time * 26) > 0 ? 1 : 0) : 1;
+      if (frag) {
+        g.fillStyle = S.bg; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
+        g.strokeStyle = col; g.lineWidth = 1.3; g.stroke();
+        g.fillStyle = Math.sin(this.time * 14) > 0 ? S.accent : col;
+        g.beginPath(); g.arc(x, y, r * 0.42, 0, TAU); g.fill();
+        const pr = (this.time * 2.4) % 1;
+        g.strokeStyle = hexA(S.accent, 0.5 * (1 - pr)); g.lineWidth = 1;
+        g.beginPath(); g.arc(x, y, r + 2 + pr * 9, 0, TAU); g.stroke();
+      } else {
+        g.fillStyle = col; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
+      }
+      g.globalAlpha = 1;
+    }
+    g.restore();
+  }
+
+  sketchBeams(g, state) {
+    g.save();
+    g.lineJoin = 'round'; g.lineCap = 'round';
+    const path = (pts) => { g.beginPath(); g.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) g.lineTo(pts[i], pts[i + 1]); };
+    for (const b of state.chargeBeams || []) {
+      if (!b.pts || b.pts.length < 4) continue;
+      const p = 1 - b.fireIn / Math.max(1, RULES.laserChargeTicks || 18);
+      g.setLineDash([6, 4]);
+      g.strokeStyle = hexA(this.seatInk(b.owner), 0.3 + 0.5 * p); g.lineWidth = 1 + p;
+      path(b.pts); g.stroke();
+      g.setLineDash([]);
+    }
+    for (const b of state.beams) {
+      const f = b.ttl / RULES.laserShowTicks, col = this.seatInk(b.owner);
+      g.strokeStyle = hexA(col, 0.9 * f); g.lineWidth = 1 + 2.5 * f;
+      path(b.pts); g.stroke();
+      g.fillStyle = hexA(col, f);
+      for (let i = 2; i < b.pts.length - 2; i += 2) { g.beginPath(); g.arc(b.pts[i], b.pts[i + 1], 2.5, 0, TAU); g.fill(); }
+    }
+    g.restore();
+  }
+
+  sketchParticles(g) {
+    const S = this.S;
+    g.save();
+    g.lineCap = 'round';
+    for (const p of this.particles) {
+      const f = 1 - p.life / p.max;
+      if (p.k === 'smoke' || p.k === 'dust') {
+        // 烟和尘：空心圈，越飘越大越淡
+        g.strokeStyle = hexA(S.faint, (p.k === 'dust' ? 0.35 : 0.55) * f); g.lineWidth = 1;
+        g.beginPath(); g.arc(p.x, p.y, p.size, 0, TAU); g.stroke();
+      } else if (p.k === 'debris') {
+        g.save(); g.translate(p.x, p.y); g.rotate(p.rot);
+        g.fillStyle = hexA(p.s >= 0 ? this.seatInk(p.s) : S.ink, Math.min(1, f * 1.5));
+        g.fillRect(-p.size / 2, -p.size / 3, p.size, p.size * 0.66);
+        g.restore();
+      } else if (p.k === 'fire') {
+        // 火：顺着飞出去的方向一笔短线
+        g.strokeStyle = hexA(S.accent, 0.9 * f); g.lineWidth = 1.4;
+        g.beginPath(); g.moveTo(p.x, p.y); g.lineTo(p.x - p.vx * 2.5, p.y - p.vy * 2.5); g.stroke();
+      } else if (p.k === 'spark') {
+        g.strokeStyle = hexA(S.ink, f); g.lineWidth = Math.max(0.8, p.size * 0.7);
+        g.beginPath(); g.moveTo(p.x, p.y); g.lineTo(p.x - p.vx * 2.2, p.y - p.vy * 2.2); g.stroke();
+      } else if (p.k === 'flash') {
+        // 闪光：一圈放射线
+        const r = p.size * (0.6 + 0.4 * f);
+        g.strokeStyle = hexA(S.accent, f); g.lineWidth = 1.4;
+        g.beginPath();
+        for (let i = 0; i < 8; i++) {
+          const a = i * TAU / 8 + 0.2;
+          g.moveTo(p.x + Math.cos(a) * r * 0.35, p.y + Math.sin(a) * r * 0.35); g.lineTo(p.x + Math.cos(a) * r, p.y + Math.sin(a) * r);
+        }
+        g.stroke();
+      } else if (p.k === 'ring') {
+        const e = easeOut(1 - f);
+        g.strokeStyle = hexA(p.s >= 0 ? this.seatInk(p.s) : S.ink, 0.8 * f); g.lineWidth = 1 + 1.5 * f;
+        g.beginPath(); g.arc(p.x, p.y, p.size * e, 0, TAU); g.stroke();
+      }
+    }
+    g.restore();
+  }
+
+  sketchFloaters(g, k) {
+    const S = this.S, out = [];
+    g.save();
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    for (const f of this.floaters) {
+      f.life += k;
+      if (f.life >= f.max) continue;
+      const t = f.life / f.max;
+      const pop = f.big ? 1 + 0.35 * Math.max(0, 1 - t / 0.12) : 1;
+      g.font = `700 ${(f.big ? 13 : 10.5) * pop}px MiSans, system-ui, sans-serif`;
+      g.globalAlpha = t < 0.12 ? t / 0.12 : 1 - Math.max(0, (t - 0.6) / 0.4);
+      g.fillStyle = Number.isInteger(f.s) ? this.seatInk(f.s) : S.ink;
+      g.fillText(f.text, f.x, f.y - t * 16);
+      out.push(f);
+    }
+    g.restore();
+    this.floaters = out;
+  }
+
 }
 
 // ---------------------------------------------------------------- helpers
@@ -794,6 +1068,70 @@ function drawTurret(g, a, col, light, dark, recoil, wreck, mid = dark) {
   // mantlet where the barrel enters, and the commander's hatch
   g.fillStyle = hexA('#000000', 0.25); g.fillRect(tx + tw / 2 - 1.6, -2.6, 1.6, 5.2);
   g.strokeStyle = hexA('#000000', 0.3); g.lineWidth = 0.8;
+  g.beginPath(); g.arc(tx - 1.6, -2.2, 2, 0, TAU); g.stroke();
+}
+
+/** 简笔皮肤的坦克：原版同样的轮廓（两条履带、斜切车头、发动机盖、炮塔、炮管），纯色加描边，没有阴影和渐变。 */
+function drawTankSketch(g, a, seat, odo, recoil, wreck, d, S) {
+  const col = wreck ? S.wreckFill : ((S.seats && S.seats[seat]) || S.ink);
+  const line = wreck ? S.faint : S.ink;
+  g.save();
+  g.rotate(a);
+  const TW = 5.6;
+  for (const side of [-1, 1]) {
+    const y0 = side < 0 ? -HW : HW - TW;
+    g.fillStyle = S.bg; roundRect(g, -HL, y0, HL * 2, TW, 2.4); g.fill();
+    g.strokeStyle = line; g.lineWidth = 1; g.stroke();
+    g.save();
+    roundRect(g, -HL, y0, HL * 2, TW, 2.4); g.clip();
+    const off = ((odo % 3.2) + 3.2) % 3.2;
+    g.beginPath();
+    for (let xx = -HL - 3.2 + off; xx < HL; xx += 3.2) { g.moveTo(xx + 0.8, y0); g.lineTo(xx + 0.8, y0 + TW); }
+    g.lineWidth = 0.8; g.stroke();
+    g.restore();
+  }
+  const x0 = -HL + 1, x1 = HL - 1, y0 = -HW + 3.2, y1 = HW - 3.2, ch = 3.4;
+  g.beginPath();
+  g.moveTo(x0 + 2, y0);
+  g.lineTo(x1 - ch, y0); g.lineTo(x1, y0 + ch);
+  g.lineTo(x1, y1 - ch); g.lineTo(x1 - ch, y1);
+  g.lineTo(x0 + 2, y1); g.quadraticCurveTo(x0, y1, x0, y1 - 2);
+  g.lineTo(x0, y0 + 2); g.quadraticCurveTo(x0, y0, x0 + 2, y0);
+  g.closePath();
+  g.fillStyle = col; g.fill();
+  g.strokeStyle = line; g.lineWidth = 1; g.stroke();
+  if (wreck) {
+    g.strokeStyle = S.faint; g.lineWidth = 1.1;
+    g.beginPath(); g.moveTo(-5, -3); g.lineTo(1, 1); g.lineTo(-1, 5); g.moveTo(4, -5); g.lineTo(2, 0); g.stroke();
+    g.restore();
+    if (d) {
+      g.save();
+      g.translate(d.tx, d.ty); g.rotate(a + d.tr);
+      drawTurretSketch(g, S.wreckFill, S.faint, S.faint, 0);
+      g.restore();
+    }
+    return;
+  }
+  // 车头装甲线和发动机盖的格栅：在车身上用反差色画细线
+  const ed = col === S.ink ? S.bg : S.ink;
+  g.strokeStyle = hexA(ed, 0.45); g.lineWidth = 0.8;
+  g.beginPath(); g.moveTo(x1 - ch - 1.5, y0 + 1.2); g.lineTo(x1 - ch - 1.5, y1 - 1.2); g.stroke();
+  for (let i = 0; i < 3; i++) { const xx = x0 + 2.6 + i * 1.9; g.beginPath(); g.moveTo(xx, -4.6); g.lineTo(xx, 4.6); g.stroke(); }
+  g.restore();
+  g.save();
+  g.rotate(a);
+  drawTurretSketch(g, col, ed, S.ink, recoil);
+  g.restore();
+}
+
+function drawTurretSketch(g, col, edge, barrel, recoil) {
+  const rec = recoil * 3.2, bl = RULES.barrelLength;
+  g.fillStyle = barrel;
+  roundRect(g, 2 - rec, -2.1, bl - 1.5, 4.2, 1.2); g.fill();
+  roundRect(g, bl - 3.2 - rec, -2.7, 3.6, 5.4, 1); g.fill();
+  const tx = -2.4, tw = 12.6, th = 11.4;
+  g.fillStyle = col; roundRect(g, tx - tw / 2, -th / 2, tw, th, 3.6); g.fill();
+  g.strokeStyle = edge; g.lineWidth = 1; g.stroke();
   g.beginPath(); g.arc(tx - 1.6, -2.2, 2, 0, TAU); g.stroke();
 }
 

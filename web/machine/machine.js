@@ -149,7 +149,7 @@ function readColors() {
   const v = (k) => cs.getPropertyValue(k).trim();
   const ink = v('--ink'), accent = v('--accent'), dark = html.dataset.theme === 'ink';
   stage.setColors({
-    ink, accent, faint: v('--faint'), bg: v('--screen'), accentText: v('--accent-text') || accent,
+    ink, accent, dark, faint: v('--faint'), bg: v('--screen'), accentText: v('--accent-text') || accent,
     font: 'MiSans, "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif',
     grid: rgba(ink, dark ? 0.11 : 0.1),
     hatch: rgba(ink, 0.3),

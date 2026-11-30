@@ -47,9 +47,12 @@ const OLD_GEN_MB = 200;
 
 // 一帧 = 26×26 地图 + 四辆车 + 子弹，原始体积约 3 KB。打满 600 tick
 // 就是 1.8 MB，store 保留最近 40 局完整帧，原样存会把 artifacts 撑到
-// 70 MB 以上。所以按固定步长抽样，并在 match 里写明 sampled/stride；
-// 观赛页的 tick 号取自 frames[i].tick，仍然是真实 tick。
-const MAX_STORED_FRAMES = 120;
+// 70 MB 以上。早先按 5 拍抽样存，回放里坦克一次跳好几格，看着像瞬移。
+// 现在每一拍都存（坦克一拍最多走一格，子弹带上这一拍的弹道 traces），
+// 但 26×26 地图只在砖被打掉、地图真的变了的那一拍才存，其余帧不带 map，
+// 由 expandFrames() 在发给页面前补回去。这样一局 600 拍约 0.6 MB。
+// MAX_STORED_FRAMES 只是兜底：拍数超过它才退回抽样。
+const MAX_STORED_FRAMES = 1200;
 
 // 一次决策连续失败多少次就判负。单次超时已经 kill 了线程，下一拍会
 // 重新拉起；但如果 bot 是稳定崩的，一局会反复付 2 秒成本。5 次足够
@@ -265,6 +268,16 @@ async function playBrawl({
   const runners = seats.map((s) => new SeatRunner(s.name, s.code));
   const stride = Math.max(1, Math.ceil(maxTicks / MAX_STORED_FRAMES));
   const frames = [];
+  // 上一拍的弹道：这一帧的 traces 说的是「从上一帧走到这一帧，每颗子弹经过了哪些格」
+  let traces = [];
+  let lastMap = '';
+  const record = () => {
+    const f = E.snapshotBrawl(state, [], stride === 1 ? traces : []);
+    const key = f.map.map((row) => row.join('')).join('/');
+    if (key === lastMap) delete f.map;
+    else lastMap = key;
+    frames.push(f);
+  };
   const events = [];
   const eliminated = new Map(); // side -> tick
   const started = performance.now();
@@ -300,7 +313,7 @@ async function playBrawl({
     }
 
     for (;;) {
-      if (state.tick % stride === 0 || state.tick === 0) frames.push(E.snapshotBrawl(state));
+      if (state.tick % stride === 0 || state.tick === 0) record();
 
       if (performance.now() - started > MATCH_TIMEOUT_MS) {
         stopReason = 'arena-timeout';
@@ -343,6 +356,7 @@ async function playBrawl({
       }
 
       const stepped = E.stepBrawl(state, actions);
+      traces = (stepped.frame && stepped.frame.traces) || [];
       for (const e of stepped.events) events.push(e);
       for (const e of stepped.events) {
         if (e.kind === 'eliminated' && e.side && !eliminated.has(e.side)) eliminated.set(e.side, state.tick);
@@ -362,7 +376,7 @@ async function playBrawl({
 
   // 收尾帧：抽样步长不一定落在最后一拍，最后局面必须留下来。
   const lastTick = frames.length ? frames[frames.length - 1].tick : -1;
-  if (state.tick !== lastTick) frames.push(E.snapshotBrawl(state));
+  if (state.tick !== lastTick) record();
 
   const elapsedMs = Math.round(performance.now() - started);
   const ranking = end && end.ranking
@@ -537,12 +551,24 @@ function permutationFor(seats, index) {
   return perm;
 }
 
+// 存盘的帧只有地图变了的那一拍带 map（见 MAX_STORED_FRAMES 上面的说明）。
+// 发给页面前把每一帧的 map 补齐，页面拿到的永远是完整快照。老的抽样回放每帧都带 map，原样返回。
+function expandFrames(frames) {
+  if (!Array.isArray(frames)) return frames;
+  let map = null;
+  return frames.map((f) => {
+    if (f.map) { map = f.map; return f; }
+    return {...f, map};
+  });
+}
+
 function seatsInOrder(bots, rotation) {
   return bots.length === SEATS ? permutationFor(bots, rotation) : bots.slice(0, SEATS);
 }
 
 module.exports = {
   playBrawl,
+  expandFrames,
   tankStandings,
   loadTankRoster,
   seatsInOrder,

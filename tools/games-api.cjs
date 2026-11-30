@@ -361,7 +361,7 @@ function mountGamesApi({
             stride: match.stride || 1,
             seats: match.seats || [],
             events: match.events || [],
-            frames: match.frames,
+            frames: tanks.expandFrames(match.frames),
           });
           return true;
         })();
@@ -396,7 +396,7 @@ function mountGamesApi({
         stride: match.stride || 1,
         seats: match.seats || [],
         events: match.events || [],
-        frames: match.frames,
+        frames: tanks.expandFrames(match.frames),
       });
       return true;
     }
@@ -487,7 +487,7 @@ function mountGamesApi({
         seats: match.seats,
         faults: match.faults,
         events: match.events.slice(0, 60),
-        frames: match.frames,
+        frames: tanks.expandFrames(match.frames),
       });
       return true;
     })();
