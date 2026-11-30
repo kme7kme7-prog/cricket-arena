@@ -35,8 +35,10 @@ export function detectTier() {
 
 export class Particles {
   /** View 是视图类：new View(canvas, N, seed, {tier, dpr})，要有 resize / upload / render / setColors。 */
-  constructor(canvas, {tier = 'full', count, onStats, View = PointView} = {}) {
+  /** tempo：整体节奏倍率（卵石档放慢）；camScale：镜头距离倍率（卵石档贴近）。 */
+  constructor(canvas, {tier = 'full', count, onStats, View = PointView, tempo = 1, camScale = 1} = {}) {
     this.cv = canvas; this.tier = tier; this.onStats = onStats;
+    this.tempo = tempo; this.camScale = camScale; this.accentOn = false;
     const mobile = matchMedia('(max-width: 760px), (pointer: coarse)').matches;
     this.N = count || (tier === 'lite' ? 7000 : mobile ? 18000 : 42000);
     this.draw = this.N;
@@ -185,7 +187,7 @@ export class Particles {
   /** 最终的偏航、俯仰（含指针带来的一点视差）。两种视图共用。 */
   angles() {
     const c = this.cam, p = this.ptr;
-    return {yaw: c.yaw + p.x * 0.12 * p.on, pitch: c.pitch - p.y * 0.06 * p.on, dist: c.dist};
+    return {yaw: c.yaw + p.x * 0.12 * p.on, pitch: c.pitch - p.y * 0.06 * p.on, dist: c.dist * this.camScale};
   }
 
   stepCam(dt) {
@@ -208,7 +210,8 @@ export class Particles {
     const f = this.form;
     if (!f) return;
     const n = this.draw, P = this.pos, V = this.vel, T = this.tgt, PV = this.prev, C = this.curl;
-    this.formT += dt;
+    const tempo = this.tempo;
+    this.formT += dt * tempo;
     f.target(this.formT, T, n);
     // 迁徙期：MIGRATE 秒内各条鱼陆续出发，出发后用 RAMP 秒把追随力收紧到满
     const MIGRATE = 1.1, RAMP = 1.0, ft = this.formT, S = this.seed;
@@ -222,10 +225,10 @@ export class Particles {
       this.fresh = false;
     }
     const settled = ft > MIGRATE + RAMP;
-    const noiseBase = (f.noise ?? 1) * 0.45;
+    const noiseBase = (f.noise ?? 1) * 0.45 * tempo;
 
     // 旋度噪声每帧只刷新一半的鱼（隔帧交替），省一半三角函数
-    const tt = this.t, t1 = tt * 0.31, t2 = tt * 0.23, t3 = tt * 0.27, t4 = tt * 0.19, t5 = tt * 0.29, t6 = tt * 0.21;
+    const tt = this.t * tempo, t1 = tt * 0.31, t2 = tt * 0.23, t3 = tt * 0.27, t4 = tt * 0.19, t5 = tt * 0.29, t6 = tt * 0.21;
     for (let i = this.parity; i < n; i += 2) {
       const o = i * 4, x = P[o] * 1.15, y = P[o + 1] * 1.15, z = P[o + 2] * 1.15;
       const s1 = Math.sin(1.7 * y + t1), c1 = Math.cos(1.7 * y + t1);
@@ -257,7 +260,7 @@ export class Particles {
     if (pr.on) preds.push([pr.q[0], pr.q[1], pr.q[2], 0.5 * 0.5, 9]);
     if (this.ptr.on > 0.05) { const w = this.ptr.w; preds.push([w[0], w[1], w[2], 0.42 * 0.42, 8 * this.ptr.on]); }
 
-    const KS = 3.6, TVMAX = 3, gl = Math.min(1, dt * 2.5);
+    const KS = 3.6 * Math.sqrt(tempo), TVMAX = 3 * tempo, gl = Math.min(1, dt * 2.5);
     const inv = 1 / dt;
     for (let i = 0; i < n; i++) {
       const o = i * 4, o3 = i * 3;
@@ -267,7 +270,7 @@ export class Particles {
       if (!waiting && ft < d + RAMP) { c = (ft - d) / RAMP; c = c <= 0 ? 0 : c * c * (3 - 2 * c); }
       const src = waiting ? TO : T;
       const tx = src[o], ty = src[o + 1], tz = src[o + 2];
-      const KA = 2.4 * (0.25 + 0.75 * c), VMAX = 2.1 + (1 - c) * 1.0, noiseAmp = noiseBase * (1 + 0.8 * (1 - c));
+      const KA = 2.4 * Math.sqrt(tempo) * (0.25 + 0.75 * c), VMAX = (2.1 + (1 - c) * 1.0) * tempo, noiseAmp = noiseBase * (1 + 0.8 * (1 - c));
       let tvx = (tx - PV[o3]) * inv, tvy = (ty - PV[o3 + 1]) * inv, tvz = (tz - PV[o3 + 2]) * inv;
       const tm = tvx * tvx + tvy * tvy + tvz * tvz;
       if (tm > TVMAX * TVMAX) { const s = TVMAX / Math.sqrt(tm); tvx *= s; tvy *= s; tvz *= s; }

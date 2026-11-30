@@ -125,9 +125,11 @@ async function makeCloud() {
   if (tier === 'none') throw new Error('no webgl');
   if (tier === 'full') {
     try {
-      const {ShardView} = await import('/machine/shards.js');
-      viewName = 'THREE.JS · SHARDS';
-      return new Particles($('cloud'), {tier, onStats, View: ShardView, count: Number(params.get('n')) || undefined});
+      const {ShardView, LOOKS, lookName} = await import('/machine/shards.js');
+      const name = lookName(), L = LOOKS[name], mobile = matchMedia('(max-width: 760px), (pointer: coarse)').matches;
+      viewName = `THREE.JS · ${name.toUpperCase()}`;
+      const count = Number(params.get('n')) || (mobile ? L.countMobile : L.count) || undefined;
+      return new Particles($('cloud'), {tier, onStats, View: ShardView, count, tempo: L.tempo, camScale: L.camScale});
     } catch (e) {
       console.warn('碎块视图不可用，退回光点', e);
       // 画布已经被拿去建过 WebGL2 上下文，换一块新的
@@ -178,6 +180,7 @@ function show(kind, {instant = false} = {}) {
     cap.classList.remove('on');
   }
   cloud.spin = reduced ? 0 : spin;
+  cloud.accentOn = kind === 'replay';
   // 站名朝正面摆：把当前转角收回到最近的整圈
   if (kind === 'name') cloud.cam.yaw = Math.round(cloud.cam.yaw / (Math.PI * 2)) * Math.PI * 2;
   if (instant) cloud.snapTo(form, cam); else cloud.setFormation(form, {cam, burst});
