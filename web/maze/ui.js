@@ -38,6 +38,9 @@ const app = {
 
 // ------------------------------------------------------------------ data
 
+// ?replay=<对局 id>（首页回放方框的「完整复盘」）：第一次进页面时先放那一场，用过就清掉
+let wantReplay = new URLSearchParams(location.search).get('replay');
+
 async function refresh({ keepPlaying = true } = {}) {
   const [st, ms] = await Promise.all([api(`/api/maze/${app.mode}/state`), api(`/api/maze/${app.mode}/matches?limit=60`)]);
   app.state = st;
@@ -49,7 +52,9 @@ async function refresh({ keepPlaying = true } = {}) {
   renderRoster();
   renderSeatPick();
   if (!keepPlaying || !app.current || app.current.mode !== app.mode) {
-    const first = playlist()[0]; // 先放最好看的一局
+    const want = wantReplay && app.matches.find((m) => m.id === wantReplay && m.playable);
+    wantReplay = null;
+    const first = want || playlist()[0]; // 没指定就先放最好看的一局
     if (first) playMatch(first.id); else showEmpty(true);
   }
   // seeding still running on a fresh server: poll until it settles

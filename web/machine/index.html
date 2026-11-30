@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#dfe3dd">
+<meta name="theme-color" content="#e8e4da">
 <script>
   (() => {
     let t;
@@ -13,11 +13,11 @@
     const r = document.documentElement;
     r.dataset.theme = t;
     r.style.colorScheme = t === 'ink' ? 'dark' : 'light';
-    document.querySelector('meta[name="theme-color"]').content = t === 'ink' ? '#191918' : '#dfe3dd';
+    document.querySelector('meta[name="theme-color"]').content = t === 'ink' ? '#1a1917' : '#e8e4da';
   })();
 </script>
 <style>
-  html { background: #dfe3dd; } html[data-theme="ink"] { background: #191918; }
+  html { background: #e8e4da; } html[data-theme="ink"] { background: #1a1917; }
   html[data-entry]::after { content: ''; position: fixed; inset: 0; z-index: 2147483646; background: inherit; }
 </style>
 <script src="/home/boot.js"></script>
@@ -25,7 +25,6 @@
 <meta name="description" content="蛐蛐场：同一份规则，不同模型各写一个 bot，自动对局。不比跑分，比打架。">
 <link rel="stylesheet" href="/fonts/misans-webfont-4.3.1/misans.css">
 <link rel="stylesheet" href="/machine/machine.css">
-<script type="importmap">{"imports": {"three": "/vendor/three-0.170.0/three.module.min.js"}}</script>
 <script type="module" src="/machine/machine.js"></script>
 </head>
 <body>

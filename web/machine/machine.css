@@ -1,45 +1,36 @@
-/* 擂台机：首页第一屏（厚卡片 + 乱码打字机 + 粒子屏）。
-   色值沿用首页 /home/home.css 的纸面 / 墨色两套 token。 */
+/* 擂台机：首页第一屏（一张卡片 + 三页纸签 + 回放方框）。
+   三个颜色：暖纸白、炭黑、焦橙红。焦橙红只给少数几处：标题里的「看。」、当前纸签的编号、
+   胜率第一名的条、回放里的第二席、REPLAY 前的点和播放进度。 */
 
 :root, [data-theme='paper'] {
-  --paper: #dfe3dd;
-  --sheet: #f0f2ec;
-  --sheet-edge: color-mix(in srgb, #dfe3dd 80%, #1c2423);
-  --inset: #1c2423;
-  --inset-deep: #121817;
-  --ink: #1c2423;
-  --faint: #59635d;
-  --on-inset: #e8eee6;
-  --on-inset-muted: #a9b8a3;
-  --acid: #d9fb51;
-  --accent: #d9fb51;
-  --line: color-mix(in srgb, #1c2423 20%, transparent);
-  --control-line: #788577;
-  --shadow: rgb(0 0 0 / 28%);
-  --mark-shadow: #a2ad87;
-  --hover: #697c33;
-  --mono: 'Bahnschrift', 'Consolas', monospace;
+  --paper: #e8e4da;
+  --sheet: #f5f2eb;
+  --sheet-back: #e1dcd0;
+  --screen: #eeeae1;
+  --ink: #1f1e1b;
+  --faint: #6d675c;
+  --line: rgb(31 30 27 / 13%);
+  --rule: rgb(31 30 27 / 30%);
+  --accent: #c8471f;
+  --accent-text: #b13e19;
+  --shadow: rgb(60 48 30 / 22%);
+  --mono: ui-monospace, 'SF Mono', 'Cascadia Mono', Consolas, monospace;
   --sans: 'MiSans', 'HarmonyOS Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
   --ease: cubic-bezier(.22,1,.36,1);
   color-scheme: light;
 }
 [data-theme='ink'] {
-  --paper: #191918;
-  --sheet: #272724;
-  --sheet-edge: color-mix(in srgb, #191918 80%, #ecebe6);
-  --inset: #0d0d0c;
-  --inset-deep: #070706;
-  --ink: #ecebe6;
-  --faint: #b6b1a5;
-  --on-inset: #ecebe6;
-  --on-inset-muted: #c2beb3;
-  --accent: #f2a365;
-  --acid: #f2a365;
-  --line: color-mix(in srgb, #ecebe6 18%, transparent);
-  --control-line: #79796f;
-  --shadow: rgb(0 0 0 / 55%);
-  --mark-shadow: #3c3a35;
-  --hover: #f2a365;
+  --paper: #1a1917;
+  --sheet: #23221f;
+  --sheet-back: #2c2b27;
+  --screen: #1d1c1a;
+  --ink: #ebe6db;
+  --faint: #a29b8e;
+  --line: rgb(235 230 219 / 12%);
+  --rule: rgb(235 230 219 / 24%);
+  --accent: #e86a40;
+  --accent-text: #ee7a52;
+  --shadow: rgb(0 0 0 / 50%);
   color-scheme: dark;
 }
 
@@ -48,136 +39,160 @@ html { background: var(--paper); }
 body { margin: 0; min-height: 100svh; background: var(--paper); color: var(--ink); font: 15px/1.6 var(--sans); -webkit-font-smoothing: antialiased; overflow-x: hidden; }
 a { color: inherit; text-decoration: none; }
 button { font: inherit; color: inherit; }
-:focus-visible { outline: 2px solid var(--hover); outline-offset: 3px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 
 .mx { min-height: 100svh; display: flex; flex-direction: column; padding: 0 clamp(16px, 3.2vw, 48px); }
+.mx-bar, .mx-slab, .mx-end { width: min(1480px, 100%); margin: 0 auto; }
 
-/* ---------------------------------------------------------------- 顶栏 */
-.mx-bar { height: 64px; display: flex; align-items: center; gap: 28px; border-bottom: 1px solid var(--line); flex: none; }
-.mx-brand { display: flex; align-items: center; gap: 11px; font: 400 18px var(--sans); letter-spacing: -.02em; white-space: nowrap; }
-.mx-brand b { font-weight: 800; }
-.mx-brand small { font: 11px var(--mono); letter-spacing: .14em; color: var(--faint); margin-left: 4px; }
-.mx-mark { display: block; width: 32px; height: 32px; background: var(--inset); color: var(--acid); font: 800 29px/.95 var(--mono); text-align: center; transform: skew(-12deg); box-shadow: 3px 3px 0 var(--mark-shadow); transition: transform .18s var(--ease), box-shadow .18s var(--ease); }
-.mx-brand:hover .mx-mark { transform: skew(-12deg) translate(-1px, -2px); box-shadow: 4px 5px 0 var(--mark-shadow); }
-.mx-bar nav { margin-left: auto; display: flex; gap: 24px; font-size: 14px; }
-.mx-bar nav a { transition: color .2s; white-space: nowrap; }
-.mx-bar nav a:hover { color: var(--hover); }
-.mx-theme { display: inline-flex; align-items: center; gap: 9px; height: 38px; padding: 0 13px; border: 1px solid var(--line); background: none; font-size: 13px; cursor: pointer; }
-.mx-theme:hover { border-color: var(--control-line); background: var(--sheet); }
-.mx-theme i { width: 9px; height: 9px; background: var(--accent); box-shadow: 0 0 0 1px var(--line); }
+/* ---------------------------------------------------------------- 顶栏：字标 + 三个游戏 + 主题，别的都不要 */
+.mx-bar { height: 64px; display: flex; align-items: center; gap: 28px; flex: none; }
+.mx-brand { display: flex; align-items: baseline; gap: 10px; white-space: nowrap; }
+.mx-brand b { font: 700 19px var(--sans); letter-spacing: .02em; }
+.mx-brand span { font: 500 11px var(--sans); letter-spacing: .16em; color: var(--faint); }
+.mx-bar nav { margin-left: auto; display: flex; gap: 26px; font-size: 14px; }
+.mx-bar nav a { color: var(--faint); transition: color .2s; white-space: nowrap; }
+.mx-bar nav a:hover { color: var(--ink); }
+.mx-theme { display: inline-flex; align-items: center; gap: 7px; padding: 6px 0; border: 0; background: none; font-size: 13px; color: var(--faint); cursor: pointer; }
+.mx-theme:hover { color: var(--ink); }
+.mx-theme i { width: 11px; height: 11px; border-radius: 50%; border: 1px solid currentColor; background: linear-gradient(90deg, currentColor 50%, transparent 50%); }
 
 /* ---------------------------------------------------------------- 舞台 */
-.mx-stage { flex: 1; display: grid; place-items: center; padding: clamp(20px, 4vh, 48px) 0 clamp(36px, 6vh, 72px); perspective: 1800px; }
+.mx-stage { flex: 1; display: grid; align-content: center; padding: clamp(46px, 7vh, 76px) 0 clamp(28px, 4vh, 48px); }
+.mx-slab { position: relative; }
 
-/* 厚卡片：正面一张，背后叠几层错开的纸边，底下一团接触阴影。
-   纸边是独立的兄弟元素（不用 ::before + 负 z-index，那样会画到卡片背景上面）。 */
-.mx-slab { position: relative; width: min(1320px, 100%); }
-.mx-card { position: relative; background: var(--sheet); border: 1px solid var(--control-line); border-left: 6px solid var(--accent); display: flex; flex-direction: column; }
-.mx-stack { position: absolute; inset: 0; background: var(--sheet-edge);
-  box-shadow: 3px 3px 0 var(--paper), 5px 5px 0 var(--sheet-edge), 8px 8px 0 var(--paper), 10px 10px 0 var(--sheet-edge), 13px 13px 0 var(--paper), 15px 15px 0 var(--sheet-edge), 24px 44px 46px -18px var(--shadow); }
-.mx-card::after { content: ''; position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 1px 0 rgb(255 255 255 / 45%); }
-[data-theme='ink'] .mx-card::after { box-shadow: inset 0 1px 0 rgb(255 255 255 / 6%); }
+/* 背后两页纸：只往右下错开一点，露出纸边；底下一团很淡的接触阴影 */
+.mx-sheet { position: absolute; inset: 0; background: var(--sheet-back); border: 1px solid var(--rule); }
+.mx-sheet.s1 { transform: translate(6px, 7px); }
+.mx-sheet.s2 { transform: translate(12px, 14px); box-shadow: 0 28px 44px -26px var(--shadow); }
 
-.mx-head, .mx-foot { display: flex; align-items: center; gap: 18px; padding: 0 24px; font: 12px var(--mono); letter-spacing: .12em; color: var(--faint); }
-.mx-head { height: 50px; border-bottom: 1px solid var(--line); }
-.mx-head b { font: 800 15px var(--sans); letter-spacing: -.04em; color: var(--ink); }
-.mx-head .sp { margin-left: auto; }
-.mx-head .on { display: inline-flex; align-items: center; gap: 8px; color: var(--ink); }
-.mx-head .on::before { content: ''; width: 7px; height: 7px; background: var(--acid); box-shadow: 0 0 0 1px var(--line); }
-.mx-foot { height: 44px; border-top: 1px solid var(--line); }
-.mx-foot .rule { flex: 1; height: 9px; background: repeating-linear-gradient(90deg, var(--line) 0 1px, transparent 1px 7px); }
+/* 纸签：三页纸各露出一张，当前那张跟正面的卡片连成一体 */
+.mx-tabs { position: absolute; right: 20px; bottom: 100%; display: flex; gap: 5px; }
+.mx-tab { position: relative; z-index: 0; display: inline-flex; align-items: baseline; gap: 9px; height: 38px; margin-bottom: -1px; padding: 0 18px; border: 1px solid var(--rule); border-bottom: 0; border-radius: 6px 6px 0 0; background: var(--sheet-back); color: var(--faint); font: 500 14px/37px var(--sans); cursor: pointer; transform: translateY(5px); transition: transform .25s var(--ease), color .2s, background-color .2s; }
+.mx-tab i { font: 11px var(--mono); font-style: normal; letter-spacing: .04em; }
+.mx-tab:hover { transform: translateY(2px); color: var(--ink); }
+.mx-tab[aria-selected='true'] { z-index: 2; transform: none; background: var(--sheet); color: var(--ink); cursor: default; }
+.mx-tab[aria-selected='true'] i { color: var(--accent); }
 
-.mx-body { display: grid; grid-template-columns: minmax(0, .94fr) minmax(0, 1.06fr); min-height: min(640px, calc(100svh - 300px)); }
+.mx-card { position: relative; z-index: 1; background: var(--sheet); border: 1px solid var(--rule); display: flex; flex-direction: column; }
 
-/* 左栏 */
-.mx-left { display: flex; flex-direction: column; padding: 34px 36px 30px 34px; min-width: 0; }
-.mx-kicker { margin: 0; display: flex; align-items: center; gap: 10px; font: 12px var(--mono); letter-spacing: .16em; color: var(--faint); }
-.mx-kicker i { width: 5px; height: 5px; background: var(--accent); box-shadow: 0 0 0 1px var(--line); }
-.mx-title { margin: 14px 0 0; font: 700 clamp(34px, 3.6vw, 52px)/1.12 var(--sans); letter-spacing: -.045em; }
-.mx-title span { color: var(--faint); }
-.mx-sub { margin: 14px 0 0; max-width: 30em; color: var(--faint); font-size: 15px; }
+.mx-body { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); min-height: min(680px, calc(100svh - 250px)); }
 
-.mx-log { margin-top: auto; padding-top: 28px; }
-.mx-log-head { display: flex; gap: 14px; align-items: center; font: 11px var(--mono); letter-spacing: .16em; color: var(--faint); padding-bottom: 10px; border-bottom: 1px dashed var(--line); }
-.mx-log-head b { color: var(--ink); font-weight: 600; }
-.mx-log-head .sp { margin-left: auto; }
-.mx-typer { position: relative; margin-top: 14px; min-height: 3.2em; font: 600 clamp(20px, 1.75vw, 26px)/1.5 var(--sans); letter-spacing: -.02em; }
-.mx-typer::before { content: '>'; position: absolute; left: -1.05em; top: 0; font: 600 .9em/1.66 var(--mono); color: var(--faint); }
-.ty-noise { color: var(--faint); font-weight: 400; }
-.ty-caret { display: inline-block; width: .52em; height: 1.04em; margin-left: 2px; vertical-align: -.14em; background: var(--ink); animation: ty-blink 1.06s steps(1) infinite; }
-@keyframes ty-blink { 50% { opacity: 0; } }
-.ty-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* ---------------------------------------------------------------- 左栏 */
+.mx-left { display: flex; flex-direction: column; justify-content: space-between; gap: 40px; padding: clamp(32px, 3vw, 52px) clamp(30px, 3vw, 52px) clamp(28px, 2.6vw, 44px); min-width: 0; }
+.mx-title { margin: 0; font: 700 clamp(36px, 3.6vw, 64px)/1.14 var(--sans); letter-spacing: -.02em; }
+.mx-title span { color: var(--accent); }
+.mx-sub { margin: 18px 0 0; max-width: 34em; color: var(--faint); font-size: clamp(15px, .95vw, 17px); }
+/* 中文按词组断行：每个短语是一个不可拆的块，只在短语之间换行 */
+.mx-sub span { display: inline-block; }
 
-.mx-stats { display: grid; grid-template-columns: repeat(3, auto); justify-content: start; gap: 0 34px; margin: 26px 0 0; }
+/* 胜率前三：保留日志的样子，一人一行 */
+.mx-board-head { display: flex; align-items: baseline; gap: 12px; padding-bottom: 9px; border-bottom: 1px dashed var(--rule); font-size: 12.5px; color: var(--faint); }
+.mx-board-head b { font-weight: 600; color: var(--ink); }
+.mx-board-head span { margin-left: auto; }
+.mx-top { list-style: none; margin: 0; padding: 0; }
+.mx-top li { display: grid; grid-template-columns: 2.2em minmax(0, 1fr) minmax(70px, 34%) 3.2em 3.6em; align-items: center; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.mx-top .n { font: 12px var(--mono); color: var(--faint); }
+.mx-top .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mx-top .bar { height: 3px; background: var(--line); }
+.mx-top .bar i { display: block; height: 100%; background: var(--ink); }
+.mx-top li:first-child .bar i { background: var(--accent); }
+.mx-top .pc { font: 600 14px var(--sans); font-variant-numeric: tabular-nums; text-align: right; }
+.mx-top .gm { font-size: 12.5px; color: var(--faint); text-align: right; font-variant-numeric: tabular-nums; }
+.mx-top .empty { display: block; color: var(--faint); }
+
+/* 数字和按钮放在同一排，跟上面的榜单一样宽：数字靠左，按钮靠右 */
+.mx-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px 32px; flex-wrap: wrap; margin-top: 26px; }
+.mx-stats { display: flex; gap: clamp(28px, 3vw, 52px); margin: 0; }
 .mx-stats div { display: flex; flex-direction: column; }
-.mx-stats dt { order: 2; font-size: 12px; color: var(--faint); letter-spacing: .04em; }
-.mx-stats dd { margin: 0; font: 600 30px/1.1 var(--mono); letter-spacing: -.04em; }
+.mx-stats dt { order: 2; margin-top: 2px; font-size: 12.5px; color: var(--faint); }
+.mx-stats dd { margin: 0; font: 600 clamp(26px, 2.1vw, 36px)/1.1 var(--sans); font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
 
-.mx-actions { display: flex; align-items: center; gap: 22px; margin-top: 28px; flex-wrap: wrap; }
-/* 开始键：实体按键，按下去有行程 */
-.mx-start { --edge: color-mix(in srgb, var(--inset) 55%, #000); position: relative; display: inline-flex; align-items: center; gap: 34px; padding: 19px 22px 19px 26px; min-width: 268px; border: 0; border-radius: 3px; cursor: pointer;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--inset) 88%, #fff) 0%, var(--inset) 38%); color: var(--acid);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 12%), 0 6px 0 var(--edge), 0 6px 0 1px rgb(0 0 0 / 25%), 0 16px 26px -10px var(--shadow);
-  transition: transform .12s var(--ease), box-shadow .12s var(--ease); }
-.mx-start b { font: 700 24px var(--sans); letter-spacing: .02em; }
-.mx-start small { margin-left: auto; display: flex; align-items: center; gap: 8px; font: 11px var(--mono); letter-spacing: .16em; color: var(--on-inset-muted); }
-.mx-start small kbd { font: inherit; padding: 2px 6px; border: 1px solid color-mix(in srgb, var(--on-inset-muted) 40%, transparent); border-radius: 2px; }
-.mx-start:hover { transform: translateY(-1px); box-shadow: inset 0 1px 0 rgb(255 255 255 / 14%), 0 7px 0 var(--edge), 0 7px 0 1px rgb(0 0 0 / 25%), 0 20px 30px -10px var(--shadow); }
-.mx-start:active, .mx-start.is-down { transform: translateY(5px); box-shadow: inset 0 1px 0 rgb(255 255 255 / 8%), 0 1px 0 var(--edge), 0 1px 0 1px rgb(0 0 0 / 25%), 0 4px 8px -4px var(--shadow); }
-[data-theme='ink'] .mx-start { background: linear-gradient(180deg, #34332f 0%, #272724 40%); --edge: #121211; }
-.mx-alt { font-size: 14px; color: var(--faint); border-bottom: 1px solid var(--line); padding-bottom: 2px; transition: color .2s, border-color .2s; }
-.mx-alt:hover { color: var(--ink); border-color: var(--ink); }
+/* 按钮：一块平的炭黑，一种字色，一句话 */
+.mx-start { display: inline-flex; align-items: center; gap: 28px; padding: 15px 20px 15px 24px; background: var(--ink); color: var(--sheet); border-radius: 2px; font: 600 16px var(--sans); letter-spacing: .04em; white-space: nowrap; transition: background-color .2s; }
+.mx-start i { font-style: normal; font-size: 17px; transition: transform .2s var(--ease); }
+.mx-start:hover { background: color-mix(in srgb, var(--ink) 86%, var(--accent)); }
+.mx-start:hover i { transform: translateX(3px); }
 
-/* 右栏：粒子屏，像嵌进机身的一块显示器 */
-.mx-screen { position: relative; margin: 14px 14px 14px 0; padding: 9px; background: var(--inset-deep); border-radius: 4px; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 5%), inset 0 2px 0 rgb(0 0 0 / 40%), 0 1px 0 rgb(255 255 255 / 40%); min-height: 420px; }
-[data-theme='ink'] .mx-screen { box-shadow: inset 0 0 0 1px rgb(255 255 255 / 6%), inset 0 2px 0 rgb(0 0 0 / 50%), 0 1px 0 rgb(255 255 255 / 5%); }
-.mx-glass { position: absolute; inset: 9px; overflow: hidden; border-radius: 2px; background: var(--inset); }
-.mx-glass canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: pan-y; }
-/* 极克制的光学暗角 + 玻璃顶沿微反光，不破坏 3D 暗部纯净度 */
-.mx-glass::after { content: ''; position: absolute; inset: 0; pointer-events: none;
-  background: radial-gradient(125% 95% at 50% 46%, transparent 56%, rgb(0 0 0 / 34%) 100%), linear-gradient(165deg, rgb(255 255 255 / 2.6%) 0%, transparent 24%, transparent 100%); }
-.mx-hud { position: absolute; inset: 9px; pointer-events: none; color: var(--on-inset-muted); font: 11px/1.5 var(--mono); letter-spacing: .12em; z-index: 1; }
+/* ---------------------------------------------------------------- 右栏：回放方框 */
+.mx-screen { position: relative; margin: 14px 14px 14px 0; background: var(--screen); border: 1px solid var(--line); min-height: 440px; }
+.mx-screen canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; transition: opacity .55s ease; }
+.mx-hud { position: absolute; inset: 0; pointer-events: none; font-size: 12.5px; color: var(--faint); }
 .mx-hud > * { position: absolute; }
-.mx-hud .tl { left: 18px; top: 15px; }
-.mx-hud .tl b { display: block; color: var(--on-inset); font: 600 15px var(--sans); letter-spacing: .02em; margin-top: 2px; transition: opacity .3s; }
-.mx-hud .tr { right: 18px; top: 15px; text-align: right; }
-.mx-hud .tr em { font-style: normal; color: var(--acid); }
-.mx-hud .bl { left: 18px; bottom: 15px; right: 40%; color: var(--on-inset); letter-spacing: .04em; font-family: var(--sans); font-size: 12.5px; opacity: 0; transform: translateY(6px); transition: opacity .5s, transform .5s var(--ease); }
-.mx-hud .bl.on { opacity: 1; transform: none; }
-/* 说明文字底下垫一层暗色，压住后面的粒子 */
-.mx-hud .bl::before { content: ''; position: absolute; z-index: -1; left: -18px; right: -45%; bottom: -15px; height: calc(100% + 80px); background: radial-gradient(110% 100% at 0% 100%, rgb(0 0 0 / 66%) 30%, transparent 75%); }
-.mx-hud .bl small { display: block; font: 10.5px var(--mono); letter-spacing: .14em; color: var(--acid); margin-bottom: 3px; }
-.mx-hud .br { right: 18px; bottom: 15px; }
-/* 四角的取景框 */
-.mx-hud .cn { width: 14px; height: 14px; border: 0 solid color-mix(in srgb, var(--on-inset-muted) 55%, transparent); }
-.mx-hud .cn.a { left: 7px; top: 7px; border-width: 1px 0 0 1px; }
-.mx-hud .cn.b { right: 7px; top: 7px; border-width: 1px 1px 0 0; }
-.mx-hud .cn.c { left: 7px; bottom: 7px; border-width: 0 0 1px 1px; }
-.mx-hud .cn.d { right: 7px; bottom: 7px; border-width: 0 1px 1px 0; }
-.mx-nogl { position: absolute; inset: 0; display: grid; place-items: center; color: var(--on-inset-muted); font: 12px var(--mono); letter-spacing: .14em; }
+.mx-hud p { margin: 0; }
+/* 上沿：左边是游戏名和读图提示，右边是对阵和两个动作；窄了就各占一行 */
+.mx-hud .top { left: 18px; right: 18px; top: 14px; display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 8px 24px; }
+.mx-hud .t1 { display: flex; align-items: baseline; gap: 10px; white-space: nowrap; }
+.mx-hud .tl b { font: 600 14px var(--sans); color: var(--ink); }
+.mx-hud .key { margin-top: 5px; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; font-size: 12px; }
+.mx-hud .key span { display: inline-flex; align-items: center; gap: 5px; }
+.mx-hud .key svg { width: 11px; height: 11px; flex: none; color: var(--ink); }
+.mx-hud .tr { display: flex; flex-direction: column; align-items: flex-end; min-width: 0; max-width: 100%; }
+.mx-hud .tr .t1 { gap: 12px; max-width: 100%; }
+.mx-hud .tr .rp, .mx-hud .tr .id { font: 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; }
+.mx-hud .tr .vs { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ink); }
+.mx-hud .tr .vs em { font-style: normal; color: var(--faint); margin: 0 3px; }
+.mx-hud .tr .dot { flex: none; align-self: center; width: 6px; height: 6px; margin-right: -4px; border-radius: 50%; background: var(--accent); animation: rp-dot 2.4s ease-in-out infinite; }
+@keyframes rp-dot { 50% { opacity: .25; } }
+.mx-hud .acts { margin-top: 6px; display: flex; gap: 16px; pointer-events: auto; }
+.mx-hud .acts > * { padding: 0 0 1px; border: 0; border-bottom: 1px solid var(--rule); background: none; font-size: 12px; color: var(--faint); cursor: pointer; transition: color .2s, border-color .2s; }
+.mx-hud .acts > *:hover { color: var(--ink); border-color: var(--ink); }
+.mx-hud .acts [hidden] { display: none; }
+/* 下沿：图例（带实时数字）和时钟 */
+.mx-hud .bot { left: 18px; right: 18px; bottom: 15px; display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 4px 20px; }
+.mx-hud .bl { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.mx-hud .br { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mx-hud .msg { inset: 0; display: grid; place-items: center; }
+.mx-hud .msg[hidden] { display: none; }
+.mx-hud .prog { left: 0; right: 0; bottom: 0; height: 3px; background: var(--line); }
+.mx-hud .prog i { display: block; height: 100%; background: var(--accent); transform-origin: 0 50%; transform: scaleX(0); }
+/* 图例：和画面里同一套记号（实心 / 空心 × 墨 / 朱） */
+.k { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+.k i { width: 9px; height: 9px; flex: none; }
+.k b { font-weight: 500; color: var(--ink); }
+.k em { font-style: normal; font-variant-numeric: tabular-nums; }
+.k.s0 i { background: var(--ink); }
+.k.s1 i { background: var(--accent); }
+.k.s2 i { border: 1.5px solid var(--ink); }
+.k.s3 i { border: 1.5px solid var(--accent); }
+.k.win b::after { content: '胜'; margin-left: 6px; padding: 0 4px; font-size: 11px; color: var(--accent); border: 1px solid var(--accent); border-radius: 2px; }
+
+/* ---------------------------------------------------------------- 卡片页脚：短句放在这里，轻轻地换 */
+.mx-foot { min-height: 44px; display: flex; align-items: center; padding: 0 24px; border-top: 1px solid var(--line); }
+.mx-quote { margin: 0; font-size: 13px; color: var(--faint); opacity: 0; transition: opacity .45s ease; }
+.mx-quote.on { opacity: 1; }
+
+/* ---------------------------------------------------------------- 页脚：旧版首页缩在角落 */
+.mx-end { display: flex; justify-content: space-between; gap: 16px; padding: 4px 0 22px; font-size: 12px; color: var(--faint); }
+.mx-end a { opacity: .75; border-bottom: 1px solid transparent; transition: opacity .2s, border-color .2s; }
+.mx-end a:hover { opacity: 1; border-color: currentColor; }
 
 /* ---------------------------------------------------------------- 窄屏 */
 @media (max-width: 980px) {
   .mx-bar nav { display: none; }
   .mx-theme { margin-left: auto; }
   .mx-body { grid-template-columns: 1fr; }
-  .mx-left { padding: 26px 22px 8px 26px; }
-  .mx-log { margin-top: 26px; }
-  .mx-screen { margin: 14px; min-height: 0; aspect-ratio: 4 / 3; order: -1; }
-  .mx-head .hide-s { display: none; }
+  .mx-screen { margin: 14px; min-height: 0; aspect-ratio: 1 / 1; max-height: 82svh; order: -1; }
+  .mx-left { padding: 18px 24px 28px; }
 }
 @media (max-width: 560px) {
-  .mx-brand small, .mx-theme span { display: none; }
-  .mx-head { padding: 0 14px; gap: 12px; }
-  .mx-foot { padding: 0 14px; }
-  .mx-screen { aspect-ratio: 1 / 1; margin: 10px; }
-  .mx-left { padding: 18px 16px 4px 26px; }
-  .mx-stats { gap: 0 22px; }
-  .mx-stats dd { font-size: 24px; }
-  .mx-start { min-width: 0; width: 100%; }
-  .mx-hud .bl { right: 18px; }
-  .mx-hud .br { display: none; }
+  .br-l { display: none; }
+  .mx-brand span { display: none; }
+  .mx-tabs { right: 10px; gap: 3px; }
+  .mx-tab { padding: 0 11px; gap: 6px; font-size: 13px; }
+  /* 上下各有几行字，方框竖一点，棋盘才能铺满宽度 */
+  .mx-screen { margin: 10px; aspect-ratio: 2 / 3; max-height: none; }
+  .mx-hud .top, .mx-hud .bot { left: 12px; right: 12px; }
+  .mx-hud .top { top: 11px; flex-direction: column; }
+  .mx-hud .tr { align-items: flex-start; }
+  .mx-hud .bot { bottom: 12px; }
+  .mx-left { padding: 14px 18px 24px; }
+  .mx-top li { grid-template-columns: 1.8em minmax(0, 1fr) 54px 2.8em 3.2em; gap: 9px; font-size: 13.5px; }
+  .mx-start { width: 100%; justify-content: space-between; }
+  .mx-foot { padding: 10px 16px; }
+  .mx-sheet.s1 { transform: translate(4px, 5px); }
+  .mx-sheet.s2 { transform: translate(8px, 10px); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .ty-caret { animation: none; }
+  .mx-hud .tr .dot { animation: none; }
+  .mx-screen canvas, .mx-quote, .mx-tab { transition: none; }
 }

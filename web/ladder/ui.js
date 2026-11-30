@@ -647,6 +647,9 @@
       if ($('identity') && session?.name) $('identity').textContent = `${session.name} · 本地身份`;
       await refresh();
       requestAnimationFrame(frame);
+      // 深链接：?watch=<对局 id> 打开页面就直接放这一场（首页回放方框的「完整复盘」走这里）
+      const watchId = new URLSearchParams(location.search).get('watch');
+      if (watchId) void watch(watchId);
     } catch (error) {
       $('queue-label').textContent = '连接失败，请刷新重试';
       toast(error.message);

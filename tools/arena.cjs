@@ -38,6 +38,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const zlib = require('node:zlib');
 const {Worker} = require('node:worker_threads');
 const {spawn} = require('node:child_process');
 const {performance} = require('node:perf_hooks');
@@ -756,9 +757,27 @@ function serveStatic(res, p) {
   res.end('404 ' + p);
 }
 
+// 大响应按浏览器的 Accept-Encoding 压一下：一场将军棋回放是逐回合的整盘快照，
+// 原样 15MB 上下，gzip 后两三百 KB。小响应不压，省得白耗 CPU。
 function json(res, code, body) {
-  res.writeHead(code, {'Content-Type': 'application/json; charset=utf-8'});
-  res.end(JSON.stringify(body));
+  const text = JSON.stringify(body);
+  const head = {'Content-Type': 'application/json; charset=utf-8'};
+  const accept = String(res.req?.headers?.['accept-encoding'] || '');
+  if (text.length < 32768 || !/\bgzip\b/.test(accept)) {
+    res.writeHead(code, head);
+    res.end(text);
+    return;
+  }
+  zlib.gzip(text, (error, buf) => {
+    if (res.headersSent || res.writableEnded) return;
+    if (error) {
+      res.writeHead(code, head);
+      res.end(text);
+      return;
+    }
+    res.writeHead(code, {...head, 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding'});
+    res.end(buf);
+  });
 }
 
 async function readBody(req, limit = 1 << 20) {

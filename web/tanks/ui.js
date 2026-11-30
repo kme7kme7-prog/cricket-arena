@@ -691,6 +691,9 @@
   load().then(() => {
     // 深链接：/tanks/#replay 直接打开最近一局回放。没有帧就什么也不做，
     // 不要弹一个空弹窗。
-    if (initialHash === '#replay' && featured) openReplay(featured);
+    // ?replay=<对局 id> 打开指定的那一局（首页回放方框的「完整复盘」走这里）
+    const replayId = new URLSearchParams(location.search).get('replay');
+    if (replayId) void openReplayById(replayId);
+    else if (initialHash === '#replay' && featured) openReplay(featured);
   });
 })();
