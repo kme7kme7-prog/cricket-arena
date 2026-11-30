@@ -40,7 +40,8 @@ export class Particles {
     const mobile = matchMedia('(max-width: 760px), (pointer: coarse)').matches;
     this.N = count || (tier === 'lite' ? 7000 : mobile ? 18000 : 42000);
     this.draw = this.N;
-    this.minDraw = Math.min(this.N, tier === 'lite' ? 2400 : 8000);
+    // ?n= 固定数量（调试/测性能用），此时不自动增减
+    this.minDraw = count ? this.N : Math.min(this.N, tier === 'lite' ? 2400 : 8000);
     this.dpr = tier === 'lite' ? 1 : Math.min(2, window.devicePixelRatio || 1);
     this.fpsCap = tier === 'lite' ? 30 : 0;
 
@@ -152,12 +153,13 @@ export class Particles {
 
   /** 按实测帧间隔增减鱼的数量。 */
   adapt(gap) {
-    this.ema += (gap - this.ema) * 0.08;
+    const budget = this.fpsCap ? 1000 / this.fpsCap : 1000 / 60;
+    // 单帧长卡顿（着色器编译、在主线程重算回放、建新阵型）不算数：先削顶再进平均
+    this.ema += (Math.min(gap, budget * 2) - this.ema) * 0.05;
     this.frames++;
-    if ((this.warm += gap) > 1500) {
-      const budget = this.fpsCap ? 1000 / this.fpsCap : 1000 / 60;
-      if (this.ema > budget * 1.45 && this.draw > this.minDraw) { this.draw = Math.max(this.minDraw, Math.floor(this.draw * 0.75)); this.warm = 0; }
-      else if (this.ema < budget * 1.1 && this.draw < this.N) { this.grow(Math.min(this.N, Math.floor(this.draw * 1.15))); this.warm = 600; }
+    if ((this.warm += gap) > 2500) {
+      if (this.ema > budget * 1.5 && this.draw > this.minDraw) { this.draw = Math.max(this.minDraw, Math.floor(this.draw * 0.8)); this.warm = 0; }
+      else if (this.ema < budget * 1.15 && this.draw < this.N) { this.grow(Math.min(this.N, Math.floor(this.draw * 1.25))); this.warm = 1800; }
     }
     if ((this.statT += gap) > 500) {
       this.fps = Math.round((this.frames * 1000) / this.statT);

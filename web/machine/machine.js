@@ -127,7 +127,7 @@ async function makeCloud() {
     try {
       const {ShardView} = await import('/machine/shards.js');
       viewName = 'THREE.JS · SHARDS';
-      return new Particles($('cloud'), {tier, onStats, View: ShardView});
+      return new Particles($('cloud'), {tier, onStats, View: ShardView, count: Number(params.get('n')) || undefined});
     } catch (e) {
       console.warn('碎块视图不可用，退回光点', e);
       // 画布已经被拿去建过 WebGL2 上下文，换一块新的
@@ -136,7 +136,7 @@ async function makeCloud() {
       viewName = 'WEBGL';
     }
   }
-  return new Particles($('cloud'), {tier, onStats});
+  return new Particles($('cloud'), {tier, onStats, count: Number(params.get('n')) || undefined});
 }
 try {
   cloud = await makeCloud();
