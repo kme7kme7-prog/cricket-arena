@@ -76,10 +76,10 @@ function knot(n, seed = 11) {
   const u0 = F32(n), v0 = F32(n), rad = F32(n), sp = F32(n), surf = new Uint8Array(n), base = F32(n);
   for (let i = 0; i < n; i++) {
     u0[i] = r(); v0[i] = r() * TAU;
-    surf[i] = r() < 0.75 ? 1 : 0;
-    rad[i] = surf[i] ? TUBE * (0.9 + 0.1 * r()) : TUBE * Math.sqrt(r()) * 0.55;
+    surf[i] = r() < 0.82 ? 1 : 0;
+    rad[i] = surf[i] ? TUBE * (0.93 + 0.07 * r()) : TUBE * Math.sqrt(r()) * 0.5;
     sp[i] = 0.028 * (0.8 + r() * 0.4);
-    base[i] = r() < 0.012 ? 1 : surf[i] ? 0 : 0.12;
+    base[i] = r() < 0.015 ? 1 : surf[i] ? 0 : 0.14;
   }
   return {
     noise: 0.7,
@@ -237,9 +237,20 @@ export function text(n, str, {font = "400 230px MiSans, 'Microsoft YaHei', sans-
     if (!m) { put(out, i, 0, 0, 0, 0); continue; }
     const k = Math.floor(r() * m) * 2;
     const x = (hits[k] + r() * 2 - w / 2) * sc, y = -(hits[k + 1] + r() * 2 - h / 2) * sc;
-    put(out, i, x, y, r.gauss() * 0.012, r() < 0.04 ? 1 : 0.1);
+    put(out, i, x, y, r.gauss() * 0.008, r() < 0.055 ? 0.92 : 0.12);
   }
   return out;
+}
+
+/** 时空弹道图的统一坐标映射，供粒子阵型和 3D 骨架共用，确保严丝合缝。 */
+export function spacetimeTransform(s) {
+  const big = Math.max(s.W, s.H), half = 1.38;
+  const halfW = (s.W / big) * half, halfH = (s.H / big) * half;
+  const X = (x) => (x / big - s.W / big / 2) * 2 * half;
+  const Z = (y) => (y / big - s.H / big / 2) * 2 * half;
+  const Y = (t) => (t / Math.max(1, s.T) - 0.5) * 1.56 + 0.14;
+  const floor = Y(0) - 0.06, top = Y(Math.max(1, s.T));
+  return {X, Y, Z, floor, top, halfW, halfH};
 }
 
 /**
@@ -253,48 +264,44 @@ export function text(n, str, {font = "400 230px MiSans, 'Microsoft YaHei', sans-
  */
 export function spacetime(n, s, seed = 67) {
   const r = rng(seed), out = new Float32Array(n * 4);
-  const big = Math.max(s.W, s.H), half = 1.45;
-  const X = (x) => (x / big - s.W / big / 2) * 2 * half;
-  const Z = (y) => (y / big - s.H / big / 2) * 2 * half;
-  const Y = (t) => (t / Math.max(1, s.T) - 0.5) * 1.7 + 0.08;
+  const {X, Y, Z, floor} = spacetimeTransform(s);
   let i = 0;
   const take = (count, fn) => { const end = Math.min(n, i + count); for (; i < end; i++) fn(i); };
-  // 墙：铺在底面
+  // 墙：紧贴底面构成建筑感迷宫基底
   const wl = s.walls.map((w) => Math.max(0.0001, (w[2] - w[0]) + (w[3] - w[1])));
   const wsum = wl.reduce((a, b) => a + b, 0);
   const pickWall = () => { let v = r() * wsum; for (let k = 0; k < wl.length; k++) if ((v -= wl[k]) <= 0) return s.walls[k]; return s.walls[s.walls.length - 1]; };
-  const floor = Y(0) - 0.08;
-  take(Math.round(n * 0.16), (j) => {
+  take(Math.round(n * 0.14), (j) => {
     if (!s.walls.length) { put(out, j, 0, floor, 0, 0); return; }
     const w = pickWall();
-    put(out, j, X(w[0] + (w[2] - w[0]) * r()), floor + r.gauss() * 0.006, Z(w[1] + (w[3] - w[1]) * r()), 0);
+    put(out, j, X(w[0] + (w[2] - w[0]) * r()), floor + r() * 0.025, Z(w[1] + (w[3] - w[1]) * r()), 0);
   });
-  // 坦克轨迹：细线，略带亮
+  // 坦克轨迹：紧凑清晰的上升丝带
   const tn = s.tanks.length / 3;
-  take(Math.round(n * 0.2), (j) => {
+  take(Math.round(n * 0.22), (j) => {
     if (!tn) { put(out, j, 0, 0, 0, 0); return; }
     const k = Math.floor(r() * tn) * 3;
-    put(out, j, X(s.tanks[k]) + r.gauss() * 0.008, Y(s.tanks[k + 2]), Z(s.tanks[k + 1]) + r.gauss() * 0.008, 0.15);
+    put(out, j, X(s.tanks[k]) + r.gauss() * 0.004, Y(s.tanks[k + 2]), Z(s.tanks[k + 1]) + r.gauss() * 0.004, 0.22);
   });
-  // 击杀点：一团最亮的
+  // 击杀点：聚焦的高能节点
   const kn = s.kills.length / 3;
-  take(kn ? Math.round(n * 0.05) : 0, (j) => {
-    const k = Math.floor(r() * kn) * 3, rad = 0.05 * Math.abs(r.gauss());
+  take(kn ? Math.round(n * 0.06) : 0, (j) => {
+    const k = Math.floor(r() * kn) * 3, rad = 0.032 * Math.abs(r.gauss());
     const a = r() * TAU, b = Math.acos(r() * 2 - 1);
     put(out, j, X(s.kills[k]) + rad * Math.sin(b) * Math.cos(a), Y(s.kills[k + 2]) + rad * Math.cos(b), Z(s.kills[k + 1]) + rad * Math.sin(b) * Math.sin(a), 1);
   });
-  // 反弹点：小亮结
+  // 反弹点：锐利的转向亮结
   const bn = s.bounce.length / 3;
-  take(bn ? Math.round(n * 0.06) : 0, (j) => {
+  take(bn ? Math.round(n * 0.08) : 0, (j) => {
     const k = Math.floor(r() * bn) * 3;
-    put(out, j, X(s.bounce[k]) + r.gauss() * 0.012, Y(s.bounce[k + 2]) + r.gauss() * 0.012, Z(s.bounce[k + 1]) + r.gauss() * 0.012, 0.95);
+    put(out, j, X(s.bounce[k]) + r.gauss() * 0.007, Y(s.bounce[k + 2]) + r.gauss() * 0.007, Z(s.bounce[k + 1]) + r.gauss() * 0.007, 0.94);
   });
   // 剩下的全是子弹轨迹
   const sn = s.shots.length / 3;
   take(n - i, (j) => {
     if (!sn) { put(out, j, X(s.W * r()), floor, Z(s.H * r()), 0); return; }
     const k = Math.floor(r() * sn) * 3;
-    put(out, j, X(s.shots[k]), Y(s.shots[k + 2]), Z(s.shots[k + 1]), 0.35);
+    put(out, j, X(s.shots[k]) + r.gauss() * 0.002, Y(s.shots[k + 2]), Z(s.shots[k + 1]) + r.gauss() * 0.002, 0.4);
   });
   // 打乱顺序：降档时只算前 k 条鱼，必须是随机抽样，不能把子弹整段砍掉
   for (let a = n - 1; a > 0; a--) {
@@ -306,9 +313,9 @@ export function spacetime(n, s, seed = 67) {
 
 // 装饰阵型的轮换顺序。漩涡（沙丁鱼风暴）是「家」，每隔一个造型回来一次（见 machine.js）。
 export const DECOR = [
-  {id: 'mill', no: '01', name: '沙丁鱼风暴', en: 'BAIT BALL', make: mill, dist: 4.9, pitch: 0.5},
-  {id: 'knot', no: '02', name: '环面结', en: 'TORUS KNOT', make: knot, dist: 5.0, pitch: 0.42},
-  {id: 'orb', no: '03', name: '带环星球', en: 'RINGED ORB', make: orb, dist: 5.9, pitch: 0.34},
-  {id: 'wave', no: '04', name: '波面', en: 'WAVEFIELD', make: wave, dist: 5.6, pitch: 0.5},
-  {id: 'galaxy', no: '05', name: '旋臂', en: 'SPIRAL ARMS', make: galaxy, dist: 5.7, pitch: 0.82},
+  {id: 'mill', no: '01', name: '沙丁鱼风暴', en: 'BAIT BALL', make: mill, dist: 4.55, pitch: 0.48},
+  {id: 'knot', no: '02', name: '环面结', en: 'TORUS KNOT', make: knot, dist: 4.65, pitch: 0.42},
+  {id: 'orb', no: '03', name: '带环星球', en: 'RINGED ORB', make: orb, dist: 5.35, pitch: 0.34},
+  {id: 'wave', no: '04', name: '波面', en: 'WAVEFIELD', make: wave, dist: 5.1, pitch: 0.48},
+  {id: 'galaxy', no: '05', name: '旋臂', en: 'SPIRAL ARMS', make: galaxy, dist: 5.25, pitch: 0.78},
 ];

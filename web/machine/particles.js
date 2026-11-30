@@ -94,6 +94,10 @@ export class Particles {
 
   setColors(c) { Object.assign(this.colors, c); this.view.setColors(this.colors); this.renderOnce(); }
 
+  setMode(mode) { this.mode = mode; this.view.setMode?.(mode); }
+
+  setSpacetime(data) { this.view.setSpacetime?.(data); this.renderOnce(); }
+
   /**
    * 换阵型：鱼流迁徙。每条鱼有 0~MIGRATE 秒的出发延迟，没出发的继续沿旧阵型游，
    * 出发的带着一点向外的冲击游向新阵型——整群像一股股鱼流从旧造型流进新造型。

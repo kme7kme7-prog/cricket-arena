@@ -165,12 +165,12 @@ function show(kind, {instant = false} = {}) {
   current = kind;
   let form, cam, spin = 0.07, burst = 0.45;
   if (kind === 'replay' && replay) {
-    form = replay.form; cam = {dist: 5.4, pitch: 0.36}; spin = 0.05;
+    form = replay.form; cam = {dist: 5.55, pitch: 0.45}; spin = 0.05;
     label('RX', 'SPACETIME', '时空弹道图');
     cap.innerHTML = `<small>实录 · 迷宫坦克</small>${esc(replay.caption)}`;
     cap.classList.add('on');
   } else if (kind === 'name') {
-    form = nameForm; cam = {dist: 4.2, pitch: 0.06}; spin = 0; burst = 0.3;
+    form = nameForm; cam = {dist: 4.05, pitch: 0.04}; spin = 0; burst = 0.25;
     label('00', 'ARENA OF BIAS', '蛐蛐场');
     cap.classList.remove('on');
   } else {
@@ -181,6 +181,7 @@ function show(kind, {instant = false} = {}) {
   }
   cloud.spin = reduced ? 0 : spin;
   cloud.accentOn = kind === 'replay';
+  cloud.setMode(kind);
   // 站名朝正面摆：把当前转角收回到最近的整圈
   if (kind === 'name') cloud.cam.yaw = Math.round(cloud.cam.yaw / (Math.PI * 2)) * Math.PI * 2;
   if (instant) cloud.snapTo(form, cam); else cloud.setFormation(form, {cam, burst});
@@ -192,7 +193,7 @@ if (cloud) {
   else { show('decor'); cloud.setFormation(formOf(DECOR[0]), {cam: {dist: DECOR[0].dist, pitch: DECOR[0].pitch}, burst: 0}); cloud.start(); }
   // 站名形态要等 MiSans 的那几个字加载好再画
   const fontReady = document.fonts?.load ? document.fonts.load("400 230px MiSans", '蛐蛐场').catch(() => {}) : Promise.resolve();
-  fontReady.then(() => { nameForm = hover(textShape(cloud.N, '蛐蛐场'), {radius: 0.012, noise: 0.1}); });
+  fontReady.then(() => { nameForm = hover(textShape(cloud.N, '蛐蛐场'), {radius: 0.004, noise: 0.04}); });
 }
 
 // ================================================================= 打字机 ↔ 粒子
@@ -262,27 +263,42 @@ async function loadReplay() {
   await idle();
   player.seek(best.start);
   const st0 = player.state, m = st0.maze;
-  const s = {walls: m.walls.map((w) => [w[0], w[1], w[2], w[3]]), tanks: [], shots: [], bounce: [], kills: [], W: m.cols * m.cell, H: m.rows * m.cell, T: best.end - best.start};
-  const wb = new Map();
+  const s = {walls: m.walls.map((w) => [w[0], w[1], w[2], w[3]]), cols: m.cols, rows: m.rows, cell: m.cell, tanks: [], shots: [], bounce: [], kills: [], tankPaths: [], shotPaths: [], W: m.cols * m.cell, H: m.rows * m.cell, T: best.end - best.start};
+  const wb = new Map(), shotMap = new Map(), tankMap = new Map();
   const end = Math.min(best.end, best.start + 4000);
   for (let t = best.start; t < end && !player.done; t++) {
     const st = player.state, rt = t - best.start;
     for (const sh of st.shots) {
       s.shots.push(sh.x, sh.y, rt);
       const prev = wb.get(sh.id) ?? 0;
-      if (sh.wb > prev) s.bounce.push(sh.x, sh.y, rt);
+      const bounced = sh.wb > prev;
+      if (bounced) s.bounce.push(sh.x, sh.y, rt);
       wb.set(sh.id, sh.wb);
+      let path = shotMap.get(sh.id);
+      if (!path) { path = []; shotMap.set(sh.id, path); }
+      if (!path.length || bounced || rt % 3 === 0) path.push(sh.x, sh.y, rt);
     }
-    if (rt % 2 === 0) for (const tk of st.tanks) if (tk.alive) s.tanks.push(tk.x, tk.y, rt);
+    if (rt % 2 === 0) {
+      for (const tk of st.tanks) {
+        if (!tk.alive) continue;
+        s.tanks.push(tk.x, tk.y, rt);
+        let tp = tankMap.get(tk.seat);
+        if (!tp) { tp = []; tankMap.set(tk.seat, tp); }
+        if (rt % 4 === 0) tp.push(tk.x, tk.y, rt);
+      }
+    }
     for (const e of player.advance()) if (e.type === 'kill') { const v = player.state.tanks[e.victim]; if (v) s.kills.push(v.x, v.y, rt); }
   }
+  s.shotPaths = [...shotMap.values()].filter((p) => p.length >= 6);
+  s.tankPaths = [...tankMap.values()].filter((p) => p.length >= 6);
   s.T = end - best.start;
   if (!s.shots.length) return;
   const names = data.match.seats.map((x) => x.name);
   const secs = Math.round(s.T / en.RULES.tps);
   const roundIdx = tl.rounds.indexOf(best) + 1;
+  cloud?.setSpacetime(s);
   replay = {
-    form: hover(spacetime(cloud.N, s), {radius: 0.02, noise: 0.3}),
+    form: hover(spacetime(cloud.N, s), {radius: 0.0025, noise: 0.03}),
     caption: `${names.join(' vs ')} · 第 ${roundIdx} 回合 · ${secs} 秒。水平面是场地，向上是时间；亮点是反弹和击杀。`,
   };
 }
