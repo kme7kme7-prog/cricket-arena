@@ -78,7 +78,8 @@ button { font: inherit; color: inherit; }
 .mx-body { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); min-height: min(680px, calc(100svh - 250px)); }
 
 /* ---------------------------------------------------------------- 左栏 */
-.mx-left { display: flex; flex-direction: column; justify-content: space-between; gap: 40px; padding: clamp(32px, 3vw, 52px) clamp(30px, 3vw, 52px) clamp(28px, 2.6vw, 44px); min-width: 0; }
+/* 四段纵向：标题 + 副标 → 胜率前三 → 两个数字 → 按钮，段与段之间的空隙一样大 */
+.mx-left { display: flex; flex-direction: column; justify-content: space-between; gap: 30px; padding: clamp(32px, 3vw, 52px) clamp(30px, 3vw, 52px) clamp(28px, 2.6vw, 44px); min-width: 0; }
 .mx-title { margin: 0; font: 700 clamp(36px, 3.6vw, 64px)/1.14 var(--sans); letter-spacing: -.02em; }
 .mx-title span { color: var(--accent); }
 .mx-sub { margin: 18px 0 0; max-width: 34em; color: var(--faint); font-size: clamp(15px, .95vw, 17px); }
@@ -93,25 +94,26 @@ button { font: inherit; color: inherit; }
 .mx-top li { display: grid; grid-template-columns: 2.2em minmax(0, 1fr) minmax(70px, 34%) 3.2em 3.6em; align-items: center; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
 .mx-top .n { font: 12px var(--mono); color: var(--faint); }
 .mx-top .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mx-top .bar { height: 3px; background: var(--line); }
+.mx-top .bar { height: 2px; background: var(--line); }
 .mx-top .bar i { display: block; height: 100%; background: var(--ink); }
 .mx-top li:first-child .bar i { background: var(--accent); }
 .mx-top .pc { font: 600 14px var(--sans); font-variant-numeric: tabular-nums; text-align: right; }
 .mx-top .gm { font-size: 12.5px; color: var(--faint); text-align: right; font-variant-numeric: tabular-nums; }
 .mx-top .empty { display: block; color: var(--faint); }
 
-/* 数字和按钮放在同一排，跟上面的榜单一样宽：数字靠左，按钮靠右 */
-.mx-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px 32px; flex-wrap: wrap; margin-top: 26px; }
 .mx-stats { display: flex; gap: clamp(28px, 3vw, 52px); margin: 0; }
 .mx-stats div { display: flex; flex-direction: column; }
 .mx-stats dt { order: 2; margin-top: 2px; font-size: 12.5px; color: var(--faint); }
 .mx-stats dd { margin: 0; font: 600 clamp(26px, 2.1vw, 36px)/1.1 var(--sans); font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
 
-/* 按钮：一块平的炭黑，一种字色，一句话 */
-.mx-start { display: inline-flex; align-items: center; gap: 28px; padding: 15px 20px 15px 24px; background: var(--ink); color: var(--sheet); border-radius: 2px; font: 600 16px var(--sans); letter-spacing: .04em; white-space: nowrap; transition: background-color .2s; }
+/* 按钮独占最后一行：一块平的炭黑，一种字色，一句话；右边只配一个纯文字链接 */
+.mx-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 14px 28px; }
+.mx-start { display: inline-flex; align-items: center; justify-content: space-between; gap: 28px; min-width: min(260px, 100%); padding: 15px 20px 15px 24px; background: var(--ink); color: var(--sheet); border-radius: 2px; font: 600 16px var(--sans); letter-spacing: .04em; white-space: nowrap; transition: background-color .2s; }
 .mx-start i { font-style: normal; font-size: 17px; transition: transform .2s var(--ease); }
 .mx-start:hover { background: color-mix(in srgb, var(--ink) 86%, var(--accent)); }
 .mx-start:hover i { transform: translateX(3px); }
+.mx-more { font-size: 14px; color: var(--faint); padding-bottom: 1px; border-bottom: 1px solid var(--line); transition: color .2s, border-color .2s; }
+.mx-more:hover { color: var(--ink); border-color: var(--ink); }
 
 /* ---------------------------------------------------------------- 右栏：回放方框 */
 .mx-screen { position: relative; margin: 14px 14px 14px 0; background: var(--screen); border: 1px solid var(--line); min-height: 440px; }
@@ -119,32 +121,41 @@ button { font: inherit; color: inherit; }
 .mx-hud { position: absolute; inset: 0; pointer-events: none; font-size: 12.5px; color: var(--faint); }
 .mx-hud > * { position: absolute; }
 .mx-hud p { margin: 0; }
-/* 上沿：左边是游戏名和读图提示，右边是对阵和两个动作；窄了就各占一行 */
-.mx-hud .top { left: 18px; right: 18px; top: 14px; display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 8px 24px; }
-.mx-hud .t1 { display: flex; align-items: baseline; gap: 10px; white-space: nowrap; }
+/* 上沿只有一行：左边游戏名，右边对阵 + 对局号（就是完整复盘的链接）+ 换一局的小图标 */
+.mx-hud .top { left: 18px; right: 18px; top: 15px; display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 6px 24px; }
+.mx-hud .tl, .mx-hud .tr, .mx-hud .tag { display: flex; align-items: baseline; gap: 10px; white-space: nowrap; min-width: 0; }
 .mx-hud .tl b { font: 600 14px var(--sans); color: var(--ink); }
-.mx-hud .key { margin-top: 5px; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; font-size: 12px; }
-.mx-hud .key span { display: inline-flex; align-items: center; gap: 5px; }
-.mx-hud .key svg { width: 11px; height: 11px; flex: none; color: var(--ink); }
-.mx-hud .tr { display: flex; flex-direction: column; align-items: flex-end; min-width: 0; max-width: 100%; }
-.mx-hud .tr .t1 { gap: 12px; max-width: 100%; }
-.mx-hud .tr .rp, .mx-hud .tr .id { font: 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; }
-.mx-hud .tr .vs { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ink); }
-.mx-hud .tr .vs em { font-style: normal; color: var(--faint); margin: 0 3px; }
-.mx-hud .tr .dot { flex: none; align-self: center; width: 6px; height: 6px; margin-right: -4px; border-radius: 50%; background: var(--accent); animation: rp-dot 2.4s ease-in-out infinite; }
+.mx-hud .tr, .mx-hud .tag { gap: 12px; max-width: 100%; }
+.mx-hud .tag .rp, .mx-hud .id { font: 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; }
+.mx-hud .tag .vs { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ink); }
+.mx-hud .tag .vs em { font-style: normal; color: var(--faint); margin: 0 3px; }
+.mx-hud .tag .dot { flex: none; align-self: center; width: 6px; height: 6px; margin-right: -4px; border-radius: 50%; background: var(--accent); animation: rp-dot 2.4s ease-in-out infinite; }
 @keyframes rp-dot { 50% { opacity: .25; } }
-.mx-hud .acts { margin-top: 6px; display: flex; gap: 16px; pointer-events: auto; }
-.mx-hud .acts > * { padding: 0 0 1px; border: 0; border-bottom: 1px solid var(--rule); background: none; font-size: 12px; color: var(--faint); cursor: pointer; transition: color .2s, border-color .2s; }
-.mx-hud .acts > *:hover { color: var(--ink); border-color: var(--ink); }
-.mx-hud .acts [hidden] { display: none; }
-/* 下沿：图例（带实时数字）和时钟 */
-.mx-hud .bot { left: 18px; right: 18px; bottom: 15px; display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 4px 20px; }
+.mx-hud .id { position: relative; flex: none; pointer-events: auto; color: var(--faint); transition: color .2s; }
+/* ↗ 叠在对局号后面的空隙里，不占位置，所以这一行的右端始终和下面的时钟对齐 */
+.mx-hud .id::after { content: '↗'; position: absolute; left: calc(100% + 2px); top: 0; transition: opacity .2s; }
+.mx-hud .id:hover { color: var(--ink); }
+.mx-hud .again { flex: none; align-self: center; pointer-events: auto; display: grid; place-items: center; width: 22px; height: 22px; margin: -6px -4.5px -6px 0; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--faint); cursor: pointer; transition: color .2s, opacity .2s; }
+.mx-hud .again svg { width: 13px; height: 13px; }
+.mx-hud .again:hover { color: var(--ink); }
+.mx-hud [hidden] { display: none !important; }
+/* 有指针的设备：↗ 平时收起，指针移进方框才淡入；触屏上一直显示。换一局的小图标一直在最右端 */
+@media (hover: hover) {
+  .mx-hud .id::after { opacity: 0; }
+  .mx-screen:hover .mx-hud .id::after, .mx-hud .id:focus-visible::after { opacity: 1; }
+}
+/* 下沿：一条贯通左右的 2px 进度轨（和左边榜单的条同一种画法），下面是图例和时钟 */
+.mx-hud .bot { left: 18px; right: 18px; bottom: 15px; }
+.mx-hud .prog { height: 2px; margin-bottom: 11px; background: var(--line); }
+.mx-hud .prog i { display: block; height: 100%; background: var(--accent); transform-origin: 0 50%; transform: scaleX(0); }
+/* 将军棋：进度条换成对波条，左边黑方、右边红方，按格数和兵力各占一半；中间一道细刻度是五五开 */
+.mx-hud .prog.tug { position: relative; background: var(--accent); }
+.mx-hud .prog.tug i { background: var(--ink); transition: transform .35s ease; }
+.mx-hud .prog.tug::after { content: ''; position: absolute; left: 50%; top: -3px; width: 1px; height: 8px; background: var(--faint); }
+.mx-hud .row { display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 4px 20px; }
 .mx-hud .bl { display: flex; flex-wrap: wrap; gap: 4px 16px; }
 .mx-hud .br { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .mx-hud .msg { inset: 0; display: grid; place-items: center; }
-.mx-hud .msg[hidden] { display: none; }
-.mx-hud .prog { left: 0; right: 0; bottom: 0; height: 3px; background: var(--line); }
-.mx-hud .prog i { display: block; height: 100%; background: var(--accent); transform-origin: 0 50%; transform: scaleX(0); }
 /* 图例：和画面里同一套记号（实心 / 空心 × 墨 / 朱） */
 .k { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
 .k i { width: 9px; height: 9px; flex: none; }
@@ -182,8 +193,7 @@ button { font: inherit; color: inherit; }
   /* 上下各有几行字，方框竖一点，棋盘才能铺满宽度 */
   .mx-screen { margin: 10px; aspect-ratio: 2 / 3; max-height: none; }
   .mx-hud .top, .mx-hud .bot { left: 12px; right: 12px; }
-  .mx-hud .top { top: 11px; flex-direction: column; }
-  .mx-hud .tr { align-items: flex-start; }
+  .mx-hud .top { top: 11px; flex-direction: column; gap: 4px; }
   .mx-hud .bot { bottom: 12px; }
   .mx-left { padding: 14px 18px 24px; }
   .mx-top li { grid-template-columns: 1.8em minmax(0, 1fr) 54px 2.8em 3.2em; gap: 9px; font-size: 13.5px; }
@@ -193,6 +203,6 @@ button { font: inherit; color: inherit; }
   .mx-sheet.s2 { transform: translate(8px, 10px); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .mx-hud .tr .dot { animation: none; }
+  .mx-hud .tag .dot { animation: none; }
   .mx-screen canvas, .mx-quote, .mx-tab { transition: none; }
 }

@@ -18,19 +18,12 @@ const $ = (id) => document.getElementById(id);
 const getJson = (url) => fetch(url, {headers: {accept: 'application/json'}}).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`${url} → ${r.status}`))));
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 
-// 读图提示里的小记号，和画布上画的是同一个形状
-const ICON = {
-  crown: '<svg viewBox="0 0 12 9" aria-hidden="true"><path d="M0 9V1.2l3 3.3L6 0l3 4.5 3-3.3V9z" fill="currentColor"/></svg>',
-  castle: '<svg viewBox="0 0 12 11" aria-hidden="true"><path d="M1 10.4V1.6h2v2h2v-2h2v2h2v-2h2v8.8z" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>',
-  mtn: '<svg viewBox="0 0 11 11" aria-hidden="true"><rect width="11" height="11" fill="currentColor" opacity=".1"/><path d="M0 3.5L3.5 0M0 7.5L7.5 0M0 11.5L11.5 0M3.5 11L11 3.5M7.5 11L11 7.5" stroke="currentColor" stroke-width="1" opacity=".6"/></svg>',
-};
+// 换一局：一个极简的刷新图标
+const AGAIN = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.4 8.6A5.5 5.5 0 1 1 11.7 3.9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M12.6 1.3v3.3H9.3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const GAMES = [
-  {id: 'generals', no: '01', name: '将军棋', mode: '1v1 原版', href: '/generals/',
-    key: `<span>${ICON.crown}主城</span><span>${ICON.castle}城</span><span>${ICON.mtn}山</span><span>吃掉对方主城就赢</span>`},
-  {id: 'tanks', no: '02', name: '坦克大战', mode: '四人同场', href: '/tanks/',
-    key: '<span>砖墙打得碎，钢墙打不穿</span><span>圈越缩越小，活到最后的赢</span>'},
-  {id: 'maze', no: '03', name: '迷宫坦克', mode: '1v1 对决', href: '/maze/',
-    key: '<span>细线是每颗子弹走过的路</span><span>子弹会在墙上反弹</span>'},
+  {id: 'generals', no: '01', name: '将军棋', mode: '1v1 原版', href: '/generals/'},
+  {id: 'tanks', no: '02', name: '坦克大战', mode: '四人同场', href: '/tanks/'},
+  {id: 'maze', no: '03', name: '迷宫坦克', mode: '1v1 对决', href: '/maze/'},
 ];
 const PAPER_BG = '#e8e4da', INK_BG = '#1a1917';
 
@@ -58,19 +51,19 @@ root.innerHTML = `
               <p class="mx-sub"><span>同一份规则，</span><span>不同模型各写一个 bot，</span><span>自动对局。</span><br class="br-l"><span>不比跑分，</span><span>比打架。</span></p>
             </div>
 
-            <div class="mx-console">
-              <section class="mx-board" aria-labelledby="board-h">
-                <header class="mx-board-head"><b id="board-h">胜率前三</b><span id="board-note">将军棋 1v1</span></header>
-                <ol class="mx-top" id="top3"><li class="empty">—</li></ol>
-              </section>
+            <section class="mx-board" aria-labelledby="board-h">
+              <header class="mx-board-head"><b id="board-h">胜率前三</b><span id="board-note">将军棋 1v1</span></header>
+              <ol class="mx-top" id="top3"><li class="empty">—</li></ol>
+            </section>
 
-              <div class="mx-row">
-                <dl class="mx-stats">
-                  <div><dt>场已记录对局</dt><dd id="st-m">—</dd></div>
-                  <div><dt>份参赛 bot</dt><dd id="st-e">—</dd></div>
-                </dl>
-                <a class="mx-start" id="start" href="/generals/"><span id="start-to">进入将军棋</span><i aria-hidden="true">→</i></a>
-              </div>
+            <dl class="mx-stats">
+              <div><dt>场已记录对局</dt><dd id="st-m">—</dd></div>
+              <div><dt>份参赛 bot</dt><dd id="st-e">—</dd></div>
+            </dl>
+
+            <div class="mx-actions">
+              <a class="mx-start" id="start" href="/generals/"><span id="start-to">进入将军棋</span><i aria-hidden="true">→</i></a>
+              <a class="mx-more" href="/ladder/">完整榜单 →</a>
             </div>
           </section>
 
@@ -78,12 +71,14 @@ root.innerHTML = `
             <canvas id="rp" aria-hidden="true"></canvas>
             <figcaption class="mx-hud">
               <div class="top" id="rp-top">
-                <div class="tl"><p class="t1"><b id="rp-game"></b><span id="rp-mode"></span></p><p class="key" id="rp-key"></p></div>
-                <div class="tr"><p class="t1" id="rp-tag"></p><p class="acts"><button type="button" id="rp-next" hidden>换一局</button><a id="rp-full" href="/" hidden>完整复盘 ↗</a></p></div>
+                <p class="tl"><b id="rp-game"></b><span id="rp-mode"></span></p>
+                <p class="tr"><span class="tag" id="rp-tag"></span><a class="id" id="rp-full" href="/" hidden></a><button type="button" class="again" id="rp-next" hidden aria-label="换一局">${AGAIN}</button></p>
               </div>
-              <div class="bot" id="rp-bot"><div class="bl" id="rp-legend"></div><div class="br" id="rp-clock"></div></div>
+              <div class="bot" id="rp-bot">
+                <div class="prog" aria-hidden="true"><i id="rp-prog"></i></div>
+                <div class="row"><div class="bl" id="rp-legend"></div><div class="br" id="rp-clock"></div></div>
+              </div>
               <div class="msg" id="rp-msg"></div>
-              <div class="prog" aria-hidden="true"><i id="rp-prog"></i></div>
             </figcaption>
           </figure>
         </div>
@@ -115,7 +110,7 @@ paintTheme();
 
 // ================================================================= 回放方框
 const els = {
-  top: $('rp-top'), bot: $('rp-bot'), game: $('rp-game'), mode: $('rp-mode'), key: $('rp-key'), tag: $('rp-tag'),
+  top: $('rp-top'), bot: $('rp-bot'), game: $('rp-game'), mode: $('rp-mode'), tag: $('rp-tag'),
   next: $('rp-next'), full: $('rp-full'), legend: $('rp-legend'), clock: $('rp-clock'), msg: $('rp-msg'), prog: $('rp-prog'), screen: $('screen'),
 };
 let hudAt = 0, ended = false;
@@ -125,7 +120,8 @@ const stage = new ReplayStage($('rp'), {reduced, onFrame(t, rp) {
   if (now - hudAt < 120 && end === ended) return;
   hudAt = now;
   els.clock.textContent = rp.clock(t);
-  els.prog.style.transform = `scaleX(${rp.total ? t / rp.total : 0})`;
+  // 将军棋这条是对波条（双方的势力比），另外两个游戏是播放进度
+  els.prog.style.transform = `scaleX(${rp.balance ? rp.balance(t) : rp.total ? t / rp.total : 0})`;
   const vals = rp.values(t);
   els.legend.querySelectorAll('em').forEach((em, i) => { em.textContent = vals[i] || ''; });
   if (end !== ended) {
@@ -163,7 +159,8 @@ function readColors() {
     fill0: dark ? 'rgba(196,208,216,0.2)' : 'rgba(46,56,64,0.2)',
     fill1: rgba(accent, dark ? 0.26 : 0.21),
     brick: rgba(ink, dark ? 0.3 : 0.24),
-    steel: rgba(ink, dark ? 0.72 : 0.8),
+    // 墨色主题下「墨」是浅色，钢块照原样会变成一片亮块，压暗一些
+    steel: rgba(ink, dark ? 0.4 : 0.8),
     wall: rgba(ink, 0.88),
     trail0: rgba(ink, dark ? 0.2 : 0.17), trail1: rgba(accent, dark ? 0.3 : 0.26),
     live0: rgba(ink, 0.6), live1: rgba(accent, 0.75),
@@ -192,6 +189,7 @@ async function play(id) {
   els.tag.textContent = ''; els.legend.textContent = ''; els.clock.textContent = '';
   els.next.hidden = true; els.full.hidden = true;
   els.prog.style.transform = 'scaleX(0)';
+  els.prog.parentElement.classList.remove('tug');
   els.msg.textContent = '正在取回放…'; els.msg.hidden = false;
   ended = false;
   stage.show(null);
@@ -200,13 +198,17 @@ async function play(id) {
     const rp = await load(id, picks[id]);
     if (mine !== ticket) return;
     els.msg.hidden = true;
-    els.tag.innerHTML = `<i class="dot" aria-hidden="true"></i><span class="rp">Replay</span><span class="vs">${rp.versus.split(' vs ').map(esc).join(' <em>vs</em> ')}</span><span class="id">#${esc(rp.tag)}</span>`;
-    els.tag.title = `对局 ${rp.id}${rp.result ? ` · ${rp.result}` : ''}`;
+    els.tag.innerHTML = `<i class="dot" aria-hidden="true"></i><span class="rp">Replay</span><span class="vs">${rp.versus.split(' vs ').map(esc).join(' <em>vs</em> ')}</span>`;
+    // 对局号本身就是「完整复盘」的链接，指针移进方框时后面淡出一个 ↗
+    els.full.textContent = `#${rp.tag}`;
+    els.full.href = rp.href || G.href;
+    els.full.title = `看这一局的完整复盘 · 对局 ${rp.id}${rp.result ? ` · ${rp.result}` : ''}`;
+    els.full.hidden = false;
     els.legend.innerHTML = rp.seats.map((s) => `<span class="k s${s.style}"><i aria-hidden="true"></i><b>${esc(s.name)}</b><em></em></span>`).join('');
     els.clock.textContent = rp.clock(0);
+    els.prog.parentElement.classList.toggle('tug', Boolean(rp.balance));
     els.next.hidden = !(rp.count > 1);
-    els.next.title = rp.count > 1 ? `${G.name}现在有 ${rp.count} 场能回放，这是第 ${(picks[id] % rp.count) + 1} 场` : '';
-    if (rp.href) { els.full.href = rp.href; els.full.hidden = false; }
+    els.next.title = rp.count > 1 ? `换一局（${G.name}现在有 ${rp.count} 场能回放，这是第 ${(picks[id] % rp.count) + 1} 场）` : '';
     measure();
     stage.show(rp);
   } catch (e) {
@@ -228,7 +230,7 @@ function select(id, {focus = false} = {}) {
   }
   els.screen.setAttribute('aria-labelledby', `tab-${id}`);
   startBtn.href = G.href; startTo.textContent = `进入${G.name}`;
-  els.game.textContent = G.name; els.mode.textContent = G.mode; els.key.innerHTML = G.key;
+  els.game.textContent = G.name; els.mode.textContent = G.mode;
   play(id);
 }
 

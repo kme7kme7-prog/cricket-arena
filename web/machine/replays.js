@@ -90,6 +90,11 @@ export async function loadGenerals(getJson, {state, k = 0} = {}) {
   const names = (data.seats || []).map((s) => s.name);
   const win = pick.rows.find((r) => r.result === '胜');
   const frameAt = (t) => Math.min(T - 1, Math.max(0, Math.floor(t)));
+  const tally = (t) => {
+    const base = frameAt(t) * N, land = [0, 0], troops = [0, 0];
+    for (let i = 0; i < N; i++) { const o = own[base + i]; if (o === 0 || o === 1) { land[o]++; troops[o] += army[base + i]; } }
+    return {land, troops};
+  };
 
   return {
     game: 'generals', id: pick.id, tag: short(pick.id), count: order.length,
@@ -102,12 +107,14 @@ export async function loadGenerals(getJson, {state, k = 0} = {}) {
     clock: (t) => `第 ${turns[frameAt(t)]} / ${turns[T - 1]} 回合`,
     // 图例里的实时数字：占了多少格、手上一共多少兵（占地多不一定赢，兵力突然掉下去才是看点）
     values(t) {
-      const base = frameAt(t) * N, land = [0, 0], troops = [0, 0];
-      for (let i = 0; i < N; i++) {
-        const o = own[base + i];
-        if (o === 0 || o === 1) { land[o]++; troops[o] += army[base + i]; }
-      }
+      const {land, troops} = tally(t);
       return land.map((v, i) => `${v} 格 · ${troops[i].toLocaleString('zh-CN')} 兵`);
+    },
+    // 对波条：黑方占的比例，格数和兵力各算一半
+    balance(t) {
+      const {land, troops} = tally(t);
+      const share = (a) => (a[0] + a[1] ? a[0] / (a[0] + a[1]) : 0.5);
+      return 0.5 * share(land) + 0.5 * share(troops);
     },
     draw(g, B, t, C) {
       const {S, x: x0, y: y0} = fitSquare(B), s = S / n, base = frameAt(t) * N;
@@ -181,7 +188,9 @@ export async function loadTanks(getJson, {k = 0} = {}) {
   const n = data.width || 26;
   const SIDES = ['A', 'B', 'C', 'D'];
   const seats = SIDES.map((side) => (data.seats || []).find((s) => s.side === side)).filter(Boolean);
-  const deaths = (data.events || []).filter((e) => (e.kind === 'death' || e.kind === 'eliminated') && e.x >= 0);
+  const events = (data.events || []).filter((e) => e.x >= 0);
+  const pickEv = (...kinds) => events.filter((e) => kinds.includes(e.kind));
+  const deaths = pickEv('death', 'eliminated'), hits = pickEv('hit', 'armorHit'), fires = pickEv('fire'), bricks = pickEv('brick');
   const total = frames[frames.length - 1].tick;
   const winner = seats.findIndex((s) => s.rank === 1);
   const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];
@@ -190,6 +199,35 @@ export async function loadTanks(getJson, {k = 0} = {}) {
     while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (frames[mid].tick <= t) lo = mid; else hi = mid - 1; }
     return lo;
   };
+  const recent = (list, t, span) => list.filter((e) => e.tick <= t && t - e.tick < span);
+  // 足迹：每帧取车身中点（车身占 2×2）和车头方向，复活或一帧跳太远就断成新的一段
+  const trails = SIDES.map(() => []), cur = SIDES.map(() => null);
+  for (const f of frames) {
+    SIDES.forEach((side, s) => {
+      const tk = f.tanks && f.tanks[side];
+      if (!tk || !tk.onField) { cur[s] = null; return; }
+      let seg = cur[s];
+      const L = seg ? seg.length : 0;
+      if (!seg || Math.abs(tk.x + 1 - seg[L - 4]) + Math.abs(tk.y + 1 - seg[L - 3]) > 6) { seg = cur[s] = []; trails[s].push(seg); }
+      seg.push(tk.x + 1, tk.y + 1, f.tick, tk.dir);
+    });
+  }
+  // 两帧之间按格子走：先横后竖还是先竖后横，看后一帧车头朝哪（最后一段顺着车头）。
+  // 返回走到 q 处的位置和那一刻的朝向
+  const along = (ax, ay, bx, by, dirB, q) => {
+    const horiz = dirB === 1 || dirB === 3;
+    const ex = horiz ? ax : bx, ey = horiz ? by : ay;
+    const l1 = Math.abs(ex - ax) + Math.abs(ey - ay), l2 = Math.abs(bx - ex) + Math.abs(by - ey);
+    const facing = (dx, dy, fb) => (dx > 0 ? 1 : dx < 0 ? 3 : dy > 0 ? 2 : dy < 0 ? 0 : fb);
+    const d = q * (l1 + l2);
+    if (l1 && d <= l1) return [ax + (ex - ax) * d / l1, ay + (ey - ay) * d / l1, facing(ex - ax, ey - ay, dirB), ex, ey];
+    const r = l2 ? (d - l1) / l2 : 1;
+    return [ex + (bx - ex) * r, ey + (by - ey) * r, dirB, ex, ey];
+  };
+  const WIN = 80; // 足迹只留最近这么多拍，越旧越淡
+  // 子弹在两帧之间插值：下一帧里找同一个主人、同一个方向、在同一条射线上往前走了的那颗
+  const ahead = (b, z, d) => (d[0] ? z.y === b.y && Math.sign(z.x - b.x) === d[0] : z.x === b.x && Math.sign(z.y - b.y) === d[1])
+    && Math.abs(z.x - b.x) + Math.abs(z.y - b.y) <= 14;
 
   return {
     game: 'tanks', id: pick.id, tag: short(pick.id), count: order.length,
@@ -211,33 +249,36 @@ export async function loadTanks(getJson, {k = 0} = {}) {
       const {S, x: x0, y: y0} = fitSquare(B), u = S / n;
       const i = idx(t), A = frames[i], Z = frames[i + 1] || A;
       const k = Z.tick > A.tick ? clamp01((t - A.tick) / (Z.tick - A.tick)) : 0;
+      const P = (cx, cy) => [x0 + cx * u, y0 + cy * u];
       g.strokeStyle = C.grid; g.lineWidth = 1; g.strokeRect(x0 + 0.5, y0 + 0.5, S - 1, S - 1);
+      // 方格纸：每两格一个小点，空地不至于一片白
+      g.fillStyle = C.grid;
+      for (let y = 2; y < n; y += 2) for (let x = 2; x < n; x += 2) g.fillRect(x0 + x * u - 1, y0 + y * u - 1, 2, 2);
       // 地形：砖是两块半砖，钢是实心块，河是两道细线，草是几粒点
       const map = A.map || [];
+      const cell = (x, y) => (map[y] || [])[x];
       g.fillStyle = C.brick;
       for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-        if ((map[y] || [])[x] !== 1) continue;
-        const px = x0 + x * u, py = y0 + y * u;
+        if (cell(x, y) !== 1) continue;
+        const [px, py] = P(x, y);
         g.fillRect(px + u * 0.06, py + u * 0.06, u * 0.88, u * 0.4);
         g.fillRect(px + u * 0.06, py + u * 0.54, u * 0.88, u * 0.4);
       }
       // 钢块连成一整片：所有格子放进同一条路径一次填，半透明叠两遍会在格缝处出深线
       g.fillStyle = C.steel; g.beginPath();
-      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-        if ((map[y] || [])[x] === 2) g.rect(x0 + x * u - 0.25, y0 + y * u - 0.25, u + 0.5, u + 0.5);
-      }
+      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (cell(x, y) === 2) g.rect(x0 + x * u - 0.25, y0 + y * u - 0.25, u + 0.5, u + 0.5);
       g.fill();
       g.strokeStyle = C.hatch; g.lineWidth = 1; g.beginPath();
       for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-        const v = (map[y] || [])[x];
-        const px = x0 + x * u, py = y0 + y * u;
-        if (v === 3) { g.moveTo(px, py + u * 0.35); g.lineTo(px + u, py + u * 0.35); g.moveTo(px, py + u * 0.7); g.lineTo(px + u, py + u * 0.7); }
+        if (cell(x, y) !== 3) continue;
+        const [px, py] = P(x, y);
+        g.moveTo(px, py + u * 0.35); g.lineTo(px + u, py + u * 0.35); g.moveTo(px, py + u * 0.7); g.lineTo(px + u, py + u * 0.7);
       }
       g.stroke();
       g.fillStyle = C.hatch;
       for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-        if ((map[y] || [])[x] !== 4) continue;
-        const px = x0 + x * u, py = y0 + y * u, r = Math.max(0.8, u * 0.07);
+        if (cell(x, y) !== 4) continue;
+        const [px, py] = P(x, y), r = Math.max(0.8, u * 0.07);
         g.fillRect(px + u * 0.22, py + u * 0.28, r * 2, r * 2);
         g.fillRect(px + u * 0.66, py + u * 0.44, r * 2, r * 2);
         g.fillRect(px + u * 0.38, py + u * 0.74, r * 2, r * 2);
@@ -256,50 +297,100 @@ export async function loadTanks(getJson, {k = 0} = {}) {
       // 补给箱：2×2 的空心框加十字，落地后填一层淡底
       const sup = A.arena && A.arena.supply;
       if (sup) {
-        const sx = x0 + sup.x * u, sy = y0 + sup.y * u, w = u * 2;
+        const [sx, sy] = P(sup.x, sup.y), w = u * 2;
         if (sup.available) { g.fillStyle = C.fill0; g.fillRect(sx + 2, sy + 2, w - 4, w - 4); }
         g.strokeStyle = C.ink; g.lineWidth = 1; g.strokeRect(sx + 2.5, sy + 2.5, w - 5, w - 5);
         g.beginPath(); g.moveTo(sx + w / 2, sy + w * 0.3); g.lineTo(sx + w / 2, sy + w * 0.7); g.moveTo(sx + w * 0.3, sy + w / 2); g.lineTo(sx + w * 0.7, sy + w / 2); g.stroke();
       }
-      // 倒下的位置：刚倒下时深，之后留一个淡淡的叉
+      // 足迹：最近几秒走过的路，沿格子横竖折，越旧越淡；实心的两席画实线，空心的两席画虚线
+      g.lineJoin = 'round'; g.lineCap = 'round'; g.lineWidth = Math.max(1, u * 0.12);
+      for (let s = 0; s < 4; s++) {
+        g.strokeStyle = hue(C, s);
+        g.setLineDash(hollow(s) ? [u * 0.4, u * 0.32] : []);
+        for (const seg of trails[s]) {
+          if (seg[2] > t || seg[seg.length - 2] < t - WIN) continue;
+          for (let j = 4; j < seg.length; j += 4) {
+            const ta = seg[j - 2], tb = seg[j + 2];
+            if (ta > t) break;
+            if (tb < t - WIN) continue;
+            const q = tb > t ? clamp01((t - ta) / (tb - ta)) : 1;
+            const [bx, by, , ex, ey] = along(seg[j - 4], seg[j - 3], seg[j], seg[j + 1], seg[j + 3], q);
+            const d1 = Math.abs(ex - seg[j - 4]) + Math.abs(ey - seg[j - 3]), dq = q * (d1 + Math.abs(seg[j] - ex) + Math.abs(seg[j + 1] - ey));
+            g.globalAlpha = 0.5 * clamp01(1 - (t - Math.min(t, tb)) / WIN);
+            g.beginPath();
+            const [ax, ay] = P(seg[j - 4], seg[j - 3]); g.moveTo(ax, ay);
+            if (dq > d1) { const [mx, my] = P(ex, ey); g.lineTo(mx, my); }
+            const [cx, cy] = P(bx, by); g.lineTo(cx, cy);
+            g.stroke();
+          }
+        }
+      }
+      g.setLineDash([]); g.globalAlpha = 1;
+      // 砖被打碎：几粒碎屑往外散
+      g.fillStyle = C.faint;
+      for (const e of recent(bricks, t, 16)) {
+        const a = (t - e.tick) / 16, [cx, cy] = P(e.x + 0.5, e.y + 0.5), r = u * (0.3 + a * 0.9);
+        g.globalAlpha = 0.7 * (1 - a);
+        for (let m = 0; m < 4; m++) { const ang = m * 1.57 + 0.6; g.fillRect(cx + Math.cos(ang) * r - 1.5, cy + Math.sin(ang) * r - 1.5, 3, 3); }
+      }
+      // 倒下：一圈往外扩，之后留一个淡淡的叉
       g.lineWidth = Math.max(1.5, u * 0.16);
       for (const d of deaths) {
         if (d.tick > t) continue;
-        const s = SIDES.indexOf(d.side);
-        g.strokeStyle = hue(C, s); g.globalAlpha = 0.25 + 0.6 * clamp01(1 - (t - d.tick) / 40);
-        g.beginPath(); cross(g, x0 + (d.x + 1) * u, y0 + (d.y + 1) * u, u * 0.55); g.stroke();
+        const s = SIDES.indexOf(d.side), age = t - d.tick, [cx, cy] = P(d.x + 1, d.y + 1);
+        g.strokeStyle = hue(C, s);
+        if (age < 24) { g.globalAlpha = 0.7 * (1 - age / 24); g.beginPath(); g.arc(cx, cy, u * (0.8 + 2 * age / 24), 0, TAU); g.stroke(); }
+        g.globalAlpha = 0.25 + 0.6 * clamp01(1 - age / 40);
+        g.beginPath(); cross(g, cx, cy, u * 0.55); g.stroke();
+      }
+      // 中弹：一个小圈闪开
+      g.lineWidth = 1.5;
+      for (const e of recent(hits, t, 14)) {
+        const a = (t - e.tick) / 14, [cx, cy] = P(e.x + 0.5, e.y + 0.5);
+        g.strokeStyle = hue(C, SIDES.indexOf(e.side)); g.globalAlpha = 0.8 * (1 - a);
+        g.beginPath(); g.arc(cx, cy, u * (0.45 + a * 1.1), 0, TAU); g.stroke();
+      }
+      // 开火：枪口一个四角小星
+      g.lineWidth = Math.max(1, u * 0.1);
+      for (const e of recent(fires, t, 5)) {
+        const a = (t - e.tick) / 5, [cx, cy] = P(e.x + 0.5, e.y + 0.5), r = u * (0.25 + 0.3 * a);
+        g.strokeStyle = hue(C, SIDES.indexOf(e.side)); g.globalAlpha = 1 - a;
+        g.beginPath(); g.moveTo(cx - r, cy); g.lineTo(cx + r, cy); g.moveTo(cx, cy - r); g.lineTo(cx, cy + r); g.stroke();
       }
       g.globalAlpha = 1;
-      // 子弹：一个点加一截朝后的尾巴
+      // 子弹：插值后的位置加一截曳光
       for (const b of A.bullets || []) {
         const s = SIDES.indexOf(b.owner), d = DIRS[b.dir] || DIRS[0];
-        const cx = x0 + (b.x + 0.5) * u, cy = y0 + (b.y + 0.5) * u;
-        g.strokeStyle = hue(C, s); g.lineWidth = Math.max(1, u * 0.12); g.globalAlpha = 0.5;
-        g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx - d[0] * u * 1.4, cy - d[1] * u * 1.4); g.stroke();
+        const z = (Z.bullets || []).find((q) => q.owner === b.owner && q.dir === b.dir && ahead(b, q, d));
+        if (!z && k > 0.5) continue;
+        const bx = z ? b.x + (z.x - b.x) * k : b.x, by = z ? b.y + (z.y - b.y) * k : b.y;
+        const [cx, cy] = P(bx + 0.5, by + 0.5);
+        g.strokeStyle = hue(C, s); g.lineWidth = Math.max(1, u * 0.12); g.globalAlpha = 0.45;
+        g.beginPath(); g.moveTo(cx - d[0] * u * 1.6, cy - d[1] * u * 1.6); g.lineTo(cx, cy); g.stroke();
         g.globalAlpha = 1; g.fillStyle = hue(C, s);
         g.beginPath(); g.arc(cx, cy, Math.max(1.6, u * 0.2), 0, TAU); g.fill();
       }
-      // 坦克：2×2 车身 + 炮管；位置在两帧之间插值，一次跳太远（复活）就不插
+      // 坦克：车身两侧是履带（顺着车头方向），中间挖一个炮塔孔，再伸出炮管；
+      // 位置在两帧之间插值，一次跳太远（复活）就不插
       for (let s = 0; s < 4; s++) {
         const side = SIDES[s], a = A.tanks && A.tanks[side], z = Z.tanks && Z.tanks[side];
         if (!a || !a.onField) continue;
         let x = a.x, y = a.y, dir = a.dir;
-        if (z && z.onField && Math.abs(z.x - a.x) + Math.abs(z.y - a.y) <= 6) {
-          x += (z.x - a.x) * k; y += (z.y - a.y) * k; if (k > 0.5) dir = z.dir;
-        }
-        const px = x0 + x * u, py = y0 + y * u, w = u * 2, col = hue(C, s);
-        const hp = a.maxHp ? clamp01(a.hp / a.maxHp) : 1;
+        if (z && z.onField && Math.abs(z.x - a.x) + Math.abs(z.y - a.y) <= 6) [x, y, dir] = along(a.x, a.y, z.x, z.y, z.dir, k);
+        const [px, py] = P(x, y), w = u * 2, col = hue(C, s), cx = px + u, cy = py + u;
+        const hp = a.maxHp ? clamp01(a.hp / a.maxHp) : 1, m = u * 0.12, tw = u * 0.36, vert = dir === 0 || dir === 2;
         g.globalAlpha = 0.55 + 0.45 * hp;
-        if (hollow(s)) {
-          g.fillStyle = C.bg; g.fillRect(px + u * 0.14, py + u * 0.14, w - u * 0.28, w - u * 0.28);
-          g.strokeStyle = col; g.lineWidth = Math.max(1.5, u * 0.18);
-          g.strokeRect(px + u * 0.2, py + u * 0.2, w - u * 0.4, w - u * 0.4);
-        } else {
-          g.fillStyle = col; g.fillRect(px + u * 0.14, py + u * 0.14, w - u * 0.28, w - u * 0.28);
-        }
-        const d = DIRS[dir] || DIRS[0], cx = px + u, cy = py + u;
-        g.strokeStyle = col; g.lineWidth = Math.max(2, u * 0.34); g.lineCap = 'butt';
-        g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + d[0] * u * 1.4, cy + d[1] * u * 1.4); g.stroke();
+        g.fillStyle = hollow(s) ? C.bg : col; g.fillRect(px + m, py + m, w - 2 * m, w - 2 * m);
+        g.strokeStyle = hollow(s) ? col : C.bg; g.lineWidth = Math.max(1, u * 0.1);
+        g.beginPath();
+        if (vert) { g.moveTo(px + m + tw, py + m); g.lineTo(px + m + tw, py + w - m); g.moveTo(px + w - m - tw, py + m); g.lineTo(px + w - m - tw, py + w - m); }
+        else { g.moveTo(px + m, py + m + tw); g.lineTo(px + w - m, py + m + tw); g.moveTo(px + m, py + w - m - tw); g.lineTo(px + w - m, py + w - m - tw); }
+        g.stroke();
+        if (hollow(s)) { g.lineWidth = Math.max(1.5, u * 0.16); g.strokeRect(px + m, py + m, w - 2 * m, w - 2 * m); }
+        g.fillStyle = hollow(s) ? col : C.bg; g.beginPath(); g.arc(cx, cy, u * 0.28, 0, TAU); g.fill();
+        const d = DIRS[dir] || DIRS[0];
+        g.strokeStyle = col; g.lineWidth = Math.max(2, u * 0.3); g.lineCap = 'butt';
+        g.beginPath(); g.moveTo(cx + d[0] * u * 0.28, cy + d[1] * u * 0.28); g.lineTo(cx + d[0] * u * 1.45, cy + d[1] * u * 1.45); g.stroke();
         if (a.invincibleTicks > 0) {
           g.save(); g.setLineDash([3, 3]); g.lineWidth = 1; g.globalAlpha = 0.6;
           g.strokeRect(px - 1.5, py - 1.5, w + 3, w + 3); g.restore();
@@ -314,7 +405,7 @@ export async function loadTanks(getJson, {k = 0} = {}) {
 export async function loadMaze(getJson, {k = 0} = {}) {
   const list = ((await getJson('/api/maze/duel/matches?limit=24')).matches || []).filter((m) => m.playable);
   if (!list.length) throw new Error('现在没有能回放的迷宫坦克对局');
-  // 挑打得最热闹的一场：击杀多，反弹击杀加倍
+  // 挑打得最热闹的排前面：击杀多，反弹击杀加倍
   const fun = (m) => {
     const f = m.seats.map((s) => s.fight || {});
     const sum = (key) => f.reduce((a, x) => a + (x[key] || 0), 0);
@@ -333,9 +424,10 @@ export async function loadMaze(getJson, {k = 0} = {}) {
   const winner = data.match && Number.isInteger(data.match.winner) ? data.match.winner : (pick.winner ?? -1);
 
   // 弹道：飞行中的子弹只记拐点（直线段不用存中间点；导弹会拐弯，隔几拍记一次），
-  // 落地以后整条留在图上，一回合结束才清掉。
-  let live = new Map(), dead = [], marks = [];
-  const reset = () => { player.seek(0); live = new Map(); dead = []; marks = []; };
+  // 落地以后整条留在图上，一回合结束才清掉。车辙：每辆车隔几拍记一个点，也是一回合一清。
+  let live = new Map(), dead = [], marks = [], ruts = [];
+  const clear = () => { live = new Map(); dead = []; marks = []; ruts = []; };
+  const reset = () => { player.seek(0); clear(); };
   function stepTo(target) {
     target = Math.min(player.total, Math.floor(target));
     if (target < player.tick) reset();
@@ -343,8 +435,15 @@ export async function loadMaze(getJson, {k = 0} = {}) {
     while (player.tick < target && budget-- > 0) {
       const evs = player.advance(), st = player.state;
       for (const e of evs) {
-        if (e.type === 'roundStart') { live = new Map(); dead = []; marks = []; }
-        else if (e.type === 'kill') { const v = st.tanks[e.victim]; if (v) marks.push({x: v.x, y: v.y, seat: e.victim}); }
+        if (e.type === 'roundStart') clear();
+        else if (e.type === 'kill') { const v = st.tanks[e.victim]; if (v) marks.push({x: v.x, y: v.y, seat: e.victim, tick: player.tick}); }
+      }
+      if (player.tick % 5 === 0) {
+        for (const tk of st.tanks) {
+          if (!tk.alive) continue;
+          const r = ruts[tk.seat] || (ruts[tk.seat] = []);
+          r.push(tk.x, tk.y);
+        }
       }
       const seen = new Set();
       for (const sh of st.shots) {
@@ -365,6 +464,8 @@ export async function loadMaze(getJson, {k = 0} = {}) {
     if (hx !== undefined) g.lineTo(hx, hy);
     g.stroke();
   };
+  // 弹道的拐点（反弹点）画成小圆点，像工程图上的节点
+  const knots = (g, p, r) => { for (let i = 2; i < p.length - 2; i += 2) { g.moveTo(p[i] + r, p[i + 1]); g.arc(p[i], p[i + 1], r, 0, TAU); } };
 
   return {
     game: 'maze', id: pick.id, tag: short(pick.id), count: order.length,
@@ -392,11 +493,20 @@ export async function loadMaze(getJson, {k = 0} = {}) {
       // 格点
       g.fillStyle = C.grid;
       for (let r = 0; r <= m.rows; r++) for (let c = 0; c <= m.cols; c++) g.fillRect(c * m.cell - 1.5 * px, r * m.cell - 1.5 * px, 3 * px, 3 * px);
-      // 落地的弹道（淡）和飞行中的弹道（深）
-      g.lineJoin = 'round'; g.lineCap = 'round'; g.lineWidth = px;
+      g.lineJoin = 'round'; g.lineCap = 'round';
+      // 车辙：这一回合每辆车走过的路，细虚线
+      g.lineWidth = 1.2 * px; g.setLineDash([5 * px, 6 * px]); g.globalAlpha = 0.4;
+      ruts.forEach((r, s) => { if (r && r.length >= 4) { g.strokeStyle = hue(C, s); line(g, r); } });
+      g.setLineDash([]); g.globalAlpha = 1;
+      // 落地的弹道（淡）和飞行中的弹道（深），拐点都点一个小圆
+      g.lineWidth = px;
       for (const tr of dead) { g.strokeStyle = tr.owner ? C.trail1 : C.trail0; line(g, tr.pts); }
+      for (const o of [0, 1]) { g.fillStyle = o ? C.trail1 : C.trail0; g.beginPath(); for (const tr of dead) if (tr.owner === o) knots(g, tr.pts, 1.8); g.fill(); }
       g.lineWidth = 1.4 * px;
-      for (const tr of live.values()) { g.strokeStyle = tr.owner ? C.live1 : C.live0; line(g, tr.pts, tr.hx, tr.hy); }
+      for (const tr of live.values()) {
+        g.strokeStyle = tr.owner ? C.live1 : C.live0; line(g, tr.pts, tr.hx, tr.hy);
+        g.fillStyle = g.strokeStyle; g.beginPath(); knots(g, [...tr.pts, tr.hx, tr.hy], 2.6); g.fill();
+      }
       // 激光
       for (const b of st.beams || []) {
         g.strokeStyle = hue(C, b.owner); g.globalAlpha = clamp01(b.ttl / R.laserShowTicks); g.lineWidth = 2.5 * px;
@@ -418,18 +528,28 @@ export async function loadMaze(getJson, {k = 0} = {}) {
         g.beginPath(); g.arc(mn.x, mn.y, R.mineRadius * 0.5, 0, TAU); g.stroke();
         g.fillStyle = hue(C, mn.owner); g.beginPath(); g.arc(mn.x, mn.y, 2, 0, TAU); g.fill();
       }
-      // 击杀记号
-      g.lineWidth = 2.2 * px;
-      for (const k of marks) { g.strokeStyle = hue(C, k.seat); g.globalAlpha = 0.55; g.beginPath(); cross(g, k.x, k.y, 8); g.stroke(); }
+      // 击杀：先一圈往外扩，之后留一个叉
+      for (const k2 of marks) {
+        const age = player.tick - k2.tick;
+        g.strokeStyle = hue(C, k2.seat);
+        if (age < 40) { g.lineWidth = 2 * px; g.globalAlpha = 0.7 * (1 - age / 40); g.beginPath(); g.arc(k2.x, k2.y, 12 + age * 1.1, 0, TAU); g.stroke(); }
+        g.lineWidth = 2.2 * px; g.globalAlpha = 0.55; g.beginPath(); cross(g, k2.x, k2.y, 8); g.stroke();
+      }
       g.globalAlpha = 1;
-      // 坦克：实心车身、炮管，炮塔挖一个纸色的孔
+      // 坦克：实心车身，两条履带缝，炮塔挖一个纸色的孔，再伸出炮管
+      const L = R.tankLength, Wd = R.tankWidth;
       for (const tk of st.tanks) {
         if (!tk.alive) continue;
         const col = hue(C, tk.seat);
         g.save(); g.translate(tk.x, tk.y); g.rotate(tk.heading * TAU / R.ang);
         g.fillStyle = col;
-        g.fillRect(-R.tankLength / 2, -R.tankWidth / 2, R.tankLength, R.tankWidth);
+        g.fillRect(-L / 2, -Wd / 2, L, Wd);
         g.fillRect(0, -2.3, R.barrelLength + 2, 4.6);
+        g.strokeStyle = C.bg; g.lineWidth = 1.3; g.lineCap = 'butt';
+        g.beginPath();
+        g.moveTo(-L / 2 + 1.5, -Wd / 2 + 4.5); g.lineTo(L / 2 - 1.5, -Wd / 2 + 4.5);
+        g.moveTo(-L / 2 + 1.5, Wd / 2 - 4.5); g.lineTo(L / 2 - 1.5, Wd / 2 - 4.5);
+        g.stroke();
         g.fillStyle = C.bg; g.beginPath(); g.arc(-1, 0, 4.2, 0, TAU); g.fill();
         g.restore();
       }
