@@ -161,14 +161,14 @@ function label(no, en, name) { figNo.textContent = `FIG.${no}`; figEn.textConten
 function show(kind, {instant = false} = {}) {
   if (!cloud) return;
   current = kind;
-  let form, cam, spin = 0.07, burst = 1.1;
+  let form, cam, spin = 0.07, burst = 0.45;
   if (kind === 'replay' && replay) {
     form = replay.form; cam = {dist: 5.4, pitch: 0.36}; spin = 0.05;
     label('RX', 'SPACETIME', '时空弹道图');
     cap.innerHTML = `<small>实录 · 迷宫坦克</small>${esc(replay.caption)}`;
     cap.classList.add('on');
   } else if (kind === 'name') {
-    form = nameForm; cam = {dist: 4.2, pitch: 0.06}; spin = 0; burst = 0.7;
+    form = nameForm; cam = {dist: 4.2, pitch: 0.06}; spin = 0; burst = 0.3;
     label('00', 'ARENA OF BIAS', '蛐蛐场');
     cap.classList.remove('on');
   } else {
@@ -199,6 +199,8 @@ const typer = new Typer($('typer'), QUOTES, {reduced, onQuote: (q, i) => {
   logT.textContent = now();
   if (quoteCount++ === 0 || !cloud || hovering) return;
   if (q.shape === 'replay' && replay) { show('replay'); return; }
+  // 每两句换一次造型，让成形的状态多停一会儿；刚放完弹道图就立刻回到装饰阵型
+  if (current !== 'replay' && quoteCount % 2 === 0) return;
   nextDecor();
   show('decor');
 }});
@@ -217,7 +219,7 @@ addEventListener('keydown', (e) => {
 });
 function enter() {
   // 第二阶段：卡片展开成擂台机。这里先让鱼群炸开示意。
-  if (cloud && cloud.form) cloud.setFormation(cloud.form, {burst: 3});
+  if (cloud && cloud.form) cloud.setFormation(cloud.form, {burst: 1.6});
 }
 
 // ================================================================= 真实统计

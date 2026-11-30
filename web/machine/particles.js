@@ -63,8 +63,8 @@ export class Particles {
     }
     this.view = new View(canvas, N, this.seed, {tier, dpr: this.dpr});
 
-    this.form = null; this.formT = 0; this.fresh = true;
-    this.coh = 0.05; this.cohHold = 0.4; this.parity = 0;
+    this.form = null; this.formT = 0; this.fresh = true; this.parity = 0;
+    this.oldForm = null; this.oldT = 0; this.tgtOld = new Float32Array(N * 4);
     this.pred = {on: false, t: 0, dur: 1.5, a: [0, 0, 0], b: [0, 0, 0], q: [0, 0, 0], next: 7};
     this.cam = {dist: 5, pitch: 0.36, yaw: 0};
     this.camTo = {dist: 5, pitch: 0.36};
@@ -92,10 +92,14 @@ export class Particles {
 
   setColors(c) { Object.assign(this.colors, c); this.view.setColors(this.colors); this.renderOnce(); }
 
-  /** 换阵型：整群往外炸开，凝聚力先降到很低，再慢慢收紧到新阵型。 */
-  setFormation(form, {cam, burst = 1} = {}) {
+  /**
+   * 换阵型：鱼流迁徙。每条鱼有 0~MIGRATE 秒的出发延迟，没出发的继续沿旧阵型游，
+   * 出发的带着一点向外的冲击游向新阵型——整群像一股股鱼流从旧造型流进新造型。
+   */
+  setFormation(form, {cam, burst = 0.45} = {}) {
+    if (this.form && this.form !== form) { this.oldForm = this.form; this.oldT = this.formT; }
+    else this.oldForm = null;
     this.form = form; this.formT = 0; this.fresh = true;
-    this.coh = 0.06; this.cohHold = 0.4;
     if (burst > 0) {
       const n = this.draw, p = this.pos, v = this.vel;
       let cx = 0, cy = 0, cz = 0;
@@ -114,7 +118,7 @@ export class Particles {
 
   /** 不模拟，直接把鱼摆到阵型上（减少动态效果、调试钉住用）。 */
   snapTo(form, cam) {
-    this.form = form; this.formT = 0; this.fresh = true; this.coh = 1; this.cohHold = 0;
+    this.form = form; this.formT = 9; this.oldForm = null; this.fresh = true;
     form.target(0, this.tgt, this.N);
     for (let i = 0; i < this.N; i++) {
       for (let k = 0; k < 4; k++) this.pos[i * 4 + k] = this.tgt[i * 4 + k];
@@ -206,15 +210,19 @@ export class Particles {
     const n = this.draw, P = this.pos, V = this.vel, T = this.tgt, PV = this.prev, C = this.curl;
     this.formT += dt;
     f.target(this.formT, T, n);
+    // 迁徙期：MIGRATE 秒内各条鱼陆续出发，出发后用 RAMP 秒把追随力收紧到满
+    const MIGRATE = 1.1, RAMP = 1.0, ft = this.formT, S = this.seed;
+    const old = this.oldForm && ft < MIGRATE ? this.oldForm : null, TO = this.tgtOld;
+    if (old) old.target(this.oldT + ft, TO, n);
     if (this.fresh) {
-      for (let i = 0; i < n; i++) { PV[i * 3] = T[i * 4]; PV[i * 3 + 1] = T[i * 4 + 1]; PV[i * 3 + 2] = T[i * 4 + 2]; }
+      for (let i = 0; i < n; i++) {
+        const src = old && ft < S[i * 4 + 3] * MIGRATE ? TO : T;
+        PV[i * 3] = src[i * 4]; PV[i * 3 + 1] = src[i * 4 + 1]; PV[i * 3 + 2] = src[i * 4 + 2];
+      }
       this.fresh = false;
     }
-    // 凝聚力：炸开后先松一会儿，再按指数收紧
-    if (this.cohHold > 0) this.cohHold -= dt;
-    else this.coh += (1 - this.coh) * (1 - Math.exp(-dt * 1.3));
-    const coh = this.coh;
-    const noiseAmp = (f.noise ?? 1) * 0.55 * (1 + 2.4 * (1 - coh));
+    const settled = ft > MIGRATE + RAMP;
+    const noiseBase = (f.noise ?? 1) * 0.45;
 
     // 旋度噪声每帧只刷新一半的鱼（隔帧交替），省一半三角函数
     const tt = this.t, t1 = tt * 0.31, t2 = tt * 0.23, t3 = tt * 0.27, t4 = tt * 0.19, t5 = tt * 0.29, t6 = tt * 0.21;
@@ -238,7 +246,7 @@ export class Particles {
       pr.t += dt / pr.dur;
       if (pr.t >= 1) pr.on = false;
       else for (let k = 0; k < 3; k++) pr.q[k] = pr.a[k] + (pr.b[k] - pr.a[k]) * pr.t;
-    } else if ((pr.next -= dt) <= 0 && coh > 0.85) {
+    } else if ((pr.next -= dt) <= 0 && settled) {
       const a = Math.random() * Math.PI * 2, b = (Math.random() - 0.5) * 1.2;
       const d = [Math.cos(a) * Math.cos(b), Math.sin(b), Math.sin(a) * Math.cos(b)];
       const off = [(Math.random() - 0.5) * 0.6, (Math.random() - 0.5) * 0.4, (Math.random() - 0.5) * 0.6];
@@ -249,11 +257,17 @@ export class Particles {
     if (pr.on) preds.push([pr.q[0], pr.q[1], pr.q[2], 0.5 * 0.5, 9]);
     if (this.ptr.on > 0.05) { const w = this.ptr.w; preds.push([w[0], w[1], w[2], 0.42 * 0.42, 8 * this.ptr.on]); }
 
-    const KA = 2.4 * coh, KS = 3.6, VMAX = 2.1 + (1 - coh) * 1.9, TVMAX = 3, gl = Math.min(1, dt * 2.5);
+    const KS = 3.6, TVMAX = 3, gl = Math.min(1, dt * 2.5);
     const inv = 1 / dt;
     for (let i = 0; i < n; i++) {
       const o = i * 4, o3 = i * 3;
-      const tx = T[o], ty = T[o + 1], tz = T[o + 2];
+      // 这条鱼出发了没有：没出发就追旧阵型（满追随力），出发后追新阵型，追随力从 0.25 收紧到 1
+      const d = S[o + 3] * MIGRATE, waiting = old && ft < d;
+      let c = 1;
+      if (!waiting && ft < d + RAMP) { c = (ft - d) / RAMP; c = c <= 0 ? 0 : c * c * (3 - 2 * c); }
+      const src = waiting ? TO : T;
+      const tx = src[o], ty = src[o + 1], tz = src[o + 2];
+      const KA = 2.4 * (0.25 + 0.75 * c), VMAX = 2.1 + (1 - c) * 1.0, noiseAmp = noiseBase * (1 + 0.8 * (1 - c));
       let tvx = (tx - PV[o3]) * inv, tvy = (ty - PV[o3 + 1]) * inv, tvz = (tz - PV[o3 + 2]) * inv;
       const tm = tvx * tvx + tvy * tvy + tvz * tvz;
       if (tm > TVMAX * TVMAX) { const s = TVMAX / Math.sqrt(tm); tvx *= s; tvy *= s; tvz *= s; }
@@ -271,7 +285,7 @@ export class Particles {
       const sp = vx * vx + vy * vy + vz * vz;
       if (sp > VMAX * VMAX) { const s = VMAX / Math.sqrt(sp); vx *= s; vy *= s; vz *= s; }
       P[o] = px + vx * dt; P[o + 1] = py + vy * dt; P[o + 2] = pz + vz * dt;
-      P[o + 3] += (T[o + 3] - P[o + 3]) * gl;
+      P[o + 3] += (src[o + 3] - P[o + 3]) * gl;
       V[o3] = vx; V[o3 + 1] = vy; V[o3 + 2] = vz;
     }
     this.view.upload(P, V, n);

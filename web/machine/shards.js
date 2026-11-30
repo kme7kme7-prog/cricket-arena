@@ -32,12 +32,22 @@ function shardGeometry() {
   return g;
 }
 
+// 各种单元：几何、平面着色与否、尺寸（世界单位）与个体差、材质
+const UNITS = {
+  shard: {geo: shardGeometry, flat: true, size: 0.0275, vary: 0.47, metal: 0.88, rough: 0.2},
+  bead: {geo: () => new THREE.IcosahedronGeometry(0.5, 3), flat: false, size: 0.024, vary: 0.12, metal: 0.25, rough: 0.28},
+  grain: {geo: () => new THREE.SphereGeometry(0.5, 16, 10).scale(0.3, 0.3, 1), flat: false, size: 0.034, vary: 0.12, metal: 0.55, rough: 0.25},
+  cube: {geo: () => new THREE.BoxGeometry(0.62, 0.62, 0.62), flat: true, size: 0.026, vary: 0.08, metal: 0.4, rough: 0.35},
+};
+
 export class ShardView {
   constructor(canvas, N, seed, {dpr}) {
     const q = new URLSearchParams(location.search);
     this.cv = canvas; this.N = N; this.seed = seed; this.dpr = dpr; this.n = 0; this.pos = null; this.vel = null;
     this.useAO = q.get('ao') !== '0';
     const shadows = q.get('shadow') !== '0';
+    // 单元形状（对比用）：bead 光滑珠子 / grain 米粒椭球 / cube 小方块 / shard 碎片
+    this.unit = UNITS[q.get('unit')] ? q.get('unit') : 'shard';
 
     const r = this.renderer = new THREE.WebGLRenderer({canvas, antialias: false, powerPreference: 'high-performance'});
     r.setPixelRatio(dpr);
@@ -68,8 +78,10 @@ export class ShardView {
     this.fill.position.set(-3, -1.2, -2);
     scene.add(this.fill);
 
-    const mat = new THREE.MeshStandardMaterial({color: 0xffffff, metalness: 0.88, roughness: 0.2, flatShading: true});
-    const mesh = this.mesh = new THREE.InstancedMesh(shardGeometry(), mat, N);
+    const U = UNITS[this.unit];
+    this.sizeBase = U.size; this.sizeVar = U.vary;
+    const mat = new THREE.MeshStandardMaterial({color: 0xffffff, metalness: U.metal, roughness: U.rough, flatShading: U.flat});
+    const mesh = this.mesh = new THREE.InstancedMesh(U.geo(), mat, N);
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(N * 3), 3);
     mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
@@ -166,7 +178,7 @@ export class ShardView {
         const want = Math.max(-1.1, Math.min(1.1, turn * 0.35)) + (S[o + 2] - 0.5) * 0.35;
         BK[i] += (want - BK[i]) * ease;
         const ang = BK[i], ca = Math.cos(ang), sa = Math.sin(ang);
-        const s = (0.021 + S[o + 1] * 0.013) * (1 + P[o + 3] * 0.35);
+        const s = this.sizeBase * (1 + (S[o + 1] - 0.5) * this.sizeVar) * (1 + P[o + 3] * 0.35);
         const r2x = (rx * ca + ux * sa) * s, r2y = (ry * ca + uy * sa) * s, r2z = (rz * ca + uz * sa) * s;
         const u2x = (ux * ca - rx * sa) * s, u2y = (uy * ca - ry * sa) * s, u2z = (uz * ca - rz * sa) * s;
         M[m] = r2x; M[m + 1] = r2y; M[m + 2] = r2z; M[m + 3] = 0;
