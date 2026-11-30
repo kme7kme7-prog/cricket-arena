@@ -1,0 +1,9 @@
+{
+  "package": "three",
+  "version": "0.170.0",
+  "source": "https://registry.npmjs.org/three/-/three-0.170.0.tgz",
+  "shasum": "6087f97aab79e9e9312f9c89fcef6808642dfbb7",
+  "integrity": "sha512-FQK+LEpYc0fBD+J8g6oSEyyNzjp+Q7Ks1C568WWaoMRLW+TkNNWmenWeGgJjV105Gd+p/2ql1ZcjYvNiPZBhuQ==",
+  "license": "MIT（见同目录 LICENSE）",
+  "files": "build/three.module.min.js 原样复制；addons/ 是 examples/jsm 下擂台机用到的后期处理与环境贴图模块及其依赖，原样复制、保持相对路径。页面用 import map 把 'three' 指到 three.module.min.js。"
+}

@@ -118,12 +118,28 @@ function readColors() {
   cloud.setColors({bg: hex(cs.getPropertyValue('--inset')), base: hex(cs.getPropertyValue('--on-inset-muted')), accent: hex(cs.getPropertyValue('--acid')), flash: hex(cs.getPropertyValue('--on-inset'))});
 }
 const perfEl = $('perf');
-const tierName = {full: 'WEBGL', lite: 'WEBGL · LITE'};
-try {
+// 有显卡：Three.js 实体碎块（shards.js，按需加载）；没显卡或加载失败：WebGL1 光点
+let viewName = 'WEBGL · LITE';
+const onStats = ({fps, count}) => { perfEl.innerHTML = `${count.toLocaleString('en-US')} PTS · <em>${fps}</em> FPS<br>${viewName}`; };
+async function makeCloud() {
   if (tier === 'none') throw new Error('no webgl');
-  cloud = new Particles($('cloud'), {tier, onStats: ({fps, count}) => {
-    perfEl.innerHTML = `${count.toLocaleString('en-US')} PTS · <em>${fps}</em> FPS<br>${tierName[tier] || tier}`;
-  }});
+  if (tier === 'full') {
+    try {
+      const {ShardView} = await import('/machine/shards.js');
+      viewName = 'THREE.JS · SHARDS';
+      return new Particles($('cloud'), {tier, onStats, View: ShardView});
+    } catch (e) {
+      console.warn('碎块视图不可用，退回光点', e);
+      // 画布已经被拿去建过 WebGL2 上下文，换一块新的
+      const old = $('cloud'), fresh = old.cloneNode(false);
+      old.replaceWith(fresh);
+      viewName = 'WEBGL';
+    }
+  }
+  return new Particles($('cloud'), {tier, onStats});
+}
+try {
+  cloud = await makeCloud();
   readColors();
 } catch {
   cloud = null;

@@ -8,75 +8,19 @@
 //   限速  速度有上限，转弯靠转向力，所以轨迹是顺滑的弧线
 // 换阵型时先把整群往外炸开、短暂放松凝聚力，再慢慢收紧，于是「打散—复合」。
 //
-// 渲染：每条鱼画成顺着游动方向拉长的小纺锤（头略粗），侧面转向镜头时闪一下银光，
-// 这就是沙丁鱼群转身时那一道道波浪似的闪光。离焦平面远的鱼画成散景圆斑。
-//
-// 模拟在 CPU 上做（类型化数组，几万条鱼每帧几毫秒），WebGL1 只负责画。
-// 分档：full 有显卡（4.2 万条）、lite 软件渲染（7000 条、1 倍像素、30 帧）；
+// 模拟在 CPU 上做（类型化数组，几万条鱼每帧几毫秒）；画法是可替换的「视图」：
+//   ShardView（shards.js）  有显卡：Three.js 实例化的实体小碎块，真实光照 + 后期
+//   PointView（本文件）      没显卡：WebGL1 光点，每条鱼一个顺着游向拉长的小纺锤
 // 运行中按实测帧率增减鱼的数量（顺序是随机的，算前 k 条就是随机抽样）。
 
-const VS = `
-attribute vec4 aPos;
-attribute vec3 aVel;
-attribute vec3 aSeed;
-uniform mat4 uView, uProj;
-uniform mat3 uRot;
-uniform float uSize, uDof, uFocus, uMaxSize, uAlpha, uAspect, uVpH, uTime;
-uniform vec3 uBase, uAccent, uFlash;
-varying vec3 vCol;
-varying float vA, vSharp, vStretch;
-varying vec2 vDir;
-void main() {
-  vec4 mv = uView * vec4(aPos.xyz, 1.0);
-  vec4 cp = uProj * mv;
-  gl_Position = cp;
-  vec4 cq = uProj * (uView * vec4(aPos.xyz + aVel * 0.08, 1.0));
-  vec2 d = cq.xy / cq.w - cp.xy / cp.w;
-  d.x *= uAspect;
-  float dl = length(d) * uVpH * 0.5;
-  vDir = dl > 0.01 ? d / length(d) : vec2(1.0, 0.0);
-  float z = -mv.z;
-  float g = aPos.w;
-  float px = uSize * (0.6 + aSeed.y * 0.8) * (1.0 + g * 0.9) / z;
-  float coc = abs(z - uFocus) * uDof;
-  float w = clamp(px + coc, 1.0, uMaxSize);
-  vSharp = clamp(px / w, 0.0, 1.0);
-  float st = 1.0 + clamp(dl * 0.45, 0.0, 2.4) * vSharp;
-  vStretch = st;
-  gl_PointSize = w * st;
-  // 侧面法线 = 游动方向 × 竖直；它正对镜头时（z 分量大）这条鱼闪光
-  vec3 vv = uRot * aVel;
-  float sp = length(vv);
-  float flash = 0.0;
-  if (sp > 0.0001) {
-    vec3 a = vv / sp;
-    float sl = length(vec2(a.x, a.z));
-    if (sl > 0.001) flash = pow(abs(a.x / sl), 7.0);
-  }
-  float lit = vSharp * vSharp;
-  float tw = 0.85 + 0.15 * sin(uTime * 2.3 + aSeed.z * 40.0);
-  vA = uAlpha * (0.22 + 0.78 * lit) * (0.45 + 1.6 * flash) * (1.0 + g * 2.0) * tw / sqrt(st);
-  vCol = mix(mix(uBase, uFlash, flash * 0.85), uAccent, smoothstep(0.2, 0.9, g));
-}`;
-
-const FS = `
-precision mediump float;
-varying vec3 vCol;
-varying float vA, vSharp, vStretch;
-varying vec2 vDir;
-void main() {
-  vec2 q = gl_PointCoord * 2.0 - 1.0;
-  q.y = -q.y;
-  float al = dot(q, vDir);
-  float ac = dot(q, vec2(-vDir.y, vDir.x)) * vStretch * (1.0 - 0.3 * al);
-  float r2 = al * al + ac * ac;
-  if (r2 > 1.0) discard;
-  float soft = exp(-r2 * 4.0);
-  float disc = smoothstep(1.0, 0.6, r2) * 0.6;
-  gl_FragColor = vec4(vCol * mix(disc, soft, vSharp) * vA, 1.0);
-}`;
-
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+export const FOV = 0.62; // 竖直视角（弧度）；竖屏时改成水平视角固定，见 lens()
+
+/** 镜头投影系数：横屏固定竖直视角，竖屏固定水平视角，保证整团东西放得下。 */
+export function lens(aspect) {
+  const f = 1 / Math.tan(FOV / 2);
+  return aspect < 1 ? {fx: f, fy: f * aspect} : {fx: f / aspect, fy: f};
+}
 
 export function detectTier() {
   try {
@@ -90,10 +34,9 @@ export function detectTier() {
 }
 
 export class Particles {
-  constructor(canvas, {tier = 'full', count, onStats} = {}) {
-    const gl = canvas.getContext('webgl', {antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance'});
-    if (!gl) throw new Error('webgl unavailable');
-    this.cv = canvas; this.gl = gl; this.tier = tier; this.onStats = onStats;
+  /** View 是视图类：new View(canvas, N, seed, {tier, dpr})，要有 resize / upload / render / setColors。 */
+  constructor(canvas, {tier = 'full', count, onStats, View = PointView} = {}) {
+    this.cv = canvas; this.tier = tier; this.onStats = onStats;
     const mobile = matchMedia('(max-width: 760px), (pointer: coarse)').matches;
     this.N = count || (tier === 'lite' ? 7000 : mobile ? 18000 : 42000);
     this.draw = this.N;
@@ -101,29 +44,15 @@ export class Particles {
     this.dpr = tier === 'lite' ? 1 : Math.min(2, window.devicePixelRatio || 1);
     this.fpsCap = tier === 'lite' ? 30 : 0;
 
-    const sh = (type, src) => {
-      const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
-      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
-      return s;
-    };
-    const pr = gl.createProgram();
-    gl.attachShader(pr, sh(gl.VERTEX_SHADER, VS));
-    gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, FS));
-    gl.linkProgram(pr);
-    if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(pr));
-    gl.useProgram(pr);
-    this.u = {};
-    for (const k of ['uView', 'uProj', 'uRot', 'uSize', 'uDof', 'uFocus', 'uMaxSize', 'uAlpha', 'uAspect', 'uVpH', 'uTime', 'uBase', 'uAccent', 'uFlash']) this.u[k] = gl.getUniformLocation(pr, k);
-
     const N = this.N;
     this.pos = new Float32Array(N * 4);   // x y z glow
     this.vel = new Float32Array(N * 3);
     this.tgt = new Float32Array(N * 4);
     this.prev = new Float32Array(N * 3);
     this.curl = new Float32Array(N * 3);
-    const seed = new Float32Array(N * 3);
+    this.seed = new Float32Array(N * 4);
     for (let i = 0; i < N; i++) {
-      seed[i * 3] = Math.random(); seed[i * 3 + 1] = Math.random(); seed[i * 3 + 2] = Math.random();
+      for (let k = 0; k < 4; k++) this.seed[i * 4 + k] = Math.random();
       // 开场：所有鱼挤在中心一小团里，带着向外的速度，第一帧就炸开
       const a = Math.random() * Math.PI * 2, b = Math.acos(Math.random() * 2 - 1), r = 0.12 * Math.cbrt(Math.random());
       const dx = Math.sin(b) * Math.cos(a), dy = Math.cos(b), dz = Math.sin(b) * Math.sin(a);
@@ -131,17 +60,7 @@ export class Particles {
       const s = 1.2 + Math.random() * 1.6;
       this.vel.set([dx * s, dy * s, dz * s], i * 3);
     }
-    const buf = (data, loc, size) => {
-      const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
-      const a = gl.getAttribLocation(pr, loc); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, size, gl.FLOAT, false, 0, 0);
-      return b;
-    };
-    this.bPos = buf(this.pos, 'aPos', 4);
-    this.bVel = buf(this.vel, 'aVel', 3);
-    buf(seed, 'aSeed', 3);
-    gl.disable(gl.DEPTH_TEST);
-    gl.enable(gl.BLEND);
-    gl.blendFunc(gl.ONE, gl.ONE);
+    this.view = new View(canvas, N, this.seed, {tier, dpr: this.dpr});
 
     this.form = null; this.formT = 0; this.fresh = true;
     this.coh = 0.05; this.cohHold = 0.4; this.parity = 0;
@@ -156,7 +75,7 @@ export class Particles {
 
     const io = new IntersectionObserver(([e]) => { this.visible = e.isIntersecting; this.kick(); });
     io.observe(canvas);
-    new ResizeObserver(() => this.resize()).observe(canvas);
+    new ResizeObserver(() => { this.view.resize(); this.renderOnce(); }).observe(canvas);
     document.addEventListener('visibilitychange', () => this.kick());
     const move = (e) => {
       const r = canvas.getBoundingClientRect();
@@ -167,10 +86,10 @@ export class Particles {
     canvas.addEventListener('pointermove', move);
     canvas.addEventListener('pointerdown', move);
     canvas.addEventListener('pointerleave', () => { this.ptr.ton = 0; });
-    this.resize();
+    this.view.resize();
   }
 
-  setColors(c) { Object.assign(this.colors, c); this.renderOnce(); }
+  setColors(c) { Object.assign(this.colors, c); this.view.setColors(this.colors); this.renderOnce(); }
 
   /** 换阵型：整群往外炸开，凝聚力先降到很低，再慢慢收紧到新阵型。 */
   setFormation(form, {cam, burst = 1} = {}) {
@@ -198,17 +117,11 @@ export class Particles {
     form.target(0, this.tgt, this.N);
     for (let i = 0; i < this.N; i++) {
       for (let k = 0; k < 4; k++) this.pos[i * 4 + k] = this.tgt[i * 4 + k];
-      for (let k = 0; k < 3; k++) { this.prev[i * 3 + k] = this.tgt[i * 4 + k]; this.vel[i * 3 + k] = 0; }
+      // 给一个沿阵型流向的小初速度，碎块才有朝向（静止时朝向是乱的）
+      for (let k = 0; k < 3; k++) { this.prev[i * 3 + k] = this.tgt[i * 4 + k]; this.vel[i * 3 + k] = (Math.random() - 0.5) * 0.02; }
     }
     if (cam) { Object.assign(this.camTo, cam); Object.assign(this.cam, cam); }
-    this.upload(this.N);
-    this.renderOnce();
-  }
-
-  resize() {
-    const r = this.cv.getBoundingClientRect();
-    const w = Math.max(1, Math.round(r.width * this.dpr)), h = Math.max(1, Math.round(r.height * this.dpr));
-    if (this.cv.width !== w || this.cv.height !== h) { this.cv.width = w; this.cv.height = h; }
+    this.view.upload(this.pos, this.vel, this.N);
     this.renderOnce();
   }
 
@@ -231,9 +144,11 @@ export class Particles {
     this.t += dt;
     this.stepCam(dt);
     this.simulate(dt);
-    this.render();
+    this.view.render(this);
     this.raf = requestAnimationFrame((t) => this.loop(t));
   }
+
+  renderOnce() { if (!this.raf) this.view.render(this); }
 
   /** 按实测帧间隔增减鱼的数量。 */
   adapt(gap) {
@@ -261,6 +176,12 @@ export class Particles {
     this.draw = n;
   }
 
+  /** 最终的偏航、俯仰（含指针带来的一点视差）。两种视图共用。 */
+  angles() {
+    const c = this.cam, p = this.ptr;
+    return {yaw: c.yaw + p.x * 0.12 * p.on, pitch: c.pitch - p.y * 0.06 * p.on, dist: c.dist};
+  }
+
   stepCam(dt) {
     const c = this.cam, to = this.camTo, p = this.ptr;
     const e = 1 - Math.exp(-dt * 1.4);
@@ -269,6 +190,12 @@ export class Particles {
     c.yaw += dt * this.spin;
     const ep = 1 - Math.exp(-dt * 6);
     p.x += (p.tx - p.x) * ep; p.y += (p.ty - p.y) * ep; p.on += (p.ton - p.on) * (1 - Math.exp(-dt * 4));
+    // 指针在焦平面上的世界坐标（给掠食者用）：相机空间 (x, y, -dist) 转回世界
+    const {yaw, pitch, dist} = this.angles();
+    const {fx, fy} = lens(this.cv.clientWidth / Math.max(1, this.cv.clientHeight));
+    const cy = Math.cos(yaw), sy = Math.sin(yaw), cx = Math.cos(pitch), sx = Math.sin(pitch);
+    const wx = (p.x * dist) / fx, wy = (p.y * dist) / fy;
+    p.w[0] = wx * cy + wy * sx * sy; p.w[1] = wy * cx; p.w[2] = wx * sy - wy * sx * cy;
   }
 
   simulate(dt) {
@@ -345,48 +272,144 @@ export class Particles {
       P[o + 3] += (T[o + 3] - P[o + 3]) * gl;
       V[o3] = vx; V[o3 + 1] = vy; V[o3 + 2] = vz;
     }
-    this.upload(n);
+    this.view.upload(P, V, n);
+  }
+}
+
+// ================================================================= 光点视图（没有显卡时）
+
+const VS = `
+attribute vec4 aPos;
+attribute vec3 aVel;
+attribute vec4 aSeed;
+uniform mat4 uView, uProj;
+uniform mat3 uRot;
+uniform float uSize, uDof, uFocus, uMaxSize, uAlpha, uAspect, uVpH, uTime;
+uniform vec3 uBase, uAccent, uFlash;
+varying vec3 vCol;
+varying float vA, vSharp, vStretch;
+varying vec2 vDir;
+void main() {
+  vec4 mv = uView * vec4(aPos.xyz, 1.0);
+  vec4 cp = uProj * mv;
+  gl_Position = cp;
+  vec4 cq = uProj * (uView * vec4(aPos.xyz + aVel * 0.08, 1.0));
+  vec2 d = cq.xy / cq.w - cp.xy / cp.w;
+  d.x *= uAspect;
+  float dl = length(d) * uVpH * 0.5;
+  vDir = dl > 0.01 ? d / length(d) : vec2(1.0, 0.0);
+  float z = -mv.z;
+  float g = aPos.w;
+  float px = uSize * (0.6 + aSeed.y * 0.8) * (1.0 + g * 0.9) / z;
+  float coc = abs(z - uFocus) * uDof;
+  float w = clamp(px + coc, 1.0, uMaxSize);
+  vSharp = clamp(px / w, 0.0, 1.0);
+  float st = 1.0 + clamp(dl * 0.45, 0.0, 2.4) * vSharp;
+  vStretch = st;
+  gl_PointSize = w * st;
+  // 侧面法线 = 游动方向 × 竖直；它正对镜头时这条鱼闪光
+  vec3 vv = uRot * aVel;
+  float sp = length(vv);
+  float flash = 0.0;
+  if (sp > 0.0001) {
+    vec3 a = vv / sp;
+    float sl = length(vec2(a.x, a.z));
+    if (sl > 0.001) flash = pow(abs(a.x / sl), 7.0);
+  }
+  float lit = vSharp * vSharp;
+  float tw = 0.85 + 0.15 * sin(uTime * 2.3 + aSeed.z * 40.0);
+  vA = uAlpha * (0.22 + 0.78 * lit) * (0.45 + 1.6 * flash) * (1.0 + g * 2.0) * tw / sqrt(st);
+  vCol = mix(mix(uBase, uFlash, flash * 0.85), uAccent, smoothstep(0.2, 0.9, g));
+}`;
+
+const FS = `
+precision mediump float;
+varying vec3 vCol;
+varying float vA, vSharp, vStretch;
+varying vec2 vDir;
+void main() {
+  vec2 q = gl_PointCoord * 2.0 - 1.0;
+  q.y = -q.y;
+  float al = dot(q, vDir);
+  float ac = dot(q, vec2(-vDir.y, vDir.x)) * vStretch * (1.0 - 0.3 * al);
+  float r2 = al * al + ac * ac;
+  if (r2 > 1.0) discard;
+  float soft = exp(-r2 * 4.0);
+  float disc = smoothstep(1.0, 0.6, r2) * 0.6;
+  gl_FragColor = vec4(vCol * mix(disc, soft, vSharp) * vA, 1.0);
+}`;
+
+export class PointView {
+  constructor(canvas, N, seed, {tier, dpr}) {
+    const gl = canvas.getContext('webgl', {antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance'});
+    if (!gl) throw new Error('webgl unavailable');
+    this.cv = canvas; this.gl = gl; this.tier = tier; this.dpr = dpr; this.n = 0;
+    const sh = (type, src) => {
+      const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+      return s;
+    };
+    const pr = gl.createProgram();
+    gl.attachShader(pr, sh(gl.VERTEX_SHADER, VS));
+    gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, FS));
+    gl.linkProgram(pr);
+    if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(pr));
+    gl.useProgram(pr);
+    this.u = {};
+    for (const k of ['uView', 'uProj', 'uRot', 'uSize', 'uDof', 'uFocus', 'uMaxSize', 'uAlpha', 'uAspect', 'uVpH', 'uTime', 'uBase', 'uAccent', 'uFlash']) this.u[k] = gl.getUniformLocation(pr, k);
+    const buf = (data, loc, size) => {
+      const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
+      const a = gl.getAttribLocation(pr, loc); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, size, gl.FLOAT, false, 0, 0);
+      return b;
+    };
+    this.bPos = buf(new Float32Array(N * 4), 'aPos', 4);
+    this.bVel = buf(new Float32Array(N * 3), 'aVel', 3);
+    buf(seed, 'aSeed', 4);
+    gl.disable(gl.DEPTH_TEST);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE);
+    this.colors = null;
   }
 
-  upload(n) {
+  setColors(c) { this.colors = c; }
+
+  resize() {
+    const r = this.cv.getBoundingClientRect();
+    const w = Math.max(1, Math.round(r.width * this.dpr)), h = Math.max(1, Math.round(r.height * this.dpr));
+    if (this.cv.width !== w || this.cv.height !== h) { this.cv.width = w; this.cv.height = h; }
+  }
+
+  upload(pos, vel, n) {
     const gl = this.gl;
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.bPos); gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.pos.subarray(0, n * 4));
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.bVel); gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.vel.subarray(0, n * 3));
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.bPos); gl.bufferSubData(gl.ARRAY_BUFFER, 0, pos.subarray(0, n * 4));
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.bVel); gl.bufferSubData(gl.ARRAY_BUFFER, 0, vel.subarray(0, n * 3));
+    this.n = n;
   }
 
-  renderOnce() { if (!this.raf) this.render(); }
-
-  render() {
-    const gl = this.gl, u = this.u, W = this.cv.width, H = this.cv.height;
+  render(sim) {
+    const gl = this.gl, u = this.u, W = this.cv.width, H = this.cv.height, col = sim.colors;
     gl.viewport(0, 0, W, H);
-    const b = this.colors.bg;
-    gl.clearColor(b[0], b[1], b[2], 1);
+    gl.clearColor(col.bg[0], col.bg[1], col.bg[2], 1);
     gl.clear(gl.COLOR_BUFFER_BIT);
-    const aspect = W / H, fov = 0.62, f = 1 / Math.tan(fov / 2), near = 0.1, far = 30;
-    // 竖屏时把视野放宽，保证整团东西放得下
-    const fx = aspect < 1 ? f : f / aspect, fy = aspect < 1 ? f * aspect : f;
+    const aspect = W / H, {fx, fy} = lens(aspect), near = 0.1, far = 30;
     gl.uniformMatrix4fv(u.uProj, false, [fx, 0, 0, 0, 0, fy, 0, 0, 0, 0, (far + near) / (near - far), -1, 0, 0, (2 * far * near) / (near - far), 0]);
-    const c = this.cam, p = this.ptr;
-    const yaw = c.yaw + p.x * 0.12 * p.on, pitch = c.pitch - p.y * 0.06 * p.on;
+    const {yaw, pitch, dist} = sim.angles();
     const cy = Math.cos(yaw), sy = Math.sin(yaw), cx = Math.cos(pitch), sx = Math.sin(pitch);
-    gl.uniformMatrix4fv(u.uView, false, [cy, sx * sy, -cx * sy, 0, 0, cx, sx, 0, sy, -sx * cy, cx * cy, 0, 0, 0, -c.dist, 1]);
+    gl.uniformMatrix4fv(u.uView, false, [cy, sx * sy, -cx * sy, 0, 0, cx, sx, 0, sy, -sx * cy, cx * cy, 0, 0, 0, -dist, 1]);
     gl.uniformMatrix3fv(u.uRot, false, [cy, sx * sy, -cx * sy, 0, cx, sx, sy, -sx * cy, cx * cy]);
-    // 指针在焦平面上的世界坐标（给掠食者用）：相机空间 (x, y, -dist) 转回世界
-    const wx = (p.x * c.dist) / fx, wy = (p.y * c.dist) / fy;
-    p.w[0] = wx * cy + wy * sx * sy; p.w[1] = wy * cx; p.w[2] = wx * sy - wy * sx * cy;
-    gl.uniform1f(u.uTime, this.t);
+    gl.uniform1f(u.uTime, sim.t);
     const proj = (Math.min(W, H) / 2) * Math.min(fx, fy);
     const lite = this.tier === 'lite';
     gl.uniform1f(u.uSize, 0.0105 * proj * (lite ? 1.35 : 1));
-    gl.uniform1f(u.uDof, (lite ? 0.9 : 6) * this.dpr * (H / 900));
-    gl.uniform1f(u.uFocus, c.dist);
-    gl.uniform1f(u.uMaxSize, (lite ? 6 : 26) * this.dpr);
-    gl.uniform1f(u.uAlpha, clamp(Math.sqrt(9000 / this.draw) * 0.34, 0.2, 0.9) * (lite ? 1.3 : 1));
+    gl.uniform1f(u.uDof, (lite ? 0.6 : 3) * this.dpr * (H / 900));
+    gl.uniform1f(u.uFocus, dist);
+    gl.uniform1f(u.uMaxSize, (lite ? 6 : 18) * this.dpr);
+    gl.uniform1f(u.uAlpha, clamp(Math.sqrt(9000 / Math.max(1, this.n)) * 0.34, 0.2, 0.9) * (lite ? 1.3 : 1));
     gl.uniform1f(u.uAspect, aspect);
     gl.uniform1f(u.uVpH, H);
-    gl.uniform3fv(u.uBase, this.colors.base);
-    gl.uniform3fv(u.uAccent, this.colors.accent);
-    gl.uniform3fv(u.uFlash, this.colors.flash);
-    gl.drawArrays(gl.POINTS, 0, this.draw);
+    gl.uniform3fv(u.uBase, col.base);
+    gl.uniform3fv(u.uAccent, col.accent);
+    gl.uniform3fv(u.uFlash, col.flash);
+    gl.drawArrays(gl.POINTS, 0, this.n);
   }
 }
