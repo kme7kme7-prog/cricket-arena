@@ -193,10 +193,15 @@ function galaxy(n, seed = 41) {
   };
 }
 
-/** 把一张静态点图包成阵型：每条鱼在自己的点附近绕一个小圈。 */
+/** 把一张静态点图包成阵型：每条鱼在自己的点附近绕一个小圈。
+    相位跟着位置走（只带一点随机），相邻的鱼同步绕圈、朝向一致，整片像一起侧身的鱼群。 */
 export function hover(points, {radius = 0.025, noise = 0.25} = {}) {
   const n = points.length / 4, r = rng(97), w = F32(n), ph = F32(n);
-  for (let i = 0; i < n; i++) { w[i] = 0.8 + r() * 1.6; ph[i] = r() * TAU; }
+  for (let i = 0; i < n; i++) {
+    const o = i * 4;
+    w[i] = 1.1 + r() * 0.25;
+    ph[i] = points[o] * 2.3 + points[o + 1] * 1.4 + points[o + 2] * 1.9 + r() * 0.5;
+  }
   return {
     noise,
     target(t, out, c) {
@@ -269,7 +274,7 @@ export function spacetime(n, s, seed = 67) {
   take(Math.round(n * 0.2), (j) => {
     if (!tn) { put(out, j, 0, 0, 0, 0); return; }
     const k = Math.floor(r() * tn) * 3;
-    put(out, j, X(s.tanks[k]) + r.gauss() * 0.008, Y(s.tanks[k + 2]), Z(s.tanks[k + 1]) + r.gauss() * 0.008, 0.25);
+    put(out, j, X(s.tanks[k]) + r.gauss() * 0.008, Y(s.tanks[k + 2]), Z(s.tanks[k + 1]) + r.gauss() * 0.008, 0.15);
   });
   // 击杀点：一团最亮的
   const kn = s.kills.length / 3;
@@ -289,7 +294,7 @@ export function spacetime(n, s, seed = 67) {
   take(n - i, (j) => {
     if (!sn) { put(out, j, X(s.W * r()), floor, Z(s.H * r()), 0); return; }
     const k = Math.floor(r() * sn) * 3;
-    put(out, j, X(s.shots[k]), Y(s.shots[k + 2]), Z(s.shots[k + 1]), 0.5);
+    put(out, j, X(s.shots[k]), Y(s.shots[k + 2]), Z(s.shots[k + 1]), 0.35);
   });
   // 打乱顺序：降档时只算前 k 条鱼，必须是随机抽样，不能把子弹整段砍掉
   for (let a = n - 1; a > 0; a--) {
