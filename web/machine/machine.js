@@ -8,7 +8,7 @@
 // 拿不到就显示「—」或者不出弹道图，不编。
 
 import {Particles, detectTier} from '/machine/particles.js';
-import {DECOR, spacetime, text as textShape} from '/machine/shapes.js';
+import {DECOR, spacetime, hover, text as textShape} from '/machine/shapes.js';
 import {Typer, QUOTES} from '/machine/typer.js';
 
 window.ArenaEntry?.step('js');
@@ -115,7 +115,7 @@ const hex = (v) => {
 function readColors() {
   if (!cloud) return;
   const cs = getComputedStyle(html);
-  cloud.setColors({bg: hex(cs.getPropertyValue('--inset')), base: hex(cs.getPropertyValue('--on-inset-muted')), accent: hex(cs.getPropertyValue('--acid'))});
+  cloud.setColors({bg: hex(cs.getPropertyValue('--inset')), base: hex(cs.getPropertyValue('--on-inset-muted')), accent: hex(cs.getPropertyValue('--acid')), flash: hex(cs.getPropertyValue('--on-inset'))});
 }
 const perfEl = $('perf');
 const tierName = {full: 'WEBGL', lite: 'WEBGL · LITE'};
@@ -130,44 +130,50 @@ try {
   $('glass').insertAdjacentHTML('beforeend', '<div class="mx-nogl">此设备不支持 WEBGL · 粒子屏关闭</div>');
 }
 
-const shapes = new Map();
-const shapeOf = (d) => { if (!shapes.has(d.id)) shapes.set(d.id, d.make(cloud.N)); return shapes.get(d.id); };
-let decor = 0, current = null, hovering = false, replay = null, beforeName = 'decor';
+// 阵型缓存：装饰阵型按 id 建一次；弹道图和站名是静态点图，包成「绕小圈」的阵型
+const forms = new Map();
+const formOf = (d) => { if (!forms.has(d.id)) forms.set(d.id, d.make(cloud.N)); return forms.get(d.id); };
+let decor = 0, other = 0, current = null, hovering = false, replay = null, beforeName = 'decor', nameForm = null;
+// 装饰轮换：沙丁鱼风暴是「家」，每换一个别的造型之后先回到风暴
+function nextDecor() {
+  if (DECOR[decor].id !== 'mill') { decor = 0; return; }
+  other = (other % (DECOR.length - 1)) + 1;
+  decor = other;
+}
 const figNo = $('fig-no'), figEn = $('fig-en'), figName = $('fig-name'), cap = $('cap');
 function label(no, en, name) { figNo.textContent = `FIG.${no}`; figEn.textContent = en; figName.textContent = name; }
 function show(kind, {instant = false} = {}) {
   if (!cloud) return;
   current = kind;
-  let target, cam, spin = 0.09;
+  let form, cam, spin = 0.07, burst = 1.1;
   if (kind === 'replay' && replay) {
-    target = replay.shape; cam = {dist: 5.4, pitch: 0.36}; spin = 0.06;
+    form = replay.form; cam = {dist: 5.4, pitch: 0.36}; spin = 0.05;
     label('RX', 'SPACETIME', '时空弹道图');
     cap.innerHTML = `<small>实录 · 迷宫坦克</small>${esc(replay.caption)}`;
     cap.classList.add('on');
   } else if (kind === 'name') {
-    target = nameShape; cam = {dist: 4.2, pitch: 0.06}; spin = 0;
+    form = nameForm; cam = {dist: 4.2, pitch: 0.06}; spin = 0; burst = 0.7;
     label('00', 'ARENA OF BIAS', '蛐蛐场');
     cap.classList.remove('on');
   } else {
     const d = DECOR[decor];
-    target = shapeOf(d); cam = {dist: d.dist, pitch: d.pitch};
+    form = formOf(d); cam = {dist: d.dist, pitch: d.pitch};
     label(d.no, d.en, d.name);
     cap.classList.remove('on');
   }
   cloud.spin = reduced ? 0 : spin;
-  cloud.noiseTo = kind === 'name' ? 0.006 : kind === 'replay' ? 0.014 : 0.035;
   // 站名朝正面摆：把当前转角收回到最近的整圈
   if (kind === 'name') cloud.cam.yaw = Math.round(cloud.cam.yaw / (Math.PI * 2)) * Math.PI * 2;
-  if (instant) cloud.place(target, cam); else cloud.morph(target, {cam, dur: kind === 'name' ? 1.6 : 2.8});
+  if (instant) cloud.snapTo(form, cam); else cloud.setFormation(form, {cam, burst});
 }
 
-let nameShape = null;
 if (cloud) {
-  show('decor', {instant: true});
-  if (!reduced) cloud.start();
+  // 开场：鱼从中心一小团炸开（初速度在渲染器里），直接聚成沙丁鱼风暴；减少动态效果时直接摆好
+  if (reduced) show('decor', {instant: true});
+  else { show('decor'); cloud.setFormation(formOf(DECOR[0]), {cam: {dist: DECOR[0].dist, pitch: DECOR[0].pitch}, burst: 0}); cloud.start(); }
   // 站名形态要等 MiSans 的那几个字加载好再画
   const fontReady = document.fonts?.load ? document.fonts.load("400 230px MiSans", '蛐蛐场').catch(() => {}) : Promise.resolve();
-  fontReady.then(() => { nameShape = textShape(cloud.N, '蛐蛐场'); });
+  fontReady.then(() => { nameForm = hover(textShape(cloud.N, '蛐蛐场'), {radius: 0.012, noise: 0.1}); });
 }
 
 // ================================================================= 打字机 ↔ 粒子
@@ -177,14 +183,14 @@ const typer = new Typer($('typer'), QUOTES, {reduced, onQuote: (q, i) => {
   logT.textContent = now();
   if (quoteCount++ === 0 || !cloud || hovering) return;
   if (q.shape === 'replay' && replay) { show('replay'); return; }
-  decor = (decor + 1) % DECOR.length;
+  nextDecor();
   show('decor');
 }});
 typer.start();
 
 // ================================================================= 开始键
 const startBtn = $('start');
-startBtn.addEventListener('pointerenter', () => { if (!nameShape || reduced) return; hovering = true; if (current !== 'name') beforeName = current; show('name'); });
+startBtn.addEventListener('pointerenter', () => { if (!nameForm || reduced) return; hovering = true; if (current !== 'name') beforeName = current; show('name'); });
 startBtn.addEventListener('pointerleave', () => { if (!hovering) return; hovering = false; show(beforeName); });
 startBtn.addEventListener('click', () => enter());
 addEventListener('keydown', (e) => {
@@ -194,8 +200,8 @@ addEventListener('keydown', (e) => {
   enter();
 });
 function enter() {
-  // 第二阶段：卡片展开成擂台机。这里先让粒子散开示意。
-  if (cloud) cloud.morph(cloud.to, {dur: 1.4, scatter: 1.2});
+  // 第二阶段：卡片展开成擂台机。这里先让鱼群炸开示意。
+  if (cloud && cloud.form) cloud.setFormation(cloud.form, {burst: 3});
 }
 
 // ================================================================= 真实统计
@@ -255,7 +261,7 @@ async function loadReplay() {
   const secs = Math.round(s.T / en.RULES.tps);
   const roundIdx = tl.rounds.indexOf(best) + 1;
   replay = {
-    shape: spacetime(cloud.N, s),
+    form: hover(spacetime(cloud.N, s), {radius: 0.02, noise: 0.3}),
     caption: `${names.join(' vs ')} · 第 ${roundIdx} 回合 · ${secs} 秒。水平面是场地，向上是时间；亮点是反弹和击杀。`,
   };
 }
@@ -269,7 +275,7 @@ if (cloud && params.has('shape')) {
   if (idx >= 0) { decor = idx; show('decor', {instant: true}); }
   const wait = setInterval(() => {
     if (want === 'replay' && replay) { clearInterval(wait); show('replay', {instant: true}); hovering = true; }
-    if (want === 'name' && nameShape) { clearInterval(wait); show('name', {instant: true}); hovering = true; }
+    if (want === 'name' && nameForm) { clearInterval(wait); show('name', {instant: true}); hovering = true; }
   }, 200);
   if (idx >= 0) hovering = true;
 }
