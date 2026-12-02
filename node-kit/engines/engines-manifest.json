@@ -1,7 +1,7 @@
 {
   "format": "cricket-node-engines-manifest",
   "version": 1,
-  "generatedAt": "2026-12-02T11:08:45.202Z",
+  "generatedAt": "2026-12-02T15:10:09.448Z",
   "sources": {
     "duel": [
       "starter-standard/training/core/{internal.js,standard.js,LICENSE-JAX.txt}",

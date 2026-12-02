@@ -44,6 +44,11 @@ function json(res, status, body) {
   res.end(text);
 }
 
+function isLoopbackAddress(address) {
+  const value = String(address || '').trim().toLowerCase();
+  return value === '::1' || value === 'localhost' || value.startsWith('127.') || value.startsWith('::ffff:127.');
+}
+
 function openPathInShell(target) {
   if (process.platform === 'win32') {
     const child = spawn('explorer.exe', [target], {detached: true, stdio: 'ignore'});
@@ -90,7 +95,10 @@ export class LocalUiServer {
     }
     this.clients.clear();
     if (!this.server) return;
-    await new Promise((resolve) => this.server.close(resolve));
+    const server = this.server;
+    const closed = new Promise((resolve) => server.close(resolve));
+    server.closeIdleConnections?.();
+    await closed;
     this.server = null;
   }
 
@@ -146,6 +154,11 @@ export class LocalUiServer {
 
       if (req.method === 'POST' && p.startsWith('/api/')) {
         const body = await readBody(req);
+        const wantsShutdown = p === '/api/shutdown' || (p === '/api/control' && String(body.action || '') === 'shutdown');
+        if (wantsShutdown && !isLoopbackAddress(req.socket.remoteAddress)) {
+          json(res, 403, {ok: false, error: 'shutdown is loopback-only'});
+          return;
+        }
         const out = await this.action(p, body);
         json(res, 200, out);
         return;
@@ -168,12 +181,14 @@ export class LocalUiServer {
       if (action === 'stop') return agent.emergencyStop(Boolean(body.active !== false));
       if (action === 'flush') return agent.flushOutbox({manual: true});
       if (action === 'reconnect') return agent.reconnectNow();
+      if (action === 'shutdown') return agent.requestShutdown();
       if (action === 'setConcurrency') return agent.updateGovernor({maxConcurrency: Number(body.value ?? body.maxConcurrency ?? body.concurrency)});
       if (action === 'setTracks') return agent.updateConfig({tracks: Array.isArray(body.tracks) ? body.tracks : []}, {persist: true, reconnect: false});
       if (action === 'setGovernor') return agent.updateGovernor(body.patch && typeof body.patch === 'object' ? body.patch : body);
       if (action === 'abortTask') return {ok: agent.abortTask(String(body.taskId || ''))};
       return {ok: false, error: 'unknown control action'};
     }
+    if (p === '/api/shutdown') return agent.requestShutdown();
     if (p === '/api/pause') return agent.setPaused(body.paused === undefined ? true : Boolean(body.paused));
     if (p === '/api/resume') return agent.setPaused(false);
     if (p === '/api/stop') return agent.emergencyStop(Boolean(body.active !== false));

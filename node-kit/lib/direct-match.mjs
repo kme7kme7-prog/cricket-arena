@@ -16,6 +16,7 @@ import {fileURLToPath, pathToFileURL} from 'node:url';
 import {performance} from 'node:perf_hooks';
 
 const require = createRequire(import.meta.url);
+const {duelMapForSeed, generateFallbackGrid} = require('./duel-map-gen.cjs');
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ENGINES = path.join(HERE, '..', 'engines');
 const sha256 = (text) => crypto.createHash('sha256').update(String(text || ''), 'utf8').digest('hex');
@@ -270,34 +271,11 @@ function duelMaps() {
 }
 
 function fallbackGrid(size, seed) {
-  const n = Number.isInteger(size) && size >= 8 && size <= 26 ? size : 15;
-  let a = (Number(seed) || 1) >>> 0;
-  const rnd = () => {
-    a |= 0;
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-  const grid = Array.from({length: n}, () => new Array(n).fill(0));
-  grid[1][1] = 1;
-  grid[n - 2][n - 2] = 2;
-  const mid = Math.floor(n / 2);
-  for (const [r, c] of [[mid, 2], [2, mid], [n - 3, mid], [mid, n - 3]]) grid[r][c] = 40 + Math.floor(rnd() * 20);
-  for (let i = 0; i < Math.floor(n * n * 0.18); i++) {
-    const r = Math.floor(rnd() * n);
-    const c = Math.floor(rnd() * n);
-    if ((r <= 1 && c <= 1) || (r >= n - 2 && c >= n - 2) || grid[r][c] !== 0) continue;
-    grid[r][c] = -2;
-    grid[n - 1 - r][n - 1 - c] = -2;
-  }
-  return grid;
+  return generateFallbackGrid(seed);
 }
 
 function duelMapFor(seed) {
-  const found = duelMaps().find((m) => m.seed === seed);
-  if (found && Array.isArray(found.grid) && found.grid.length) return found.grid;
-  return fallbackGrid(15, seed);
+  return duelMapForSeed(seed, duelMaps());
 }
 
 const DUEL_RULES_ID = {

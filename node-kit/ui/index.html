@@ -348,16 +348,20 @@
       <div class="s-block">
         <div class="s-head"><span>Resource Governor</span><span id="govModeTag">AUTO</span></div>
         <div class="form-grid">
-          <div class="field"><label>Preset</label><select class="in" id="inPreset"><option value="auto">auto</option><option value="i7-12500h">i7-12500h</option><option value="i5-9400">i5-9400</option><option value="i3-9100t">i3-9100t</option><option value="linux-server">linux-server</option></select></div>
+          <div class="field"><label>Preset</label><select class="in" id="inPreset" onchange="onPresetSelect()"><option value="auto">auto</option><option value="i7-12500h">i7-12500h</option><option value="i5-9400">i5-9400</option><option value="i3-9100t">i3-9100t</option><option value="linux-server">linux-server</option></select></div>
           <div class="field"><label>Mode</label><select class="in" id="inMode"><option value="auto">auto 闲时吃满</option><option value="half">half 半载</option><option value="fixed">fixed 固定</option></select></div>
           <div class="field"><label>OS priority</label><select class="in" id="inPriority"><option value="low">low</option><option value="below_normal">below_normal</option><option value="normal">normal</option></select></div>
           <div class="field"><label>Max slots</label><input class="in" id="inMax" type="number" min="1" max="32" step="1" /></div>
+          <div class="field"><label>Min slots</label><input class="in" id="inMin" type="number" min="0" max="32" step="1" /></div>
           <div class="field"><label>Yield slots</label><input class="in" id="inYield" type="number" min="0" max="32" step="1" /></div>
           <div class="field"><label>Foreign high %</label><input class="in" id="inForeign" type="number" min="5" max="95" step="1" /></div>
+          <div class="field"><label>Foreign severe %</label><input class="in" id="inForeignSevere" type="number" min="5" max="100" step="1" /></div>
+          <div class="field"><label>Foreign resume %</label><input class="in" id="inForeignResume" type="number" min="1" max="90" step="1" /></div>
           <div class="field wide"><label>Yield processes（逗号分隔）</label><input class="in" id="inYieldProcs" placeholder="game.exe,script.exe" /></div>
         </div>
         <div class="track-grid" id="trackGrid"></div>
         <div class="btn-row">
+          <button class="btn btn-sm btn-accent" onclick="applyPreset()">应用预设</button>
           <button class="btn btn-sm btn-accent" onclick="applyGovernor()">应用资源策略</button>
           <button class="btn btn-sm" onclick="fillGovernorForm(true)">还原当前值</button>
         </div>
@@ -617,8 +621,55 @@ function renderState() {
   fillGovernorForm();
   fillConfigForm(false);
 }
+function governorFieldIds() {
+  return ['inPreset','inMode','inPriority','inMax','inMin','inYield','inForeign','inForeignSevere','inForeignResume','inYieldProcs'];
+}
+function setGovernorInput(id, value, dirty = false) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.value = value;
+  if (dirty) el.dataset.dirty = '1';
+  else delete el.dataset.dirty;
+}
+function syncPresetOptions() {
+  const sel = document.getElementById('inPreset');
+  const presets = stateData.presets || {};
+  const names = Object.keys(presets);
+  if (!sel || !names.length) return;
+  const current = sel.value || stateData.governor?.preset || 'auto';
+  const existing = [...sel.options].map((x) => x.value).join('|');
+  if (existing !== names.join('|')) {
+    sel.innerHTML = '';
+    for (const name of names) {
+      const opt = document.createElement('option');
+      opt.value = name;
+      opt.textContent = name;
+      sel.appendChild(opt);
+    }
+  }
+  sel.value = names.includes(current) ? current : (stateData.governor?.preset || names[0]);
+}
+function syncPresetFields(name) {
+  const preset = (stateData.presets || {})[name];
+  if (!preset) return false;
+  setGovernorInput('inPreset', name, true);
+  setGovernorInput('inMode', preset.resourceMode || 'auto', true);
+  setGovernorInput('inPriority', preset.priority || 'below_normal', true);
+  setGovernorInput('inMax', preset.maxConcurrency ?? 1, true);
+  setGovernorInput('inMin', preset.minConcurrency ?? 0, true);
+  setGovernorInput('inYield', preset.yieldConcurrency ?? 0, true);
+  setGovernorInput('inForeign', preset.foreignHighPct ?? 28, true);
+  setGovernorInput('inForeignSevere', preset.foreignSeverePct ?? 45, true);
+  setGovernorInput('inForeignResume', preset.foreignResumePct ?? 15, true);
+  return true;
+}
+function onPresetSelect() {
+  const name = document.getElementById('inPreset').value;
+  if (syncPresetFields(name)) toast('已载入 ' + name + ' 预设参数，点击“应用预设”生效');
+}
 function fillGovernorForm(force = false) {
   const g = stateData.governor || {};
+  syncPresetOptions();
   const setIdle = (id, value) => {
     const el = document.getElementById(id);
     if (!el) return;
@@ -628,7 +679,7 @@ function fillGovernorForm(force = false) {
   if (!window._govInputBound) {
     window._govInputBound = true;
     const markDirty = (ev) => {
-      if (ev.target && ['inPreset','inMode','inPriority','inMax','inYield','inForeign','inYieldProcs'].includes(ev.target.id)) ev.target.dataset.dirty = '1';
+      if (ev.target && governorFieldIds().includes(ev.target.id)) ev.target.dataset.dirty = '1';
     };
     document.addEventListener('input', markDirty);
     document.addEventListener('change', markDirty);
@@ -637,8 +688,11 @@ function fillGovernorForm(force = false) {
   setIdle('inMode', g.resourceMode || 'auto');
   setIdle('inPriority', g.priority || 'below_normal');
   setIdle('inMax', g.maxConcurrency ?? 1);
+  setIdle('inMin', g.minConcurrency ?? 0);
   setIdle('inYield', g.yieldConcurrency ?? 0);
   setIdle('inForeign', g.thresholds?.foreignHighPct ?? 28);
+  setIdle('inForeignSevere', g.thresholds?.foreignSeverePct ?? 45);
+  setIdle('inForeignResume', g.thresholds?.foreignResumePct ?? 15);
   setIdle('inYieldProcs', (g.yieldProcesses || []).join(','));
   const grid = document.getElementById('trackGrid');
   if (!grid.dataset.bound) {
@@ -710,6 +764,13 @@ async function openLogs() {
   await post('/api/open-logs', {});
   toast('已打开日志目录');
 }
+async function applyPreset() {
+  const preset = document.getElementById('inPreset').value;
+  await post('/api/governor', {preset, applyPresetOnly: true});
+  for (const id of governorFieldIds()) delete document.getElementById(id)?.dataset.dirty;
+  toast('预设 ' + preset + ' 已应用并写入 config.json');
+  await fetchState();
+}
 async function applyGovernor() {
   const tracks = [...document.querySelectorAll('#trackGrid input')].filter(x => x.checked).map(x => x.dataset.track);
   const body = {
@@ -717,14 +778,17 @@ async function applyGovernor() {
     resourceMode: document.getElementById('inMode').value,
     priority: document.getElementById('inPriority').value,
     maxConcurrency: Number(document.getElementById('inMax').value || 1),
+    minConcurrency: Number(document.getElementById('inMin').value || 0),
     yieldConcurrency: Number(document.getElementById('inYield').value || 0),
     foreignHighPct: Number(document.getElementById('inForeign').value || 28),
+    foreignSeverePct: Number(document.getElementById('inForeignSevere').value || 45),
+    foreignResumePct: Number(document.getElementById('inForeignResume').value || 15),
     yieldProcesses: document.getElementById('inYieldProcs').value.split(',').map(x => x.trim()).filter(Boolean),
   };
   await post('/api/governor', body);
   await post('/api/config', {tracks});
   window._tracksDirty = false;
-  for (const id of ['inPreset','inMode','inPriority','inMax','inYield','inForeign','inYieldProcs']) delete document.getElementById(id)?.dataset.dirty;
+  for (const id of governorFieldIds()) delete document.getElementById(id)?.dataset.dirty;
   toast('资源策略已应用并写入 config.json');
   fetchState();
 }

@@ -117,7 +117,26 @@ function Stop-OwnedServer {
     if (-not $script:OwnsServer) { return }
     try {
         if ($script:ServerProc -and -not $script:ServerProc.HasExited) {
-            Write-LauncherLog "INFO" "Stopping owned node process tree pid=$($script:ServerProc.Id)"
+            Write-LauncherLog "INFO" "Requesting graceful node shutdown pid=$($script:ServerProc.Id) port=$($script:HudPort)"
+            try {
+                Invoke-RestMethod -Uri "http://127.0.0.1:$($script:HudPort)/api/shutdown" -Method Post -ContentType "application/json; charset=utf-8" -Body "{}" -TimeoutSec 2 | Out-Null
+            } catch {
+                Write-LauncherException "Graceful shutdown request failed" $_
+            }
+            $deadline = (Get-Date).AddSeconds(5)
+            while ((Get-Date) -lt $deadline) {
+                try { if ($script:ServerProc.HasExited) { break } } catch { break }
+                Start-Sleep -Milliseconds 150
+            }
+            try {
+                if ($script:ServerProc.HasExited) {
+                    Write-LauncherLog "INFO" "Node exited cleanly with code $($script:ServerProc.ExitCode)"
+                    return
+                }
+            } catch {
+                return
+            }
+            Write-LauncherLog "WARN" "Node still alive after 5s graceful shutdown wait; forcing process tree pid=$($script:ServerProc.Id)"
             & taskkill.exe /T /F /PID $script:ServerProc.Id 2>$null | Out-Null
         }
     } catch {

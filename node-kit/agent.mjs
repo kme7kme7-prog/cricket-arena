@@ -11,7 +11,7 @@ import crypto from 'node:crypto';
 import {EventEmitter} from 'node:events';
 import {fileURLToPath} from 'node:url';
 import {postJson, joinUrl, HttpError} from './lib/http.mjs';
-import {ResourceGovernor, hardwarePresets} from './lib/governor.mjs';
+import {ResourceGovernor, hardwarePresets, PRESET_OWNED_KEYS} from './lib/governor.mjs';
 import {FastMatchPool} from './lib/fast-pool.mjs';
 import {Outbox} from './lib/outbox.mjs';
 import {Telemetry, doctorReport, radminAddresses, engineManifestStatus} from './lib/telemetry.mjs';
@@ -297,6 +297,8 @@ export class CricketNodeAgent extends EventEmitter {
     this.revokedReason = null;
     this.enabledTracks = [...config.tracks];
     this.stopping = false;
+    this.shutdownRequested = false;
+    this._stopPromise = null;
     this.heartbeatTimer = null;
     this.sampleTimer = null;
     this.heartbeatInFlight = false;
@@ -674,7 +676,7 @@ export class CricketNodeAgent extends EventEmitter {
   async tryReport(inner) {
     if (!this.nodeId || !this.token || !this.hubOnline) return false;
     try {
-      const body = await this.sendSinglePayload(inner);
+      const body = await this.sendSinglePayload(inner, {timeoutMs: this.stopping ? 800 : 120000});
       return Boolean(body && (body.ok === true || body.duplicate === true || body.ignored === true));
     } catch (error) {
       this.telemetry.lastHubError = String((error && error.message) || error);
@@ -682,12 +684,12 @@ export class CricketNodeAgent extends EventEmitter {
     }
   }
 
-  sendSinglePayload(inner) {
+  sendSinglePayload(inner, {timeoutMs = 120000} = {}) {
     return postJson(joinUrl(this.base, '/api/nodes/result'), {
       nodeId: this.nodeId,
       token: this.token,
       ...inner,
-    }, {timeoutMs: 120000});
+    }, {timeoutMs});
   }
 
   async sendBatchEntries(entries) {
@@ -731,9 +733,12 @@ export class CricketNodeAgent extends EventEmitter {
   }
 
   setPaused(paused) {
-    const wasStopped = this.localState === 'stopped';
-    if (paused) this.localState = 'paused';
-    else if (!wasStopped) this.localState = 'running';
+    if (this.localState === 'stopped') {
+      this.syncPoolConcurrency();
+      this.emitUi('state', this.publicState());
+      return {ok: true, preservedStopped: true, ...this.controlState()};
+    }
+    this.localState = paused ? 'paused' : 'running';
     this.telemetry.note('CONTROL', paused ? '本地暂停接单' : '本地恢复接单', {kind: 'CONTROL'});
     this.syncPoolConcurrency();
     this.emitUi('state', this.publicState());
@@ -763,6 +768,10 @@ export class CricketNodeAgent extends EventEmitter {
     return {ok: true, killed: active ? this.pool.cancelled : 0, ...this.controlState()};
   }
 
+  setStopped(active = true) {
+    return this.emergencyStop(active);
+  }
+
   abortTask(taskId, reason = '手动取消') {
     if (!taskId) return false;
     const pendingIndex = this.pendingTasks.findIndex((x) => x.taskId === taskId);
@@ -782,15 +791,34 @@ export class CricketNodeAgent extends EventEmitter {
       if (body[key] !== undefined) patch[key] = body[key];
     }
     if (body.resourceMode !== undefined || body.mode !== undefined) patch.resourceMode = body.resourceMode || body.mode;
+    if (body.applyPresetOnly !== undefined) patch.applyPresetOnly = Boolean(body.applyPresetOnly);
+    const overrideKeys = Object.keys(patch).filter((key) => key !== 'preset' && key !== 'applyPresetOnly' && patch[key] !== undefined);
+    const applyPresetOnly = patch.applyPresetOnly === true || (patch.preset !== undefined && overrideKeys.length === 0);
+    if (applyPresetOnly) patch.applyPresetOnly = true;
+
+    const oldPriority = this.governor.config.priority;
+    const oldPreset = this.governor.config.preset;
+    const validPreset = patch.preset !== undefined && Boolean(hardwarePresets(os.cpus().length || 1)[patch.preset]);
     this.governor.update(patch);
-    if (patch.priority) this.pool.setPriority(patch.priority);
-    Object.assign(this.rawConfig, patch);
-    if (patch.resourceMode) this.rawConfig.resourceMode = patch.resourceMode;
+    if (this.governor.config.priority !== oldPriority) this.pool.setPriority(this.governor.config.priority);
+    const presetApplied = validPreset && (applyPresetOnly || patch.preset !== oldPreset);
+
+    const persisted = {};
+    if (presetApplied) {
+      persisted.preset = this.governor.config.preset;
+      for (const key of PRESET_OWNED_KEYS) persisted[key] = this.governor.config[key];
+    } else {
+      for (const [key, value] of Object.entries(patch)) {
+        if (key !== 'applyPresetOnly') persisted[key] = value;
+      }
+    }
+    Object.assign(this.rawConfig, persisted);
+    if (persisted.resourceMode) this.rawConfig.mode = persisted.resourceMode;
     this.persistConfig();
     this.syncPoolConcurrency();
     this.telemetry.note('CONTROL', `资源策略更新：${this.governor.mode}/${this.governor.config.priority} · max ${this.governor.config.maxConcurrency}`, {kind: 'CONTROL'});
     this.emitUi('state', this.publicState());
-    return {ok: true, governor: this.governor.state()};
+    return {ok: true, governor: this.governor.state(), applyPresetOnly};
   }
 
   async updateConfig(body = {}, {persist = true, reconnect = false} = {}) {
@@ -883,6 +911,7 @@ export class CricketNodeAgent extends EventEmitter {
       node_name: this.config.name,
       nodeId: this.nodeId,
       preset: governor.preset,
+      presets: hardwarePresets(os.cpus().length || 1),
       coordinator: this.config.coordinator,
       state: this.nodeState(),
       localState: this.localState,
@@ -970,16 +999,42 @@ export class CricketNodeAgent extends EventEmitter {
     }
   }
 
-  async stop() {
-    if (this.stopping) return;
+  requestShutdown({timeoutMs = 3600, exitProcess = true} = {}) {
+    const alreadyShuttingDown = this.shutdownRequested;
+    if (!this.shutdownRequested) {
+      this.shutdownRequested = true;
+      this.telemetry.note('CONTROL', '本地 HUD 请求干净关机：停止领新单，短时间等待在飞收尾', {kind: 'CONTROL'});
+      this.emitUi('state', this.publicState());
+      this.stop({timeoutMs, drain: true}).then(() => {
+        if (exitProcess) process.exit(0);
+      }).catch((error) => {
+        this.log.error('干净关机失败：' + String((error && error.message) || error));
+        if (exitProcess) process.exit(0);
+      });
+    }
+    return {ok: true, shuttingDown: true, alreadyShuttingDown};
+  }
+
+  async stop({timeoutMs = 10000, drain = null, reportWaitMs = 1100} = {}) {
+    if (this._stopPromise) return this._stopPromise;
     this.stopping = true;
-    this.log.info('节点正在停止：等待短时间在飞任务收尾');
-    if (this.heartbeatTimer) clearTimeout(this.heartbeatTimer);
-    if (this.sampleTimer) clearInterval(this.sampleTimer);
-    this.governor.stop();
-    await this.pool.close({drain: this.localState !== 'stopped', timeoutMs: 10000});
-    if (this.uiServer) await this.uiServer.stop().catch(() => {});
-    this.emitUi('state', this.publicState());
+    this._stopPromise = (async () => {
+      this.log.info('节点正在停止：等待短时间在飞任务收尾');
+      if (this.heartbeatTimer) clearTimeout(this.heartbeatTimer);
+      if (this.sampleTimer) clearInterval(this.sampleTimer);
+      this.governor.stop();
+      await this.pool.close({drain: drain === null ? this.localState !== 'stopped' : drain, timeoutMs});
+      const reportPromises = [...this.runningTasks.values()].map((entry) => entry.promise).filter(Boolean);
+      if (reportPromises.length) {
+        await Promise.race([
+          Promise.allSettled(reportPromises),
+          sleep(reportWaitMs),
+        ]);
+      }
+      if (this.uiServer) await this.uiServer.stop().catch(() => {});
+      this.emitUi('state', this.publicState());
+    })();
+    return this._stopPromise;
   }
 }
 

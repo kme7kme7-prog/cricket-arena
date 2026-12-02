@@ -13,6 +13,17 @@ import fs from 'node:fs';
 import {execFile} from 'node:child_process';
 import {EventEmitter} from 'node:events';
 
+export const PRESET_OWNED_KEYS = Object.freeze([
+  'priority',
+  'resourceMode',
+  'maxConcurrency',
+  'minConcurrency',
+  'yieldConcurrency',
+  'foreignHighPct',
+  'foreignSeverePct',
+  'foreignResumePct',
+]);
+
 export const PRIORITY_CONSTANTS = Object.freeze({
   low: os.constants.priority.PRIORITY_LOW,
   below_normal: os.constants.priority.PRIORITY_BELOW_NORMAL,
@@ -198,18 +209,21 @@ export class ResourceGovernor extends EventEmitter {
   update(patch = {}) {
     const oldPriority = this.config.priority;
     const oldMode = this.mode;
-    if (patch.preset && patch.preset !== this.config.preset) {
-      const presets = hardwarePresets(this.logicalCores);
-      if (presets[patch.preset]) Object.assign(this.config, presets[patch.preset]);
+    const presets = hardwarePresets(this.logicalCores);
+    const presetName = patch.preset !== undefined && presets[patch.preset] ? patch.preset : null;
+    const overrideKeys = Object.keys(patch).filter((key) => patch[key] !== undefined && key !== 'preset' && key !== 'applyPresetOnly');
+    const applyPresetOnly = patch.applyPresetOnly === true || (presetName && overrideKeys.length === 0);
+    if (presetName && (applyPresetOnly || presetName !== this.config.preset)) {
+      Object.assign(this.config, presets[presetName]);
     }
     for (const [k, v] of Object.entries(patch)) {
+      if (k === 'preset' || k === 'applyPresetOnly') continue;
+      if (applyPresetOnly) continue;
       if (v !== undefined) this.config[k] = v;
     }
-    if (patch.maxConcurrency !== undefined || patch.minConcurrency !== undefined || patch.yieldConcurrency !== undefined) {
-      this.config.maxConcurrency = clampInt(this.config.maxConcurrency, 1, 32);
-      this.config.minConcurrency = clampInt(this.config.minConcurrency, 0, this.config.maxConcurrency);
-      this.config.yieldConcurrency = clampInt(this.config.yieldConcurrency, 0, this.config.maxConcurrency);
-    }
+    this.config.maxConcurrency = clampInt(this.config.maxConcurrency, 1, 32);
+    this.config.minConcurrency = clampInt(this.config.minConcurrency, 0, this.config.maxConcurrency);
+    this.config.yieldConcurrency = clampInt(this.config.yieldConcurrency, 0, this.config.maxConcurrency);
     this.config.yieldProcesses = normalizeNames(this.config.yieldProcesses);
     this.mode = ['auto', 'half', 'fixed'].includes(this.config.resourceMode) ? this.config.resourceMode : 'auto';
     if (this.mode !== 'auto') this.effectiveConcurrency = Math.min(this.effectiveConcurrency, this.staticCap());
@@ -221,7 +235,7 @@ export class ResourceGovernor extends EventEmitter {
       this._highTicks = 0;
       this._severeTicks = 0;
     }
-    if (patch.priority && patch.priority !== oldPriority) this.priorityResult = applyOsPriority(this.config.priority);
+    if (this.config.priority !== oldPriority) this.priorityResult = applyOsPriority(this.config.priority);
     this.evaluate(1000);
     this.emitChange();
   }
@@ -260,9 +274,9 @@ export class ResourceGovernor extends EventEmitter {
     };
   }
 
-  scanYieldProcesses() {
+  scanYieldProcesses({force = false} = {}) {
     if (!this.config.yieldProcesses.length || this._scanInFlight) return;
-    if (Date.now() - this._lastScanAt < 10000) return;
+    if (!force && Date.now() - this._lastScanAt < 10000) return;
     this._lastScanAt = Date.now();
     this._scanInFlight = true;
     const wanted = new Set(this.config.yieldProcesses);
@@ -275,18 +289,23 @@ export class ResourceGovernor extends EventEmitter {
     };
 
     if (process.platform === 'win32') {
-      execFile('tasklist.exe', ['/FO', 'CSV', '/NH'], {timeout: 2500, windowsHide: true, maxBuffer: 4 << 20}, (error, stdout) => {
-        if (error) {
-          this._scanInFlight = false;
-          return;
+      execFile(
+        'cmd.exe',
+        ['/d', '/s', '/c', 'chcp 65001>nul & tasklist.exe /FO CSV /NH'],
+        {timeout: 2500, windowsHide: true, maxBuffer: 4 << 20, encoding: 'utf8'},
+        (error, stdout) => {
+          if (error) {
+            this._scanInFlight = false;
+            return;
+          }
+          const names = [];
+          for (const line of String(stdout || '').split(/\r?\n/)) {
+            const m = /^"((?:[^"]|"")*)",/.exec(line.trim());
+            if (m) names.push(m[1].replace(/""/g, '"'));
+          }
+          finish(names);
         }
-        const names = [];
-        for (const line of String(stdout || '').split(/\r?\n/)) {
-          const m = /^"([^"]+)"/.exec(line.trim());
-          if (m) names.push(m[1]);
-        }
-        finish(names);
-      });
+      );
       return;
     }
 

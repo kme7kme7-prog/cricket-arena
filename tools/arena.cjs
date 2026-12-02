@@ -48,6 +48,7 @@ const ffaArena = require('./ffa-arena.cjs');
 const nodesApi = require('./nodes.cjs');
 const gamesApi = require('./games-api.cjs');
 const {writeFileAtomicSync} = require('./atomic-file.cjs');
+const {duelMapForSeed, generateFallbackGrid} = require(path.join(__dirname, '..', 'node-kit', 'lib', 'duel-map-gen.cjs'));
 
 const ROOT = path.join(__dirname, '..');
 const WEB = path.join(ROOT, 'web');
@@ -563,7 +564,7 @@ async function playDuel({rules = 'standard', blue, red, seed, maxTurns = 1800}) 
   if (!map) {
     // Deterministic fallback: derive a symmetric map from the seed so a fresh
     // seed still produces a legal, balanced board.
-    map = {seed, grid: fallbackGrid(null, seed)};
+    map = {seed, grid: duelMapForSeed(seed, maps)};
   }
 
   const state = core.createGame(map.grid);
@@ -652,33 +653,7 @@ async function playDuel({rules = 'standard', blue, red, seed, maxTurns = 1800}) 
 // A symmetric fallback board: two generals on opposite corners, a ring of
 // neutral cities, and mirrored mountains. Deterministic from the seed.
 function fallbackGrid(size, seed) {
-  const n = Number.isInteger(size) && size >= 8 && size <= 26 ? size : 15;
-  const rnd = mulberry32((Number(seed) || 1) >>> 0);
-  const grid = Array.from({length: n}, () => new Array(n).fill(0));
-  grid[1][1] = 1;
-  grid[n - 2][n - 2] = 2;
-  const mid = Math.floor(n / 2);
-  for (const [r, c] of [[mid, 2], [2, mid], [n - 3, mid], [mid, n - 3]]) grid[r][c] = 40 + Math.floor(rnd() * 20);
-  for (let i = 0; i < Math.floor(n * n * 0.18); i++) {
-    const r = Math.floor(rnd() * n);
-    const c = Math.floor(rnd() * n);
-    if (r <= 1 && c <= 1) continue;
-    if (r >= n - 2 && c >= n - 2) continue;
-    if (grid[r][c] !== 0) continue;
-    grid[r][c] = -2;
-    grid[n - 1 - r][n - 1 - c] = -2;
-  }
-  return grid;
-}
-
-function mulberry32(a) {
-  return function () {
-    a |= 0;
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
+  return generateFallbackGrid(seed);
 }
 
 module.exports = {playDuel, loadRoster, fallbackGrid, computeElo, BotRunner, ENGINE, sha256};

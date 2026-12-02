@@ -4,6 +4,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const crypto = require('node:crypto');
 
 let counter = 0;
 
@@ -20,7 +21,7 @@ function retryableRename(error) {
   return error && ['EPERM', 'EBUSY', 'EACCES'].includes(error.code);
 }
 
-function renameSyncRetry(src, dest, {retries = 5, baseDelayMs = 25} = {}) {
+function renameSyncRetry(src, dest, {retries = 24, baseDelayMs = 8} = {}) {
   let last = null;
   for (let attempt = 0; attempt <= retries; attempt++) {
     try {
@@ -29,15 +30,16 @@ function renameSyncRetry(src, dest, {retries = 5, baseDelayMs = 25} = {}) {
     } catch (error) {
       last = error;
       if (!retryableRename(error) || attempt === retries) break;
-      sleepSync(baseDelayMs * (attempt + 1));
+      const linear = Math.min(80, baseDelayMs * (attempt + 1));
+      sleepSync(linear + crypto.randomInt(0, 17));
     }
   }
   throw last;
 }
 
-function writeFileAtomicSync(file, data, {encoding = 'utf8', retries = 5, baseDelayMs = 25} = {}) {
+function writeFileAtomicSync(file, data, {encoding = 'utf8', retries = 24, baseDelayMs = 8} = {}) {
   fs.mkdirSync(path.dirname(file), {recursive: true});
-  const tmp = file + '.tmp-' + process.pid + '-' + Date.now().toString(36) + '-' + (counter++).toString(36);
+  const tmp = file + '.tmp-' + process.pid + '-' + Date.now().toString(36) + '-' + (counter++).toString(36) + '-' + crypto.randomUUID();
   try {
     fs.writeFileSync(tmp, data, encoding);
     renameSyncRetry(tmp, file, {retries, baseDelayMs});

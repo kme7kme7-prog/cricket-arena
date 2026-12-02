@@ -10,6 +10,18 @@ import net from 'node:net';
 import {spawn, execFile} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
+import {Worker} from 'node:worker_threads';
+import {createRequire} from 'node:module';
+import {ResourceGovernor} from '../node-kit/lib/governor.mjs';
+
+const require = createRequire(import.meta.url);
+const {
+  analyzeDuelGrid,
+  duelMapForSeed,
+  generatedGridValid,
+  gridHash,
+  sizeForSeed,
+} = require('../node-kit/lib/duel-map-gen.cjs');
 
 const execFileP = promisify(execFile);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -284,6 +296,140 @@ async function extractZip(zip, dest) {
     await execFileP('unzip', ['-q', zip, '-d', dest], {timeout: 20000});
   }
 }
+function duelMapPoolRegression() {
+  const curatedRows = JSON.parse(fs.readFileSync(path.join(ROOT, 'node-kit', 'engines', 'duel', 'maps.json'), 'utf8')).maps || [];
+  const curatedSeeds = new Set(curatedRows.map((m) => m.seed));
+  const hashes = new Map();
+  const repeatMismatches = [];
+  const disconnected = [];
+  const invalidSpawns = [];
+  const asymmetric = [];
+  const cityAsymmetric = [];
+  const wrongSize = [];
+  const distanceBad = [];
+  const invalidFallback = [];
+  const curatedInvalid = [];
+  const sizeCounts = {};
+  for (let seed = 12000; seed < 13000; seed++) {
+    const grid = duelMapForSeed(seed, curatedRows);
+    const analysis = analyzeDuelGrid(grid);
+    const hash = gridHash(grid);
+    if (hashes.has(hash)) repeatMismatches.push({seed, other: hashes.get(hash), type: 'duplicate-hash'});
+    hashes.set(hash, seed);
+    if (gridHash(duelMapForSeed(seed, curatedRows)) !== hash) repeatMismatches.push({seed, type: 'nondeterministic'});
+    sizeCounts[grid.length] = (sizeCounts[grid.length] || 0) + 1;
+    const curated = curatedSeeds.has(seed);
+    if (!analysis.connected) disconnected.push(seed);
+    if (!analysis.validSpawns) invalidSpawns.push(seed);
+    if (curated) {
+      if (!analysis.connected || !analysis.validSpawns) curatedInvalid.push(seed);
+      continue;
+    }
+    if (!generatedGridValid(grid)) invalidFallback.push(seed);
+    if (!analysis.symmetric) asymmetric.push(seed);
+    if (analysis.cityMismatches) cityAsymmetric.push(seed);
+    if (grid.length !== sizeForSeed(seed)) wrongSize.push(seed);
+    if (!analysis.distanceOk) distanceBad.push(seed);
+  }
+  return {
+    total: 1000,
+    distinctHashes: hashes.size,
+    sizeCounts,
+    disconnected,
+    invalidSpawns,
+    asymmetric,
+    cityAsymmetric,
+    wrongSize,
+    distanceBad,
+    invalidFallback,
+    curatedInvalid,
+    repeatMismatches,
+  };
+}
+
+async function atomicWriteStressRegression() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cricket-atomic-stress-'));
+  const target = path.join(dir, 'shared-state.json');
+  const modulePath = path.join(ROOT, 'tools', 'atomic-file.cjs');
+  const workerCount = 20;
+  const writesPerWorker = 20;
+  const workerSource = `
+const {parentPort, workerData} = require('node:worker_threads');
+const {writeFileAtomicSync} = require(workerData.modulePath);
+try {
+  for (let i = 0; i < workerData.writes; i++) {
+    writeFileAtomicSync(workerData.target, JSON.stringify({workerId: workerData.workerId, writeIndex: i, at: Date.now(), pad: 'x'}) + '\\n');
+  }
+  parentPort.postMessage({ok: true});
+} catch (error) {
+  parentPort.postMessage({ok: false, error: String((error && (error.stack || error.message)) || error)});
+}
+`;
+  try {
+    const jobs = [];
+    for (let workerId = 0; workerId < workerCount; workerId++) {
+      jobs.push(new Promise((resolve) => {
+        let settled = false;
+        const finish = (row) => {
+          if (settled) return;
+          settled = true;
+          resolve(row);
+        };
+        const worker = new Worker(workerSource, {eval: true, workerData: {workerId, writes: writesPerWorker, target, modulePath}});
+        worker.once('message', (msg) => finish({workerId, ok: Boolean(msg && msg.ok), error: msg && msg.error}));
+        worker.once('error', (error) => finish({workerId, ok: false, error: String((error && error.message) || error)}));
+        worker.once('exit', (code) => finish({workerId, ok: false, error: 'worker exited before result, code ' + code}));
+      }));
+    }
+    const results = await Promise.all(jobs);
+    const errors = results.filter((x) => !x.ok);
+    let finalJson = null;
+    let parseError = null;
+    try { finalJson = JSON.parse(fs.readFileSync(target, 'utf8')); } catch (error) { parseError = String((error && error.message) || error); }
+    const leftoverTmp = fs.readdirSync(dir).filter((name) => name.includes('.tmp'));
+    return {
+      workers: workerCount,
+      writesPerWorker,
+      attemptedWrites: workerCount * writesPerWorker,
+      successfulWorkers: results.length - errors.length,
+      errors,
+      validFinalJson: Boolean(finalJson && Number.isInteger(finalJson.workerId) && Number.isInteger(finalJson.writeIndex)),
+      parseError,
+      leftoverTmp,
+    };
+  } finally {
+    try { fs.rmSync(dir, {recursive: true, force: true}); } catch {}
+  }
+}
+
+async function unicodeYieldRegression() {
+  if (process.platform !== 'win32') return {skipped: true, platform: process.platform, matched: []};
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cricket-unicode-yield-'));
+  const exeName = '\u6d4b\u8bd5\u6e38\u620f.exe';
+  const exe = path.join(dir, exeName);
+  fs.copyFileSync(process.execPath, exe);
+  const child = spawn(exe, ['-e', 'setInterval(()=>{},1000)'], {stdio: 'ignore', windowsHide: true});
+  let governor = null;
+  try {
+    await sleep(400);
+    governor = new ResourceGovernor({preset: 'i7-12500h', priority: 'normal', yieldProcesses: [exeName]});
+    governor.scanYieldProcesses({force: true});
+    let matched = [];
+    for (let n = 0; n < 40; n++) {
+      await sleep(100);
+      matched = governor.metrics.matchedYieldProcesses || [];
+      if (matched.length) break;
+      if (n > 4) governor.scanYieldProcesses({force: true});
+    }
+    return {skipped: false, exeName, matched, wanted: exeName.replace(/\.exe$/i, '').toLowerCase()};
+  } finally {
+    if (governor) governor.stop();
+    try { child.kill(); } catch {}
+    await sleep(150);
+    try { fs.rmSync(dir, {recursive: true, force: true}); } catch {}
+  }
+}
+
 async function runTest(name, fn) {
   console.log('\n=== ' + name + ' ===');
   const started = Date.now();
@@ -297,6 +443,45 @@ async function runTest(name, fn) {
     check(false, name + '.fatal', 'test threw', detail.split('\n').slice(0, 5).join(' | '));
     console.log('=== ' + name + ' failed in ' + (Date.now() - started) + 'ms ===');
   }
+}
+
+async function T0() {
+  const out = {};
+  const maps = duelMapPoolRegression();
+  out.duelMaps = {
+    total: maps.total,
+    distinctHashes: maps.distinctHashes,
+    sizeCounts: maps.sizeCounts,
+    failures: {
+      disconnected: maps.disconnected.length,
+      invalidSpawns: maps.invalidSpawns.length,
+      asymmetric: maps.asymmetric.length,
+      cityAsymmetric: maps.cityAsymmetric.length,
+      wrongSize: maps.wrongSize.length,
+      distanceBad: maps.distanceBad.length,
+      invalidFallback: maps.invalidFallback.length,
+      curatedInvalid: maps.curatedInvalid.length,
+      repeatMismatches: maps.repeatMismatches.length,
+    },
+  };
+  check(maps.disconnected.length === 0, 'T0.duelMaps.connected', 'all 1000 seeds in 12000..12999 have one connected passable region', {count: maps.disconnected.length, sample: maps.disconnected.slice(0, 8)});
+  check(maps.invalidSpawns.length === 0, 'T0.duelMaps.validSpawns', 'all 1000 seeds have valid two-exit generals', {count: maps.invalidSpawns.length, sample: maps.invalidSpawns.slice(0, 8)});
+  check(maps.asymmetric.length === 0 && maps.cityAsymmetric.length === 0, 'T0.duelMaps.rotationalSymmetry', 'all fallback boards have exact 180-degree terrain and neutral-city army symmetry', {asymmetric: maps.asymmetric.length, cityAsymmetric: maps.cityAsymmetric.length, sample: [...maps.asymmetric, ...maps.cityAsymmetric].slice(0, 8)});
+  check(maps.wrongSize.length === 0 && maps.distanceBad.length === 0 && maps.invalidFallback.length === 0, 'T0.duelMaps.generatedInvariants', 'all fallback boards cycle official sizes and satisfy distance/connectivity invariants', {wrongSize: maps.wrongSize.length, distanceBad: maps.distanceBad.length, invalidFallback: maps.invalidFallback.length});
+  check(maps.distinctHashes === 1000 && maps.repeatMismatches.length === 0, 'T0.duelMaps.distinct deterministic hashes', 'all 1000 seeds produce 1000 distinct deterministic board hashes', {distinctHashes: maps.distinctHashes, repeatMismatches: maps.repeatMismatches.slice(0, 4)});
+  check(maps.curatedInvalid.length === 0, 'T0.duelMaps.curatedPlayable', 'curated seeds 12010..12012 remain connected with valid spawns', {curatedInvalid: maps.curatedInvalid});
+
+  const atomic = await atomicWriteStressRegression();
+  out.atomicStress = {...atomic, errors: atomic.errors.slice(0, 4), leftoverTmp: atomic.leftoverTmp.slice(0, 8)};
+  check(atomic.errors.length === 0 && atomic.successfulWorkers === atomic.workers, 'T0.atomicFile.concurrentWorkers', '20 workers complete 20 same-target atomic writes each with zero errors', {attemptedWrites: atomic.attemptedWrites, successfulWorkers: atomic.successfulWorkers, errors: atomic.errors.slice(0, 3)});
+  check(atomic.validFinalJson, 'T0.atomicFile.validJson', 'final same-target file is valid JSON after 400 concurrent writes', {parseError: atomic.parseError});
+  check(atomic.leftoverTmp.length === 0, 'T0.atomicFile.noTempLeftovers', 'no .tmp files remain after concurrent atomic writes', {leftoverTmp: atomic.leftoverTmp.slice(0, 8)});
+
+  const unicode = await unicodeYieldRegression();
+  out.unicodeYield = unicode;
+  if (unicode.skipped) check(true, 'T0.unicodeYield.skipped', 'Unicode Windows process-yield regression skipped on non-Windows', unicode);
+  else check(unicode.matched.includes(unicode.wanted), 'T0.unicodeYield.chineseProcessName', 'governor scanner matches a running Chinese-named executable on Windows', unicode);
+  return out;
 }
 
 async function T1() {
@@ -697,14 +882,133 @@ async function T5() {
   return out;
 }
 
+async function T6() {
+  const out = {};
+  let direct = null;
+  let control = null;
+  const startStandalone = async (label) => {
+    const dir = path.join(tempRoot, label);
+    fs.mkdirSync(dir, {recursive: true});
+    const uiPort = await freePort();
+    const configFile = path.join(dir, 'config.json');
+    writeJsonAtomic(configFile, {
+      coordinator: 'http://127.0.0.1:9',
+      name: label,
+      preset: 'i3-9100t',
+      uiPort,
+      stateFile: path.join(dir, '.node-state.json'),
+      queueFile: path.join(dir, '.node-queue.json'),
+      logFile: path.join(dir, 'node.log'),
+      outboxDir: path.join(dir, 'outbox'),
+    });
+    const proc = new Proc(label, process.execPath, [path.join(ROOT, 'node-kit', 'agent.mjs'), '--ui', '--ui-port', String(uiPort), '--config', configFile], {cwd: path.join(ROOT, 'node-kit')});
+    const api = 'http://127.0.0.1:' + uiPort;
+    const firstState = await waitFor(label + ' local HUD state', async () => {
+      const r = await getJson(api + '/api/state', {timeoutMs: 1000}).catch(() => null);
+      return r && r.status === 200 ? r.json : null;
+    }, {timeoutMs: 10000, intervalMs: 120});
+    return {label, dir, uiPort, api, configFile, proc, firstState};
+  };
+  const stateOf = async (worker) => {
+    const r = await getJson(worker.api + '/api/state', {timeoutMs: 1500});
+    assertOrThrow(r.status === 200, 'standalone worker state HTTP ' + r.status);
+    return r.json;
+  };
+  const exitedCleanly = async (worker) => {
+    await waitFor(worker.label + ' clean process exit', async () => worker.proc.exit || null, {timeoutMs: 5000, intervalMs: 100, quiet: true});
+    return worker.proc.exit;
+  };
+
+  try {
+    direct = await startStandalone('t6-direct-shutdown');
+    let st = direct.firstState;
+    out.initialPreset = {preset: st.governor.preset, maxConcurrency: st.governor.maxConcurrency};
+    check(st.governor.preset === 'i3-9100t' && st.governor.maxConcurrency === 3, 'T6.preset.initialI3', 'standalone i3-9100t node starts with maxConcurrency 3', out.initialPreset);
+    check(st.presets && st.presets['i7-12500h'] && st.presets['i7-12500h'].maxConcurrency === 10 && st.presets['i3-9100t'].maxConcurrency === 3, 'T6.preset.stateMap', '/api/state exposes canonical MACHINE_PRESETS-derived preset map', {presets: Object.keys(st.presets || {}), i7: st.presets && st.presets['i7-12500h']});
+
+    let resp = await postJson(direct.api + '/api/governor', {preset: 'i7-12500h', applyPresetOnly: true});
+    st = await stateOf(direct);
+    let cfg = readJson(direct.configFile);
+    out.i7HotApply = {
+      status: resp.status,
+      applyPresetOnly: resp.json && resp.json.applyPresetOnly,
+      governor: {
+        preset: st.governor.preset,
+        maxConcurrency: st.governor.maxConcurrency,
+        yieldConcurrency: st.governor.yieldConcurrency,
+        priority: st.governor.priority,
+        foreignHighPct: st.governor.thresholds.foreignHighPct,
+        foreignSeverePct: st.governor.thresholds.foreignSeverePct,
+        foreignResumePct: st.governor.thresholds.foreignResumePct,
+      },
+      config: {
+        preset: cfg.preset,
+        maxConcurrency: cfg.maxConcurrency,
+        yieldConcurrency: cfg.yieldConcurrency,
+        priority: cfg.priority,
+        foreignHighPct: cfg.foreignHighPct,
+        foreignSeverePct: cfg.foreignSeverePct,
+        foreignResumePct: cfg.foreignResumePct,
+      },
+    };
+    check(resp.status === 200 && st.governor.maxConcurrency === 10 && st.governor.yieldConcurrency === 0 && st.governor.priority === 'low' && st.governor.thresholds.foreignHighPct === 25, 'T6.preset.hotI7Memory', 'hot switch to i7-12500h applies exact in-memory preset parameters', out.i7HotApply);
+    check(cfg.maxConcurrency === 10 && cfg.yieldConcurrency === 0 && cfg.priority === 'low' && cfg.foreignHighPct === 25 && cfg.foreignSeverePct === 45 && cfg.foreignResumePct === 15, 'T6.preset.hotI7Persisted', 'hot switch to i7-12500h persists exact parameters to config.json', out.i7HotApply.config);
+
+    resp = await postJson(direct.api + '/api/governor', {preset: 'i3-9100t', applyPresetOnly: true});
+    st = await stateOf(direct);
+    cfg = readJson(direct.configFile);
+    out.i3HotApply = {status: resp.status, memory: {preset: st.governor.preset, maxConcurrency: st.governor.maxConcurrency}, config: {preset: cfg.preset, maxConcurrency: cfg.maxConcurrency}};
+    check(st.governor.preset === 'i3-9100t' && st.governor.maxConcurrency === 3 && cfg.maxConcurrency === 3, 'T6.preset.hotI3RoundTrip', 'hot switch back to i3-9100t restores maxConcurrency 3 in memory and config.json', out.i3HotApply);
+
+    await postJson(direct.api + '/api/stop', {active: true});
+    const latchRows = [];
+    for (const row of [
+      ['pause', '/api/pause', {paused: true}],
+      ['resume', '/api/resume', {}],
+    ]) {
+      await postJson(direct.api + row[1], row[2]);
+      const cur = await stateOf(direct);
+      latchRows.push({action: row[0], localState: cur.localState, preservedStopped: cur.control && cur.control.localState});
+    }
+    out.stoppedLatch = latchRows;
+    check(latchRows.every((x) => x.localState === 'stopped'), 'T6.stoppedLatch.pauseResumeNoop', 'setPaused(true/false) is a no-op while emergency STOPPED is latched', latchRows);
+    await postJson(direct.api + '/api/stop', {active: false});
+    st = await stateOf(direct);
+    check(st.localState === 'running', 'T6.stoppedLatch.explicitClear', 'explicit /api/stop active:false clears the emergency STOPPED latch', {localState: st.localState});
+
+    const shutdown = await postJson(direct.api + '/api/shutdown', {});
+    out.directShutdown = {status: shutdown.status, body: shutdown.json};
+    check(shutdown.status === 200 && shutdown.json && shutdown.json.ok === true && shutdown.json.shuttingDown === true, 'T6.shutdown.endpointResponse', 'POST /api/shutdown immediately returns ok/shuttingDown', out.directShutdown);
+    const directExit = await exitedCleanly(direct);
+    out.directShutdown.exit = directExit;
+    check(directExit && directExit.code === 0, 'T6.shutdown.cleanExit', 'POST /api/shutdown closes HUD/pool and exits process with code 0 within 5s', directExit);
+
+    control = await startStandalone('t6-control-shutdown');
+    const controlShutdown = await postJson(control.api + '/api/control', {action: 'shutdown'});
+    out.controlShutdown = {status: controlShutdown.status, body: controlShutdown.json};
+    check(controlShutdown.status === 200 && controlShutdown.json && controlShutdown.json.ok === true && controlShutdown.json.shuttingDown === true, 'T6.shutdown.controlActionResponse', 'POST /api/control action:shutdown immediately returns ok/shuttingDown', out.controlShutdown);
+    const controlExit = await exitedCleanly(control);
+    out.controlShutdown.exit = controlExit;
+    check(controlExit && controlExit.code === 0, 'T6.shutdown.controlCleanExit', 'action:shutdown closes HUD/pool and exits process with code 0 within 5s', controlExit);
+  } finally {
+    await stopWorker(direct, true);
+    await stopWorker(control, true);
+    out.directLog = direct && direct.proc.logs();
+    out.controlLog = control && control.proc.logs();
+  }
+  return out;
+}
+
 async function main() {
   console.log('cricket distributed-nodes torture test');
   console.log('tempRoot=' + tempRoot);
+  if (selected('T0')) await runTest('T0', T0);
   if (selected('T1')) await runTest('T1', T1);
   if (selected('T2')) await runTest('T2', T2);
   if (selected('T3')) await runTest('T3', T3);
   if (selected('T4')) await runTest('T4', T4);
   if (selected('T5')) await runTest('T5', T5);
+  if (selected('T6')) await runTest('T6', T6);
 
   evidence.finishedAt = nowIso();
   evidence.passCount = checks.filter((x) => x.ok).length;
