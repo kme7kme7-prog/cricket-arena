@@ -1,48 +1,95 @@
-// 蛐蛐场计算节点主程序。
+// Cricket Arena 分布式计算节点 v2.1。
 //
-//   node agent.mjs                     读 ./config.json（没有就读 config.example.json）
-//   node agent.mjs --config ../x.json  指定配置文件
-//   node agent.mjs --once              只领一轮任务、跑完、退出（自检用）
-//   node agent.mjs --dry-run           只注册+心跳，不跑对局（验证连通性）
-//
-// 工作方式：注册拿到 nodeId + token → 周期性心跳（心跳同时领取任务）→
-// 并发跑领到的对局 → 逐个回报结果 → 下一个心跳。
-//
-// 三条不能破的性质：
-//   1. 断开不丢任务。任务在协调器上只是"租约"；节点死了租约过期，任务自动
-//      回到队列，别的节点能领。节点这边把在飞任务记在本地 queue.json，重启后
-//      继续带上，协调器据此续租或收回。
-//   2. 同一个 taskId 只算一次。协调器去重；节点拿到 duplicate:true 就把本地
-//      记录删掉，不再重试。
-//   3. 不伪造。跑失败就报 ok:false 并带原因，不编一局假对局充数。
-//
-// 零依赖：只用 Node 22 内置能力，不需要 npm install。
+// 主线程只做注册/心跳/派单/补交/本地 HUD；所有对局都在 fast-pool 的常驻
+// worker 里同步执行。心跳计时器与对局执行完全解耦，主服掉线时在飞对局继续，
+// 完成后原子写入 outbox/，中心恢复后批量补交。
 
 import fs from 'node:fs';
 import path from 'node:path';
-import {fileURLToPath} from 'node:url';
 import os from 'node:os';
+import crypto from 'node:crypto';
+import {EventEmitter} from 'node:events';
+import {fileURLToPath} from 'node:url';
 import {postJson, joinUrl, HttpError} from './lib/http.mjs';
-import {playDuelTask} from './lib/duel.mjs';
-import {playFfaTask} from './lib/ffa.mjs';
+import {ResourceGovernor, hardwarePresets} from './lib/governor.mjs';
+import {FastMatchPool} from './lib/fast-pool.mjs';
+import {Outbox} from './lib/outbox.mjs';
+import {Telemetry, doctorReport, radminAddresses, engineManifestStatus} from './lib/telemetry.mjs';
+import {LocalUiServer} from './lib/local-ui.mjs';
+import {normalizeTrack} from './lib/direct-match.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const AGENT_VERSION = 'node-kit/1.0.0';
+const AGENT_VERSION = 'node-kit/2.1.0';
+const ALL_TRACKS = ['duel-standard', 'duel-supply', 'ffa', 'tank-brawl', 'maze-duel', 'maze-ffa'];
+const TRACK_ALIASES = {standard: 'duel-standard', supply: 'duel-supply', ffa: 'ffa'};
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // ---------------------------------------------------------------- config
 
 function parseArgs(argv) {
-  const out = {config: null, once: false, dryRun: false, verbose: false};
-  for (let i = 0; i < argv.length; i++) {
+  const out = {config: null, once: false, dryRun: false, verbose: false, ui: false, headless: false, help: false};
+  let i = 0;
+  const take = (name) => {
+    out[name] = argv[++i] ?? '';
+  };
+  for (i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '--once') out.once = true;
     else if (arg === '--dry-run') out.dryRun = true;
     else if (arg === '--verbose' || arg === '-v') out.verbose = true;
-    else if (arg === '--config' || arg === '-c') out.config = argv[++i] || null;
-    else if (arg.startsWith('--config=')) out.config = arg.slice('--config='.length);
+    else if (arg === '--ui') out.ui = true;
+    else if (arg === '--headless') out.headless = true;
     else if (arg === '--help' || arg === '-h') out.help = true;
+    else if (arg === '--config' || arg === '-c') take('config');
+    else if (arg === '--ui-port') take('uiPort');
+    else if (arg === '--coordinator') take('coordinator');
+    else if (arg === '--secret') take('secret');
+    else if (arg === '--name') take('name');
+    else if (arg === '--preset') take('preset');
+    else if (arg === '--mode') take('mode');
+    else if (arg === '--priority') take('priority');
+    else if (arg === '--concurrency') take('concurrency');
+    else if (arg === '--tracks') take('tracks');
+    else if (arg.startsWith('--config=')) out.config = arg.slice('--config='.length);
+    else if (arg.startsWith('--ui-port=')) out.uiPort = arg.slice('--ui-port='.length);
+    else if (arg.startsWith('--coordinator=')) out.coordinator = arg.slice('--coordinator='.length);
+    else if (arg.startsWith('--secret=')) out.secret = arg.slice('--secret='.length);
+    else if (arg.startsWith('--name=')) out.name = arg.slice('--name='.length);
+    else if (arg.startsWith('--preset=')) out.preset = arg.slice('--preset='.length);
+    else if (arg.startsWith('--mode=')) out.mode = arg.slice('--mode='.length);
+    else if (arg.startsWith('--priority=')) out.priority = arg.slice('--priority='.length);
+    else if (arg.startsWith('--concurrency=')) out.concurrency = arg.slice('--concurrency='.length);
+    else if (arg.startsWith('--tracks=')) out.tracks = arg.slice('--tracks='.length);
+    else throw new Error('未知参数：' + arg);
   }
   return out;
+}
+
+function normalizeTracks(value) {
+  const raw = Array.isArray(value) ? value : String(value || '').split(',');
+  const out = [];
+  for (const item of raw) {
+    const key = String(item || '').trim();
+    if (!key) continue;
+    const track = TRACK_ALIASES[key] || key;
+    if (ALL_TRACKS.includes(track) && !out.includes(track)) out.push(track);
+  }
+  return out.length ? out : [...ALL_TRACKS];
+}
+
+function readJsonSafe(file, fallback = null) {
+  try {
+    if (fs.existsSync(file)) return JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch {}
+  return fallback;
+}
+
+function writeJsonAtomic(file, value) {
+  fs.mkdirSync(path.dirname(file), {recursive: true});
+  const tmp = file + '.tmp-' + process.pid;
+  fs.writeFileSync(tmp, JSON.stringify(value, null, 2) + '\n', 'utf8');
+  fs.renameSync(tmp, file);
 }
 
 function readConfig(explicit) {
@@ -57,46 +104,113 @@ function readConfig(explicit) {
     } catch (error) {
       throw new Error('配置文件不是合法 JSON：' + file + '\n' + String(error.message || error));
     }
-    return {file, config: normalize(raw, file)};
+    return {file, raw, config: normalizeConfig(raw, file)};
   }
-  throw new Error(
-    '找不到配置：' + candidates.join(' 或 ') + '\n把 config.example.json 复制成 config.json，改 coordinator 再跑。'
-  );
+  throw new Error('找不到配置：' + candidates.join(' 或 '));
 }
 
-function normalize(raw, file) {
-  const coordinator = String(raw.coordinator || '').trim();
-  if (!coordinator) throw new Error('配置缺 coordinator（协调器地址，如 http://127.0.0.1:8100）：' + file);
-  if (!/^https?:\/\//i.test(coordinator)) {
-    throw new Error('coordinator 必须写成 http://主机:端口：' + coordinator);
-  }
+function env(name) {
+  return process.env[name] === undefined ? undefined : process.env[name];
+}
+
+function normalizeConfig(raw, file) {
+  // 优先级：命令行（稍后覆盖） > 环境变量 > config.json > preset 默认。
+  const coordinator = String(env('CRICKET_NODE_COORDINATOR') || raw.coordinator || '').trim();
+  if (!coordinator) throw new Error('配置缺 coordinator：' + file);
+  if (!/^https?:\/\//i.test(coordinator)) throw new Error('coordinator 必须是 http(s):// 地址：' + coordinator);
+  const preset = env('CRICKET_NODE_PRESET') || raw.preset || 'auto';
+  const presets = hardwarePresets(os.cpus().length || 1);
+  const p = presets[preset] || presets.auto;
+  const envConcurrency = Number.parseInt(env('CRICKET_NODE_CONCURRENCY') || '', 10);
+  const maxConcurrency = Number.isInteger(envConcurrency)
+    ? envConcurrency
+    : Number.isInteger(raw.maxConcurrency)
+      ? raw.maxConcurrency
+      : Number.isInteger(raw.concurrency)
+        ? raw.concurrency
+        : p.maxConcurrency;
+  const envMode = env('CRICKET_NODE_MODE');
+  const envPriority = env('CRICKET_NODE_PRIORITY');
   return {
     coordinator,
-    name: String(raw.name || os.hostname() || '计算节点').trim().slice(0, 80),
-    concurrency: Number.isInteger(raw.concurrency) ? Math.max(1, Math.min(16, raw.concurrency)) : 1,
-    // 可选：协调器设了 CRICKET_NODE_SECRET 时要填同一个口令
-    secret: typeof raw.secret === 'string' ? raw.secret : '',
-    // 可选：token 持久化文件，跨重启保持同一个节点身份
+    name: String(env('CRICKET_NODE_NAME') || raw.name || os.hostname() || 'cricket-node').trim().slice(0, 80),
+    secret: env('CRICKET_NODE_SECRET') !== undefined ? String(env('CRICKET_NODE_SECRET')) : (typeof raw.secret === 'string' ? raw.secret : ''),
+    preset,
+    resourceMode: envMode || raw.resourceMode || raw.mode || p.resourceMode || 'auto',
+    priority: envPriority || raw.priority || p.priority || 'below_normal',
+    maxConcurrency,
+    minConcurrency: Number.isInteger(raw.minConcurrency) ? raw.minConcurrency : p.minConcurrency,
+    yieldConcurrency: Number.isInteger(raw.yieldConcurrency) ? raw.yieldConcurrency : p.yieldConcurrency,
+    foreignHighPct: Number.isFinite(raw.foreignHighPct) ? raw.foreignHighPct : p.foreignHighPct,
+    foreignSeverePct: Number.isFinite(raw.foreignSeverePct) ? raw.foreignSeverePct : p.foreignSeverePct,
+    foreignResumePct: Number.isFinite(raw.foreignResumePct) ? raw.foreignResumePct : p.foreignResumePct,
+    targetCpuHigh: Number.isFinite(raw.targetCpuHigh) ? raw.targetCpuHigh : undefined,
+    targetCpuLow: Number.isFinite(raw.targetCpuLow) ? raw.targetCpuLow : undefined,
+    yieldProcesses: Array.isArray(raw.yieldProcesses) ? raw.yieldProcesses : [],
+    quietHours: Array.isArray(raw.quietHours) ? raw.quietHours : [],
+    tracks: normalizeTracks(raw.tracks || env('CRICKET_NODE_TRACKS') || ALL_TRACKS),
+    uiPort: Number.isInteger(raw.uiPort) ? raw.uiPort : 18810,
     stateFile: raw.stateFile ? path.resolve(HERE, raw.stateFile) : path.join(HERE, '.node-state.json'),
     queueFile: raw.queueFile ? path.resolve(HERE, raw.queueFile) : path.join(HERE, '.node-queue.json'),
-    logFile: raw.logFile ? path.resolve(HERE, raw.logFile) : path.join(HERE, 'node.log'),
-    // 本地最多同时跑几局；再小的机器也至少 1
-    maxLocalParallel: Number.isInteger(raw.maxLocalParallel) ? Math.max(1, Math.min(16, raw.maxLocalParallel)) : undefined,
+    logFile: raw.logFile ? path.resolve(HERE, raw.logFile) : (process.env.CRICKET_NODE_LOG ? path.resolve(process.env.CRICKET_NODE_LOG) : path.join(HERE, 'node.log')),
+    outboxDir: raw.outboxDir ? path.resolve(HERE, raw.outboxDir) : path.join(HERE, 'outbox'),
+    memoryMb: Number.isInteger(raw.memoryMb) ? Math.max(128, Math.min(2048, raw.memoryMb)) : 512,
   };
 }
 
+function applyCliOverrides(config, raw, opts) {
+  const merged = {...config};
+  const cliRaw = {...raw};
+  const pairs = [
+    ['coordinator', env('CRICKET_COORDINATOR') ?? opts.coordinator],
+    ['secret', env('CRICKET_NODE_SECRET') ?? opts.secret],
+    ['name', env('CRICKET_NODE_NAME') ?? opts.name],
+    ['preset', env('CRICKET_NODE_PRESET') ?? opts.preset],
+    ['resourceMode', env('CRICKET_NODE_MODE') ?? opts.mode],
+    ['priority', env('CRICKET_NODE_PRIORITY') ?? opts.priority],
+  ];
+  for (const [key, value] of pairs) {
+    if (value !== undefined && value !== '') {
+      merged[key] = String(value);
+      cliRaw[key] = String(value);
+    }
+  }
+  const conc = env('CRICKET_NODE_CONCURRENCY') ?? opts.concurrency;
+  if (conc !== undefined && conc !== '') {
+    merged.maxConcurrency = Math.max(1, Math.min(32, Math.round(Number(conc) || 1)));
+    cliRaw.maxConcurrency = merged.maxConcurrency;
+  }
+  const tracks = env('CRICKET_NODE_TRACKS') ?? opts.tracks;
+  if (tracks) {
+    merged.tracks = normalizeTracks(tracks);
+    cliRaw.tracks = merged.tracks;
+  }
+  const uiPort = env('CRICKET_NODE_UI_PORT') ?? opts.uiPort;
+  if (uiPort !== undefined && uiPort !== '') {
+    merged.uiPort = Math.max(0, Math.min(65535, Math.round(Number(uiPort) || 0)));
+    cliRaw.uiPort = merged.uiPort;
+  }
+  if (opts.preset || env('CRICKET_NODE_PRESET')) {
+    const presets = hardwarePresets(os.cpus().length || 1);
+    const p = presets[merged.preset];
+    if (p) {
+      for (const key of ['priority', 'resourceMode', 'maxConcurrency', 'minConcurrency', 'yieldConcurrency', 'foreignHighPct', 'foreignSeverePct', 'foreignResumePct']) {
+        if (opts.priority && key === 'priority') continue;
+        if ((opts.concurrency || env('CRICKET_NODE_CONCURRENCY')) && key === 'maxConcurrency') continue;
+        merged[key] = p[key];
+      }
+    }
+  }
+  return {config: merged, raw: cliRaw};
+}
+
 // ---------------------------------------------------------------- log
-//
-// 同时写控制台和文件。文件按天滚动，超过 5 MB 就转成 .1，不会把一个日志
-// 写成一个几百 MB 的文件。
 
 class Log {
   constructor(file, verbose) {
     this.file = file;
     this.verbose = verbose;
-    try {
-      fs.mkdirSync(path.dirname(file), {recursive: true});
-    } catch {}
+    try { fs.mkdirSync(path.dirname(file), {recursive: true}); } catch {}
   }
 
   rotateIfNeeded() {
@@ -108,322 +222,760 @@ class Log {
 
   write(level, message) {
     const line = '[' + new Date().toISOString() + '] ' + level + ' ' + message;
-    if (level !== 'DEBUG' || this.verbose) {
-      const stream = level === 'ERROR' ? process.stderr : process.stdout;
-      stream.write(line + '\n');
-    }
+    if (level !== 'DEBUG' || this.verbose) (level === 'ERROR' ? process.stderr : process.stdout).write(line + '\n');
     try {
       this.rotateIfNeeded();
       fs.appendFileSync(this.file, line + '\n', 'utf8');
     } catch {}
   }
 
-  info(msg) {
-    this.write('INFO ', msg);
-  }
-  warn(msg) {
-    this.write('WARN ', msg);
-  }
-  error(msg) {
-    this.write('ERROR', msg);
-  }
-  debug(msg) {
-    this.write('DEBUG', msg);
-  }
-}
-
-// ---------------------------------------------------------------- state
-
-function readJsonSafe(file, fallback) {
-  if (!fs.existsSync(file)) return fallback;
-  try {
-    return JSON.parse(fs.readFileSync(file, 'utf8'));
-  } catch {
-    return fallback;
-  }
-}
-
-function writeJsonSafe(file, value) {
-  const tmp = file + '.next';
-  fs.writeFileSync(tmp, JSON.stringify(value, null, 2) + '\n', 'utf8');
-  fs.renameSync(tmp, file);
+  info(msg) { this.write('INFO ', msg); }
+  warn(msg) { this.write('WARN ', msg); }
+  error(msg) { this.write('ERROR', msg); }
+  debug(msg) { this.write('DEBUG', msg); }
 }
 
 // ---------------------------------------------------------------- agent
 
-class Agent {
-  constructor(config, log, opts) {
+function taskMetaFor(task) {
+  if (task.taskMeta && typeof task.taskMeta === 'object') return {...task.taskMeta, taskId: task.taskId};
+  const sources = Array.isArray(task.sources) ? task.sources : [];
+  return {
+    taskId: task.taskId,
+    track: normalizeTrack(task),
+    game: task.game || (normalizeTrack(task).startsWith('maze') ? 'maze' : normalizeTrack(task) === 'tank-brawl' ? 'tanks' : 'generals'),
+    mode: task.mode || normalizeTrack(task),
+    seed: task.seed,
+    maxTurns: task.maxTurns,
+    rounds: task.rounds,
+    rotation: task.rotation || 0,
+    seats: Array.isArray(task.seats) ? task.seats : sources.map((s) => s.id || s.name),
+    seatNames: Array.isArray(task.seatNames) ? task.seatNames : sources.map((s) => s.name || s.id),
+    sourceHashes: sources.map((s) => s.sha256 || null),
+  };
+}
+
+function summarizeTask(task) {
+  return {
+    taskId: task.taskId,
+    track: normalizeTrack(task),
+    game: task.game,
+    mode: task.mode,
+    seed: task.seed,
+    seats: task.seats || (Array.isArray(task.sources) ? task.sources.map((s) => s.id || s.name) : []),
+  };
+}
+
+export class CricketNodeAgent extends EventEmitter {
+  constructor({config, rawConfig, configFile, opts, log}) {
+    super();
     this.config = config;
-    this.log = log;
+    this.rawConfig = rawConfig || {...config};
+    this.configFile = configFile;
     this.opts = opts;
+    this.log = log;
     this.nodeId = null;
     this.token = null;
-    this.inflight = new Map(); // taskId -> 本轮正在跑的任务
-    this.doneLocally = new Set(); // 本进程已回报成功的 taskId
-    this.stopping = false;
     this.heartbeatMs = 3000;
-    this.backoff = 1000;
-    this.registered = false;
+    this.backoffMs = 2000;
+    this.hubOnline = false;
+    this.everConnected = false;
+    this.localState = 'running'; // running / paused / stopped
+    this.draining = false;
+    this.remoteControl = {desiredState: 'running', concurrencyOverride: null, tracksOverride: null};
+    this.enabledTracks = [...config.tracks];
+    this.stopping = false;
+    this.heartbeatTimer = null;
+    this.sampleTimer = null;
+    this.heartbeatInFlight = false;
+    this.firstHeartbeatDone = false;
+    this.pendingTasks = [];
+    this.runningTasks = new Map();
+    this.flushing = false;
+    this.uiServer = null;
+
+    this.telemetry = new Telemetry();
+    this.outbox = new Outbox(config.outboxDir);
+    this.governor = new ResourceGovernor({
+      preset: config.preset,
+      resourceMode: config.resourceMode,
+      priority: config.priority,
+      maxConcurrency: config.maxConcurrency,
+      minConcurrency: config.minConcurrency,
+      yieldConcurrency: config.yieldConcurrency,
+      foreignHighPct: config.foreignHighPct,
+      foreignSeverePct: config.foreignSeverePct,
+      foreignResumePct: config.foreignResumePct,
+      targetCpuHigh: config.targetCpuHigh,
+      targetCpuLow: config.targetCpuLow,
+      yieldProcesses: config.yieldProcesses,
+      quietHours: config.quietHours,
+    });
+    this.baseMaxConcurrency = this.governor.config.maxConcurrency;
+    this.pool = new FastMatchPool({priority: config.priority, concurrency: this.governor.effectiveConcurrency, memoryMb: config.memoryMb});
+
+    this.governor.on('concurrency', () => this.syncPoolConcurrency());
+    this.pool.on('worker-spawn', (x) => this.emitUi('slots', {type: 'worker-spawn', ...x}));
+    this.pool.on('worker-ready', (x) => this.emitUi('slots', {type: 'worker-ready', ...x}));
+    this.pool.on('task-start', ({task, workerId, startedAt}) => {
+      this.telemetry.note('MATCH', `开始 ${task.taskId} · ${normalizeTrack(task)} · slot ${workerId}`, {kind: 'MATCH'});
+      this.emitUi('task-start', {task: summarizeTask(task), workerId, startedAt});
+    });
+    this.telemetry.on('feed', (ev) => this.emitUi('feed', ev));
   }
 
   get base() {
     return this.config.coordinator;
   }
 
-  // -- 身份持久化：重启后还是同一台机器，不清零统计，也不重复注册 -------
+  emitUi(type, data) {
+    this.emit('ui-event', {type, data, at: new Date().toISOString()});
+  }
+
   loadIdentity() {
     const saved = readJsonSafe(this.config.stateFile, null);
-    if (!saved || typeof saved !== 'object') return;
-    if (typeof saved.nodeId === 'string' && typeof saved.token === 'string') {
+    if (saved && typeof saved.nodeId === 'string' && typeof saved.token === 'string') {
       this.nodeId = saved.nodeId;
       this.token = saved.token;
-      this.log.info('沿用上次的节点身份 ' + this.nodeId + '（若协调器已重置会自动重新注册）');
-    }
-    if (Array.isArray(saved.doneLocally)) {
-      for (const id of saved.doneLocally.slice(-200)) this.doneLocally.add(id);
+      this.log.info('沿用上次的节点身份 ' + this.nodeId);
     }
   }
 
   saveIdentity() {
     try {
-      writeJsonSafe(this.config.stateFile, {
+      writeJsonAtomic(this.config.stateFile, {
         nodeId: this.nodeId,
         token: this.token,
-        doneLocally: [...this.doneLocally].slice(-200),
+        coordinator: this.config.coordinator,
         updatedAt: new Date().toISOString(),
       });
     } catch (error) {
-      this.log.warn('身份无法写入 ' + this.config.stateFile + '：' + String(error.message || error));
+      this.log.warn('身份无法写入：' + String((error && error.message) || error));
     }
   }
 
-  // -- 注册（首次或 token 失效时） ---------------------------------------
-  async register() {
-    const payload = {
+  resetIdentity() {
+    this.nodeId = null;
+    this.token = null;
+    try { fs.rmSync(this.config.stateFile, {force: true}); } catch {}
+  }
+
+  radminIp() {
+    const hit = radminAddresses().find((x) => x.radmin);
+    return hit ? hit.address : null;
+  }
+
+  telemetrySnapshot() {
+    return this.telemetry.snapshot({
+      governor: this.governor.state(),
+      pool: this.pool.stats(),
+      outboxCount: this.outbox.count(),
+      agentState: {
+        localState: this.localState,
+        hubState: this.hubOnline ? 'online' : 'offline',
+        nodeState: this.nodeState(),
+      },
+    });
+  }
+
+  nodeState() {
+    if (this.stopping || this.localState === 'stopped') return 'STOPPED';
+    if (this.draining || this.remoteControl.desiredState === 'drain') return 'DRAINING';
+    if (this.localState === 'paused' || this.remoteControl.desiredState === 'paused' || this.remoteControl.desiredState === 'stopped') return 'PAUSED';
+    if (this.flushing) return 'FLUSHING';
+    if (!this.hubOnline) return this.everConnected ? 'STANDBY' : 'CONNECTING';
+    return 'ONLINE';
+  }
+
+  acceptingWork() {
+    if (this.stopping || this.opts.dryRun) return false;
+    if (this.localState !== 'running' || this.draining) return false;
+    if (['paused', 'stopped', 'drain'].includes(this.remoteControl.desiredState)) return false;
+    if (!this.hubOnline) return false;
+    return this.governor.effectiveConcurrency > 0;
+  }
+
+  syncPoolConcurrency() {
+    const remoteCap = Number.isInteger(this.remoteControl.concurrencyOverride)
+      ? Math.max(0, Math.min(32, this.remoteControl.concurrencyOverride))
+      : null;
+    const governorCap = this.governor.effectiveConcurrency;
+    const cap = remoteCap === null ? governorCap : Math.min(governorCap, remoteCap);
+    this.pool.setConcurrency(this.acceptingWork() ? cap : 0);
+    this.pumpPendingTasks();
+    this.emitUi('control', this.controlState());
+  }
+
+  controlState() {
+    return {
+      nodeState: this.nodeState(),
+      localState: this.localState,
+      draining: this.draining,
+      remote: {...this.remoteControl},
+      acceptingWork: this.acceptingWork(),
+    };
+  }
+
+  heartbeatPayload() {
+    const t = this.telemetrySnapshot();
+    const pool = this.pool.stats();
+    const gov = this.governor.state();
+    return {
+      nodeId: this.nodeId,
+      token: this.token,
       name: this.config.name,
-      concurrency: this.config.concurrency,
+      concurrency: Math.max(0, Math.min(32, t.effectiveConcurrency)),
       version: AGENT_VERSION,
       platform: process.platform + '/' + process.arch,
       node: process.version,
+      inflight: [...this.runningTasks.keys()],
+      activeTasks: pool.activeTasks,
+      activeTaskCount: pool.active,
+      supportedTracks: [...ALL_TRACKS],
+      enabledTracks: [...this.enabledTracks],
+      effectiveConcurrency: t.effectiveConcurrency,
+      maxConcurrency: gov.maxConcurrency,
+      governorState: gov.governorState,
+      resourceMode: gov.resourceMode,
+      priority: gov.priority,
+      yieldReason: gov.yieldReason,
+      cpuPct: t.cpuPct,
+      selfCpuPct: t.selfCpuPct,
+      foreignCpuPct: t.foreignCpuPct,
+      memUsedMb: t.memUsedMb,
+      memTotalMb: t.memTotalMb,
+      outboxCount: this.outbox.count(),
+      localState: this.localState,
+      nodeState: this.nodeState(),
+      radminIp: this.radminIp(),
+      matchesPerMin: t.matchesPerMin,
+      avgMatchMs: t.avgMatchMs,
+      preset: gov.preset,
+      uptimeSec: t.uptimeSec,
+    };
+  }
+
+  async register() {
+    const payload = {
+      name: this.config.name,
+      concurrency: Math.max(1, Math.min(16, this.governor.config.maxConcurrency)),
+      version: AGENT_VERSION,
+      platform: process.platform + '/' + process.arch,
+      node: process.version,
+      supportedTracks: [...ALL_TRACKS],
+      enabledTracks: [...this.enabledTracks],
+      preset: this.governor.config.preset,
+      priority: this.governor.config.priority,
+      resourceMode: this.governor.mode,
+      radminIp: this.radminIp(),
     };
     if (this.config.secret) payload.secret = this.config.secret;
     if (this.nodeId && this.token) {
       payload.nodeId = this.nodeId;
       payload.token = this.token;
     }
-
     const body = await postJson(joinUrl(this.base, '/api/nodes/register'), payload, {timeoutMs: 15000});
     if (!body || typeof body.nodeId !== 'string' || typeof body.token !== 'string') {
-      throw new Error('注册响应缺少 nodeId/token：' + JSON.stringify(body).slice(0, 200));
+      throw new Error('注册响应缺少 nodeId/token');
     }
     this.nodeId = body.nodeId;
     this.token = body.token;
     this.heartbeatMs = Number.isInteger(body.heartbeatMs) ? Math.max(1000, body.heartbeatMs) : 3000;
-    this.registered = true;
     this.saveIdentity();
-    this.log.info(
-      '注册成功 · 节点 ' + this.nodeId + ' · 名称 ' + this.config.name +
-        ' · 并发 ' + this.config.concurrency +
-        (body.reconnected ? ' · 重连' : '') +
-        ' · 队列里还有 ' + (body.queue ?? 0) + ' 个任务'
-    );
+    this.log.info(`注册成功 · ${this.nodeId} · ${this.config.name} · ${body.reconnected ? '重连' : '新注册'}`);
+    this.telemetry.note('HUB', `注册成功 ${this.nodeId}`, {kind: 'HUB'});
     return body;
   }
 
-  // 401 说明协调器那边不认识我们了（状态被清空/节点被移除）：丢掉旧身份重注册。
-  resetIdentity() {
-    this.nodeId = null;
-    this.token = null;
-    this.registered = false;
-    try {
-      fs.rmSync(this.config.stateFile, {force: true});
-    } catch {}
+  scheduleHeartbeat(delayMs) {
+    if (this.stopping) return;
+    if (this.heartbeatTimer) clearTimeout(this.heartbeatTimer);
+    this.heartbeatTimer = setTimeout(() => {
+      this.heartbeatCycle().catch((error) => {
+        this.log.error('心跳循环异常：' + String((error && error.stack) || error));
+        this.scheduleHeartbeat(this.backoffMs);
+      });
+    }, Math.max(100, delayMs));
   }
 
-  // -- 一次心跳：报在飞任务、领新任务 -------------------------------------
-  async heartbeat() {
-    const payload = {
-      nodeId: this.nodeId,
-      token: this.token,
-      name: this.config.name,
-      concurrency: this.config.concurrency,
-      version: AGENT_VERSION,
-      inflight: [...this.inflight.keys()],
-    };
-    const body = await postJson(joinUrl(this.base, '/api/nodes/heartbeat'), payload, {timeoutMs: 15000});
-    if (Number.isInteger(body.heartbeatMs)) this.heartbeatMs = Math.max(1000, body.heartbeatMs);
-
-    // 协调器说"这些任务别跑了"（租约转给别人，或者已经算过）
-    for (const taskId of Array.isArray(body.cancel) ? body.cancel : []) {
-      const running = this.inflight.get(taskId);
-      if (running) {
-        this.log.warn('协调器收回任务 ' + taskId + '（已超时或被转派），中断本地计算');
-        running.cancelled = true;
-      }
-    }
-    return Array.isArray(body.tasks) ? body.tasks : [];
-  }
-
-  // -- 跑一局并回报 -------------------------------------------------------
-  async runTask(task) {
+  async heartbeatCycle() {
+    if (this.stopping || this.heartbeatInFlight) return;
+    this.heartbeatInFlight = true;
+    let nextDelay = this.heartbeatMs;
     const started = Date.now();
-    const entry = {task, cancelled: false, startedAt: started};
-    this.inflight.set(task.taskId, entry);
-    this.log.info(
-      '领到任务 ' + task.taskId + ' · ' + task.mode + ' · 种子 ' + task.seed +
-        ' · ' + (Array.isArray(task.seats) ? task.seats.join(' vs ') : '?') +
-        ' · 上限 ' + task.maxTurns + ' 回合'
-    );
-
-    let result = null;
-    let failure = null;
     try {
-      if (entry.cancelled) throw new Error('已被协调器收回，未开跑');
-      if (!Array.isArray(task.sources) || !task.sources.length) {
-        throw new Error('任务没有带选手源码包');
-      }
-      for (const source of task.sources) {
-        if (!source || typeof source.code !== 'string' || !source.code.length) {
-          throw new Error('选手源码包不完整：' + (source && source.id));
-        }
-      }
-      result =
-        task.mode === 'ffa'
-          ? await playFfaTask(task, {log: (m) => this.log.debug(m)})
-          : await playDuelTask(task, {log: (m) => this.log.debug(m)});
-    } catch (error) {
-      failure = String((error && error.message) || error);
-      this.log.error('任务 ' + task.taskId + ' 执行失败：' + failure);
-    }
+      if (!this.nodeId || !this.token) await this.register();
+      const payload = this.heartbeatPayload();
+      const body = await postJson(joinUrl(this.base, '/api/nodes/heartbeat'), payload, {timeoutMs: 15000});
+      const rtt = Date.now() - started;
+      const wasOffline = !this.hubOnline;
+      this.hubOnline = true;
+      this.everConnected = true;
+      this.backoffMs = 2000;
+      this.telemetry.lastHubRttMs = rtt;
+      this.telemetry.lastHubError = null;
+      if (Number.isInteger(body.heartbeatMs)) this.heartbeatMs = Math.max(1000, body.heartbeatMs);
+      nextDelay = this.heartbeatMs;
 
-    // 被收回的任务不回报结果：协调器已经把它派给别人了，这里再报会撞上
-    // 那份结果；直接丢掉本地记录，让下一个心跳重新同步。
-    if (entry.cancelled) {
-      this.inflight.delete(task.taskId);
-      this.log.warn('任务 ' + task.taskId + ' 已中断，不回报结果');
+      this.handleHubControl(body.control || {});
+      for (const taskId of Array.isArray(body.cancel) ? body.cancel : []) this.abortTask(taskId, '协调器收回');
+
+      // 中心刚恢复时先补交 outbox，再领新工作；补交通常很快，而匹配在 worker 里并行跑。
+      if ((wasOffline || this.outbox.count()) && this.nodeState() !== 'STOPPED') await this.flushOutbox({manual: false});
+
+      const tasks = Array.isArray(body.tasks) ? body.tasks : [];
+      if (tasks.length) {
+        this.log.info('中心下发 ' + tasks.length + ' 个任务');
+        for (const task of tasks) this.enqueueTask(task);
+      }
+      this.syncPoolConcurrency();
+      this.emitUi('hub', {online: true, rttMs: rtt, queue: body.queue ?? null});
+      this.firstHeartbeatDone = true;
+    } catch (error) {
+      const detail = error instanceof HttpError ? error.message : String((error && error.message) || error);
+      if (error instanceof HttpError && error.status === 401) {
+        this.log.warn('节点身份失效，重新注册：' + detail);
+        this.resetIdentity();
+        nextDelay = 1000;
+      } else if (error instanceof HttpError && error.status === 403) {
+        this.log.error('注册被拒绝：' + detail);
+        this.hubOnline = false;
+        nextDelay = 15000;
+      } else {
+        this.hubOnline = false;
+        this.telemetry.lastHubError = detail;
+        this.telemetry.note('HUB', '中心离线/不可达，进入 STANDBY：' + detail, {status: 'error', kind: 'HUB'});
+        this.log.warn('与协调器通信失败：' + detail + ' · ' + Math.round(this.backoffMs / 1000) + ' 秒后重试');
+        nextDelay = this.backoffMs;
+        this.backoffMs = Math.min(this.backoffMs * 2, 15000);
+      }
+      this.emitUi('hub', {online: false, error: detail});
+    } finally {
+      this.heartbeatInFlight = false;
+      if (!this.stopping) this.scheduleHeartbeat(nextDelay);
+      this.emitUi('state', this.publicState());
+      this.maybeFinishOnce();
+    }
+  }
+
+  handleHubControl(control) {
+    if (!control || typeof control !== 'object') return;
+    if (typeof control.desiredState === 'string') this.remoteControl.desiredState = control.desiredState;
+    if (Number.isInteger(control.concurrencyOverride)) {
+      this.remoteControl.concurrencyOverride = control.concurrencyOverride;
+      this.governor.update({maxConcurrency: control.concurrencyOverride});
+    } else if (control.concurrencyOverride === null && this.remoteControl.concurrencyOverride !== null) {
+      this.remoteControl.concurrencyOverride = null;
+      this.governor.update({maxConcurrency: this.baseMaxConcurrency});
+    }
+    if (Array.isArray(control.tracksOverride)) {
+      this.remoteControl.tracksOverride = control.tracksOverride;
+      this.enabledTracks = normalizeTracks(control.tracksOverride);
+    }
+  }
+
+  enqueueTask(task) {
+    if (!task || typeof task.taskId !== 'string') return;
+    const track = normalizeTrack(task);
+    if (!this.enabledTracks.includes(track)) {
+      this.log.warn('赛道 ' + track + ' 未启用，任务 ' + task.taskId + ' 留在中心租约内等待回收');
       return;
     }
+    if (this.runningTasks.has(task.taskId) || this.pendingTasks.some((x) => x.taskId === task.taskId)) return;
+    this.pendingTasks.push(task);
+    this.pumpPendingTasks();
+  }
 
-    const elapsed = Date.now() - started;
-    const payload = failure
-      ? {nodeId: this.nodeId, token: this.token, taskId: task.taskId, ok: false, error: failure}
-      : {nodeId: this.nodeId, token: this.token, taskId: task.taskId, ok: true, result};
+  pumpPendingTasks() {
+    if (!this.acceptingWork()) return;
+    while (this.pendingTasks.length && this.pool.activeCount + this.pool.queuedCount < this.pool.desiredConcurrency) {
+      const task = this.pendingTasks.shift();
+      this.executeTask(task);
+    }
+  }
 
-    try {
-      const body = await postJson(joinUrl(this.base, '/api/nodes/result'), payload, {
-        timeoutMs: 120000, // 回放可能 20 MB 上下，给足上传时间
+  executeTask(task) {
+    if (this.runningTasks.has(task.taskId)) return;
+    const entry = {task, startedAt: Date.now()};
+    this.runningTasks.set(task.taskId, entry);
+    entry.promise = this.pool.submit(task)
+      .then((outcome) => this.finishTask(task, outcome))
+      .catch((error) => {
+        const outcome = error && error.outcome
+          ? error.outcome
+          : {taskId: task.taskId, ok: false, error: String((error && error.message) || error), elapsedMs: 0};
+        return this.finishTask(task, outcome);
+      })
+      .finally(() => {
+        this.runningTasks.delete(task.taskId);
+        this.pumpPendingTasks();
+        this.maybeFinishOnce();
       });
-      if (failure) {
-        this.log.info('已回报失败 ' + task.taskId + '（' + failure.slice(0, 80) + '）');
-      } else if (body && body.duplicate) {
-        this.log.info('任务 ' + task.taskId + ' 结果已存在，去重跳过（matchId ' + body.matchId + '）');
-      } else if (body && body.ok) {
-        this.log.info(
-          '回报成功 ' + task.taskId + ' · ' + result.result +
-            ' · ' + (result.turns ?? '?') + ' 回合 · ' + elapsed + ' ms · 存档 ' + body.matchId
-        );
-      } else {
-        this.log.error('回报被拒 ' + task.taskId + '：' + JSON.stringify(body).slice(0, 200));
-      }
-      if (body && body.ok) {
-        this.doneLocally.add(task.taskId);
-        this.saveIdentity();
-      }
+    entry.promise.catch(() => {});
+  }
+
+  async finishTask(task, outcome) {
+    const meta = taskMetaFor(task);
+    this.telemetry.recordOutcome(outcome, {...task, track: normalizeTrack(task)});
+    if (outcome.ok) {
+      this.log.info(`完成 ${task.taskId} · ${normalizeTrack(task)} · ${outcome.elapsedMs}ms`);
+    } else {
+      this.log.warn(`失败 ${task.taskId} · ${String(outcome.error || '').slice(0, 120)}`);
+    }
+
+    const inner = {
+      taskId: task.taskId,
+      ok: Boolean(outcome.ok),
+      result: outcome.ok ? outcome.result : null,
+      error: outcome.ok ? null : String(outcome.error || '任务执行失败').slice(0, 1200),
+      taskMeta: meta,
+    };
+    const reported = await this.tryReport(inner);
+    if (!reported) {
+      const file = this.outbox.save({
+        taskId: task.taskId,
+        ok: inner.ok,
+        result: inner.result,
+        error: inner.error,
+        taskMeta: meta,
+        summary: {...summarizeTask(task), elapsedMs: outcome.elapsedMs},
+      });
+      this.log.warn('结果已写入离线补交队列：' + path.basename(file));
+      this.telemetry.note('OUTBOX', `已暂存 ${task.taskId}，等待中心恢复后补交`, {status: 'warn', kind: 'OUTBOX'});
+    }
+    this.emitUi('outbox', {count: this.outbox.count()});
+  }
+
+  async tryReport(inner) {
+    if (!this.nodeId || !this.token || !this.hubOnline) return false;
+    try {
+      const body = await this.sendSinglePayload(inner);
+      return Boolean(body && (body.ok === true || body.duplicate === true || body.ignored === true));
     } catch (error) {
-      // 回报失败：任务留在本地记录里，下次心跳把 taskId 带上。
-      // 协调器若已把任务转给别人，会回 cancel；若租约还在，就还是我们的。
-      const detail = error instanceof HttpError ? error.message : String((error && error.message) || error);
-      this.log.error('回报失败 ' + task.taskId + '：' + detail + '（任务保留，下次心跳重试）');
-      return; // 注意：不删 inflight，让下一次心跳带上它
+      this.telemetry.lastHubError = String((error && error.message) || error);
+      return false;
     }
-    this.inflight.delete(task.taskId);
   }
 
-  // -- 主循环 -------------------------------------------------------------
-  async loop() {
-    this.stopping = false;
-    let roundsWithoutWork = 0;
+  sendSinglePayload(inner) {
+    return postJson(joinUrl(this.base, '/api/nodes/result'), {
+      nodeId: this.nodeId,
+      token: this.token,
+      ...inner,
+    }, {timeoutMs: 120000});
+  }
 
-    while (!this.stopping) {
+  async sendBatchEntries(entries) {
+    return postJson(joinUrl(this.base, '/api/nodes/results/batch'), {
+      nodeId: this.nodeId,
+      token: this.token,
+      items: entries.map((entry) => entry.payload),
+    }, {timeoutMs: 120000});
+  }
+
+  async sendSingleEntry(entry) {
+    return this.sendSinglePayload(entry.payload);
+  }
+
+  async flushOutbox({manual = false} = {}) {
+    if (this.flushing) return {ok: true, alreadyRunning: true, remaining: this.outbox.count()};
+    if (!this.nodeId || !this.token) return {ok: false, error: '尚未注册', remaining: this.outbox.count()};
+    const count = this.outbox.count();
+    if (!count) return {ok: true, uploaded: 0, remaining: 0};
+    this.flushing = true;
+    this.emitUi('state', this.publicState());
+    if (manual) this.telemetry.note('OUTBOX', `手动补交 ${count} 条结果`, {kind: 'OUTBOX'});
+    try {
+      const stats = await this.outbox.flush(
+        (entries) => this.sendBatchEntries(entries),
+        (entry) => this.sendSingleEntry(entry)
+      );
+      this.telemetry.lastFlush = {...stats, at: new Date().toISOString()};
+      if (stats.uploaded) {
+        this.log.info(`离线补交完成：上传/确认 ${stats.uploaded} 条，剩余 ${stats.remaining}`);
+        this.telemetry.note('OUTBOX', `补交 ${stats.uploaded} 条，剩余 ${stats.remaining}`, {kind: 'OUTBOX'});
+      }
+      return {ok: stats.remaining === 0, ...stats};
+    } catch (error) {
+      return {ok: false, error: String((error && error.message) || error), remaining: this.outbox.count()};
+    } finally {
+      this.flushing = false;
+      this.emitUi('outbox', {count: this.outbox.count()});
+      this.emitUi('state', this.publicState());
+    }
+  }
+
+  setPaused(paused) {
+    this.localState = paused ? 'paused' : 'running';
+    if (!paused && this.localState !== 'stopped') this.localState = 'running';
+    this.telemetry.note('CONTROL', paused ? '本地暂停接单' : '本地恢复接单', {kind: 'CONTROL'});
+    this.syncPoolConcurrency();
+    this.emitUi('state', this.publicState());
+    return {ok: true, ...this.controlState()};
+  }
+
+  setDraining(active) {
+    this.draining = Boolean(active);
+    this.telemetry.note('CONTROL', this.draining ? '进入 DRAINING：不再领新单，在飞自然完成' : '退出 DRAINING', {kind: 'CONTROL'});
+    this.syncPoolConcurrency();
+    this.emitUi('state', this.publicState());
+    return {ok: true, ...this.controlState()};
+  }
+
+  emergencyStop(active = true) {
+    if (active) {
+      this.localState = 'stopped';
+      const killed = this.pool.killAllInflight('本地急停');
+      this.pendingTasks = [];
+      this.telemetry.note('CONTROL', `本地急停，终止 ${killed} 个在飞槽位`, {status: 'error', kind: 'CONTROL'});
+    } else {
+      this.localState = 'running';
+      this.telemetry.note('CONTROL', '解除本地急停', {kind: 'CONTROL'});
+    }
+    this.syncPoolConcurrency();
+    this.emitUi('state', this.publicState());
+    return {ok: true, killed: active ? this.pool.cancelled : 0, ...this.controlState()};
+  }
+
+  abortTask(taskId, reason = '手动取消') {
+    if (!taskId) return false;
+    const pendingIndex = this.pendingTasks.findIndex((x) => x.taskId === taskId);
+    if (pendingIndex >= 0) {
+      this.pendingTasks.splice(pendingIndex, 1);
+      this.telemetry.note('CONTROL', `${reason}：${taskId}（尚未开跑）`, {status: 'warn', kind: 'CONTROL'});
+      return true;
+    }
+    const ok = this.pool.abortTask(taskId);
+    if (ok) this.telemetry.note('CONTROL', `${reason}：${taskId}`, {status: 'warn', kind: 'CONTROL'});
+    return ok;
+  }
+
+  updateGovernor(body = {}) {
+    const patch = {};
+    for (const key of ['preset', 'priority', 'maxConcurrency', 'minConcurrency', 'yieldConcurrency', 'foreignHighPct', 'foreignSeverePct', 'foreignResumePct', 'targetCpuHigh', 'targetCpuLow', 'yieldProcesses', 'quietHours']) {
+      if (body[key] !== undefined) patch[key] = body[key];
+    }
+    if (body.resourceMode !== undefined || body.mode !== undefined) patch.resourceMode = body.resourceMode || body.mode;
+    this.governor.update(patch);
+    if (patch.priority) this.pool.setPriority(patch.priority);
+    Object.assign(this.rawConfig, patch);
+    if (patch.resourceMode) this.rawConfig.resourceMode = patch.resourceMode;
+    this.persistConfig();
+    this.syncPoolConcurrency();
+    this.telemetry.note('CONTROL', `资源策略更新：${this.governor.mode}/${this.governor.config.priority} · max ${this.governor.config.maxConcurrency}`, {kind: 'CONTROL'});
+    this.emitUi('state', this.publicState());
+    return {ok: true, governor: this.governor.state()};
+  }
+
+  async updateConfig(body = {}, {persist = true, reconnect = false} = {}) {
+    const beforeCoordinator = this.config.coordinator;
+    for (const key of ['coordinator', 'name', 'preset']) {
+      if (body[key] !== undefined && body[key] !== '') {
+        this.config[key] = String(body[key]).trim();
+        this.rawConfig[key] = this.config[key];
+      }
+    }
+    if (body.secret !== undefined && body.secret !== '') {
+      this.config.secret = String(body.secret);
+      this.rawConfig.secret = this.config.secret;
+    }
+    if (body.tracks !== undefined) {
+      this.enabledTracks = normalizeTracks(body.tracks);
+      this.config.tracks = [...this.enabledTracks];
+      this.rawConfig.tracks = [...this.enabledTracks];
+    }
+    if (body.uiPort !== undefined) {
+      this.config.uiPort = Math.max(0, Math.min(65535, Number(body.uiPort) || 0));
+      this.rawConfig.uiPort = this.config.uiPort;
+    }
+    if (persist) this.persistConfig();
+    if (reconnect && beforeCoordinator !== this.config.coordinator) this.resetIdentity();
+    if (reconnect) await this.reconnectNow();
+    this.emitUi('state', this.publicState());
+    return {ok: true, reconnect: Boolean(reconnect), coordinator: this.config.coordinator};
+  }
+
+  persistConfig() {
+    const target = path.basename(this.configFile) === 'config.example.json'
+      ? path.join(HERE, 'config.json')
+      : this.configFile;
+    const clean = {...this.rawConfig};
+    delete clean.stateFile;
+    delete clean.queueFile;
+    delete clean.outboxDir;
+    writeJsonAtomic(target, clean);
+    this.configFile = target;
+    return target;
+  }
+
+  async reconnectNow() {
+    this.backoffMs = 1000;
+    if (!this.heartbeatInFlight) this.scheduleHeartbeat(0);
+    return {ok: true};
+  }
+
+  async testHub() {
+    const started = Date.now();
+    try {
+      if (!this.nodeId || !this.token) await this.register();
+      else await postJson(joinUrl(this.base, '/api/nodes/heartbeat'), this.heartbeatPayload(), {timeoutMs: 10000});
+      const rttMs = Date.now() - started;
+      this.hubOnline = true;
+      this.everConnected = true;
+      this.telemetry.lastHubRttMs = rttMs;
+      this.telemetry.lastHubError = null;
+      return {ok: true, rttMs};
+    } catch (error) {
+      this.hubOnline = false;
+      this.telemetry.lastHubError = String((error && error.message) || error);
+      return {ok: false, rttMs: Date.now() - started, error: this.telemetry.lastHubError};
+    }
+  }
+
+  publicState() {
+    const telemetry = this.telemetrySnapshot();
+    const pool = this.pool.stats();
+    const governor = this.governor.state();
+    const outboxEntries = this.outbox.list().map((x) => ({
+      taskId: x.taskId,
+      savedAt: x.savedAt,
+      bytes: x.bytes,
+      summary: x.summary,
+      ok: x.payload && x.payload.ok,
+    }));
+    return {
+      version: AGENT_VERSION,
+      node_name: this.config.name,
+      nodeId: this.nodeId,
+      preset: governor.preset,
+      coordinator: this.config.coordinator,
+      state: this.nodeState(),
+      localState: this.localState,
+      acceptingWork: this.acceptingWork(),
+      hub: {
+        online: this.hubOnline,
+        rttMs: this.telemetry.lastHubRttMs,
+        error: this.telemetry.lastHubError,
+        heartbeatMs: this.heartbeatMs,
+        backoffMs: this.backoffMs,
+      },
+      radminIp: this.radminIp(),
+      telemetry,
+      governor,
+      pool,
+      activeTasks: pool.activeTasks,
+      pendingTasks: this.pendingTasks.map(summarizeTask),
+      outboxCount: outboxEntries.length,
+      outbox: outboxEntries,
+      events: this.telemetry.events.slice(-120),
+      supportedTracks: [...ALL_TRACKS],
+      enabledTracks: [...this.enabledTracks],
+      tracks: [...this.enabledTracks],
+      config: {
+        coordinator: this.config.coordinator,
+        name: this.config.name,
+        secretSet: Boolean(this.config.secret),
+        preset: governor.preset,
+        uiPort: this.config.uiPort,
+      },
+      ui: {port: this.config.uiPort, bind: '127.0.0.1'},
+      engines: engineManifestStatus(HERE),
+      machine: {
+        hostname: os.hostname(),
+        platform: process.platform + '/' + process.arch,
+        node: process.version,
+        cores: os.cpus().length,
+      },
+      control: this.controlState(),
+      dryRun: Boolean(this.opts.dryRun),
+    };
+  }
+
+  async doctor() {
+    return doctorReport({
+      nodeKitDir: HERE,
+      configFile: this.configFile,
+      config: this.config,
+      governorState: this.governor.state(),
+      outboxEntries: this.outbox.list(),
+      hub: {rttMs: this.telemetry.lastHubRttMs, error: this.telemetry.lastHubError},
+    });
+  }
+
+  async start() {
+    this.loadIdentity();
+    this.governor.start();
+    this.syncPoolConcurrency();
+    this.log.info('节点启动 · ' + AGENT_VERSION + ' · ' + this.config.name + ' · ' + this.config.coordinator);
+    this.log.info(`资源策略 ${this.governor.mode}/${this.governor.config.priority} · 并发 ${this.governor.effectiveConcurrency}/${this.governor.config.maxConcurrency} · 赛道 ${this.enabledTracks.join(',')}`);
+    this.telemetry.note('SYS', '节点启动 · ' + AGENT_VERSION, {kind: 'SYS'});
+
+    const wantUi = this.opts.ui || (!this.opts.headless && this.config.uiPort > 0 && process.platform === 'win32');
+    if (wantUi && this.config.uiPort > 0) {
+      this.uiServer = new LocalUiServer({agent: this, port: this.config.uiPort});
       try {
-        if (!this.nodeId) await this.register();
-        const tasks = await this.heartbeat();
-        this.backoff = 1000;
-        roundsWithoutWork = tasks.length ? 0 : roundsWithoutWork + 1;
-
-        if (tasks.length) {
-          this.log.info('本轮领到 ' + tasks.length + ' 个任务');
-          // 并行跑：每个任务自己一个 worker 池，互不阻塞。
-          await Promise.all(tasks.map((task) => this.runTask(task)));
-        }
-
-        if (this.opts.once) {
-          this.log.info('--once：本轮结束，退出');
-          break;
-        }
-        // 没有任务时也照常等一个心跳周期，节点保持在线，别人能看到它。
-        await sleep(this.heartbeatMs);
+        await this.uiServer.start();
+        this.log.info(`本地 HUD 已监听 http://127.0.0.1:${this.config.uiPort}/ui`);
       } catch (error) {
-        if (this.stopping) break;
-        const detail = error instanceof HttpError ? error.message : String((error && error.message) || error);
-        if (error instanceof HttpError && error.status === 401) {
-          this.log.warn('节点身份失效（' + detail + '），重新注册');
-          this.resetIdentity();
-          await sleep(1000);
-          continue;
-        }
-        if (error instanceof HttpError && error.status === 403) {
-          this.log.error('注册被拒绝：' + detail);
-          this.log.error('核对 config.json 的 secret 与协调器的 CRICKET_NODE_SECRET 是否一致，然后重跑。');
-          process.exitCode = 2;
-          break;
-        }
-        // 网络抖动 / 协调器还没起来：指数退避，最长 30 秒重试一次。
-        this.backoff = Math.min(this.backoff * 2, 30000);
-        this.log.warn('与协调器通信失败：' + detail + ' · ' + Math.round(this.backoff / 1000) + ' 秒后重试');
-        if (this.opts.once) break;
-        await sleep(this.backoff);
+        this.log.warn('本地 HUD 监听失败：' + String((error && error.message) || error));
       }
     }
 
-    // 收尾：等在飞任务跑完（正常退出时不会留，Ctrl+C 时尽量等一两秒）
-    if (this.inflight.size) {
-      this.log.warn('还有 ' + this.inflight.size + ' 个任务在跑，等待它们结束……');
-      const deadline = Date.now() + 10000;
-      while (this.inflight.size && Date.now() < deadline) await sleep(200);
-      if (this.inflight.size) {
-        this.log.warn('仍未结束的任务会在协调器租约到期后自动重新排队，不会被丢掉。');
-      }
+    this.sampleTimer = setInterval(() => {
+      const snap = this.telemetrySnapshot();
+      this.emitUi('telemetry', snap);
+    }, 1000);
+    this.scheduleHeartbeat(0);
+  }
+
+  maybeFinishOnce() {
+    if (!this.opts.once || !this.firstHeartbeatDone || this.stopping) return;
+    if (!this.runningTasks.size && !this.pendingTasks.length && !this.pool.queuedCount) {
+      this.stop().catch(() => {});
     }
   }
 
-  stop() {
+  async stop() {
     if (this.stopping) return;
     this.stopping = true;
-    this.log.info('收到停止信号，正在收尾（在跑的任务会等一等）……');
+    this.log.info('节点正在停止：等待短时间在飞任务收尾');
+    if (this.heartbeatTimer) clearTimeout(this.heartbeatTimer);
+    if (this.sampleTimer) clearInterval(this.sampleTimer);
+    this.governor.stop();
+    await this.pool.close({drain: this.localState !== 'stopped', timeoutMs: 10000});
+    if (this.uiServer) await this.uiServer.stop().catch(() => {});
+    this.emitUi('state', this.publicState());
   }
 }
-
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // ---------------------------------------------------------------- main
 
 function help() {
-  console.log(`蛐蛐场计算节点 ${AGENT_VERSION}
+  console.log(`Cricket Arena 计算节点 ${AGENT_VERSION}
 
 用法：
-  node agent.mjs                    读 ./config.json（缺失时用 config.example.json）
-  node agent.mjs --config FILE      指定配置文件
-  node agent.mjs --once             只跑一轮就退出（自检 / 定时任务用）
-  node agent.mjs --dry-run          只注册 + 心跳，不跑对局
-  node agent.mjs --verbose          把调试信息也打出来
+  node agent.mjs [选项]
 
-三步上手：
-  1. 把 config.example.json 复制成 config.json
-  2. 改 coordinator 为协调器地址（本机就是 http://127.0.0.1:8100）
-  3. 双击 start.cmd（Windows）或运行 ./start.sh（Linux / Git Bash）
+连接：
+  --config FILE         配置文件（默认 ./config.json，缺失时 config.example.json）
+  --coordinator URL     中心地址（ env CRICKET_COORDINATOR ）
+  --secret SECRET       节点口令（ env CRICKET_NODE_SECRET ）
+  --name NAME           节点名
+  --tracks a,b,c        启用赛道（默认六赛道）
 
-需要 Node 22 或更新版本，不需要 npm install。`);
+资源：
+  --preset NAME         auto / i7-12500h / i5-9400 / i3-9100t / linux-server
+  --mode MODE           auto / half / fixed
+  --priority PRI        low / below_normal / normal
+  --concurrency N       maxConcurrency
+
+界面/运行：
+  --ui                  启用本地 HUD（默认 127.0.0.1:18810/ui）
+  --ui-port PORT        HUD 端口；0 表示禁用
+  --headless            Linux/无头模式（配 --ui-port 0 完全无本地 HTTP）
+  --once                跑完当前一轮后退出
+  --dry-run             只注册/心跳，不执行对局
+  --verbose             调试日志`);
 }
 
 async function main() {
@@ -432,7 +984,6 @@ async function main() {
     help();
     return;
   }
-
   let resolved;
   try {
     resolved = readConfig(opts.config);
@@ -441,27 +992,28 @@ async function main() {
     process.exitCode = 2;
     return;
   }
-
-  const log = new Log(resolved.config.logFile, opts.verbose);
-  log.info('蛐蛐场计算节点启动 · ' + AGENT_VERSION + ' · 配置 ' + resolved.file);
-  log.info('协调器 ' + resolved.config.coordinator + ' · 节点名 ' + resolved.config.name + ' · 并发 ' + resolved.config.concurrency);
-  log.info('本机 ' + process.platform + '/' + process.arch + ' · Node ' + process.version + ' · 主机 ' + os.hostname());
-
-  const agent = new Agent(resolved.config, log, opts);
-  agent.loadIdentity();
+  const overridden = applyCliOverrides(resolved.config, resolved.raw, opts);
+  const log = new Log(overridden.config.logFile, opts.verbose);
+  const agent = new CricketNodeAgent({
+    config: overridden.config,
+    rawConfig: overridden.raw,
+    configFile: resolved.file,
+    opts,
+    log,
+  });
 
   process.on('SIGINT', () => agent.stop());
   process.on('SIGTERM', () => agent.stop());
-  // 不吞未捕获异常：写清楚原因再退，静默卡死比报错更难查。
   process.on('unhandledRejection', (reason) => {
     log.error('未处理的异步错误：' + String(reason && (reason.stack || reason.message) || reason));
   });
 
-  await agent.loop();
-  log.info('节点已退出');
+  await agent.start();
 }
 
-main().catch((error) => {
-  console.error('节点启动失败：' + String((error && error.stack) || error));
-  process.exitCode = 1;
-});
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((error) => {
+    console.error('节点启动失败：' + String((error && error.stack) || error));
+    process.exitCode = 1;
+  });
+}

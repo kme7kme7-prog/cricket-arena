@@ -1,0 +1,201 @@
+{
+  "format": "cricket-node-engines-manifest",
+  "version": 1,
+  "generatedAt": "2026-12-02T11:08:45.202Z",
+  "sources": {
+    "duel": [
+      "starter-standard/training/core/{internal.js,standard.js,LICENSE-JAX.txt}",
+      "starter/training/core/supply.js",
+      "starter-standard/training/maps.json"
+    ],
+    "ffa": [
+      "starter-ffa/engine/",
+      "starter-ffa/shared.mjs"
+    ],
+    "tanks": [
+      "games/tanks/engine/",
+      "games/tanks/adapter.cjs"
+    ],
+    "maze": [
+      "games/maze-tanks/engine/",
+      "games/maze-tanks/runner/runner.js"
+    ]
+  },
+  "files": [
+    {
+      "path": "duel/internal.js",
+      "bytes": 11946,
+      "sha256": "0378eca679ba32fc3f95f02c3c1560c7adf10d30bcb07ad8e03abfd6e0e82ac9"
+    },
+    {
+      "path": "duel/LICENSE-JAX.txt",
+      "bytes": 1115,
+      "sha256": "c616dbd4408af7175ffd6d0a395ec8336bb4472b3c53624fe8f39d3abd9f69e3"
+    },
+    {
+      "path": "duel/maps.json",
+      "bytes": 3415,
+      "sha256": "1e65121b899633d550172001944ca5af7899775250d478d2f05f38859e5012a3"
+    },
+    {
+      "path": "duel/package.json",
+      "bytes": 44,
+      "sha256": "6d43457f5c0332e412c7373c9103d084b7364125b37acd5572f46ce7e61e9efe"
+    },
+    {
+      "path": "duel/standard.js",
+      "bytes": 280,
+      "sha256": "3c67ee5c690b65e73f4f4b6a372e4a7806214095733fe37eb8abd75ef56c9564"
+    },
+    {
+      "path": "duel/supply.js",
+      "bytes": 1676,
+      "sha256": "6567d590ab60c7f6dc7b7f4b17ac42e83826fbf429a56d6b0737d3091bfd47a1"
+    },
+    {
+      "path": "ffa/engine/API.md",
+      "bytes": 1848,
+      "sha256": "33ea0b5e45505257be114e0510c6220d09b63f820f0b3ec8f7eb0df0dc427905"
+    },
+    {
+      "path": "ffa/engine/core-runtime.js",
+      "bytes": 16766,
+      "sha256": "1b5d7debef3ce563430655a76bd62cad4211bf9b7d1d6cd7575e9a615d3a8e0f"
+    },
+    {
+      "path": "ffa/engine/core.js",
+      "bytes": 97,
+      "sha256": "31024a14cb1d9df1f2e4efd3f744995bdf158706defdb3845d3043f5398d26e2"
+    },
+    {
+      "path": "ffa/engine/LICENSE-JAX.txt",
+      "bytes": 1115,
+      "sha256": "c616dbd4408af7175ffd6d0a395ec8336bb4472b3c53624fe8f39d3abd9f69e3"
+    },
+    {
+      "path": "ffa/engine/replay.js",
+      "bytes": 2521,
+      "sha256": "25980e5f81c3c4caae47f49fc62b14ee01f5d246e4bf914660e5890b1c63bbf0"
+    },
+    {
+      "path": "ffa/package.json",
+      "bytes": 42,
+      "sha256": "f69ed17eea98f49ee075f676bae79df9cb779e54d5887b94d94313d34511170c"
+    },
+    {
+      "path": "ffa/shared.mjs",
+      "bytes": 2741,
+      "sha256": "827012cabc7902b688d727ff2ab6f7040f0e50a115de3cd8c16414c54462d640"
+    },
+    {
+      "path": "maze/engine/detmath.js",
+      "bytes": 2550,
+      "sha256": "e1fd47465e9a8bfb85b186c23bf3cc83fd5d276b74a593e1f39716be170d4c8d"
+    },
+    {
+      "path": "maze/engine/engine.js",
+      "bytes": 32182,
+      "sha256": "2209d073421992900f78571309ce0ea83fd564652767fe3e127533a02eae91f0"
+    },
+    {
+      "path": "maze/engine/index.js",
+      "bytes": 485,
+      "sha256": "10a6b9d2f8e226bb04f97e55245462ab61ea60ccee7b9654f28e2037dc491929"
+    },
+    {
+      "path": "maze/engine/maze.js",
+      "bytes": 8426,
+      "sha256": "c81d4f37779ba88cd48085ba0d15369cc1352ed0588e4f0ba26aa1a9225104e0"
+    },
+    {
+      "path": "maze/engine/physics.js",
+      "bytes": 4606,
+      "sha256": "35f8946baaf9b24c3d77c159c0b2c4ff067daebd12b7af94abf4bf39a6e13076"
+    },
+    {
+      "path": "maze/engine/rng.js",
+      "bytes": 2473,
+      "sha256": "6505399bf9456be5fb5fc5361faa3c765ee04d02b43580667922d2ed515c8395"
+    },
+    {
+      "path": "maze/engine/rules.js",
+      "bytes": 4222,
+      "sha256": "785e90ef61975e76809d8f31cfd546c0fe1a646370a74c29a239277ee820ab93"
+    },
+    {
+      "path": "maze/package.json",
+      "bytes": 42,
+      "sha256": "f69ed17eea98f49ee075f676bae79df9cb779e54d5887b94d94313d34511170c"
+    },
+    {
+      "path": "maze/runner/runner.js",
+      "bytes": 9899,
+      "sha256": "8d48a5b18343683168277257456c0ce1e32b6b301d821694cac1d947ee5be381"
+    },
+    {
+      "path": "tanks/adapter.cjs",
+      "bytes": 9245,
+      "sha256": "4c2f0c3a89c8a9b15b1a79e17b397ec1dffe55ef2a60ad1cecb41b0a232659fe"
+    },
+    {
+      "path": "tanks/engine/core/brawl-maps.js",
+      "bytes": 1404,
+      "sha256": "d91a486fc381088b2d07ed8a768f33fdd5576240d9f9a054f87c880148f38a2d"
+    },
+    {
+      "path": "tanks/engine/core/brawl.js",
+      "bytes": 12880,
+      "sha256": "3547ccdc76e8ae71fada604ff5426b71743f87e1665c3a6fc85fea196ef6709c"
+    },
+    {
+      "path": "tanks/engine/core/constants.js",
+      "bytes": 1541,
+      "sha256": "29e7ce350372fe927511540a53ccd78482a542059d5759fea8989824dc1805be"
+    },
+    {
+      "path": "tanks/engine/core/judge.js",
+      "bytes": 1430,
+      "sha256": "c37cba6a35ab971fa6fb211c2daa337873f4838a995c7b212343846856621459"
+    },
+    {
+      "path": "tanks/engine/core/maps.js",
+      "bytes": 3110,
+      "sha256": "34276058a3c8ef9ebd447d2fa628a4f247bca01ed4820db6b642e2ce212793a2"
+    },
+    {
+      "path": "tanks/engine/core/prng.js",
+      "bytes": 383,
+      "sha256": "ebf1a772c7bc251dda515bec2ab270365ae537c7623f00a42352b2946e2f7fd4"
+    },
+    {
+      "path": "tanks/engine/core/radar.js",
+      "bytes": 1923,
+      "sha256": "2d463a13459c97c8357e4950deefa6cfa03bb41fce827a1b0bd0d357b1754e99"
+    },
+    {
+      "path": "tanks/engine/core/showcase.js",
+      "bytes": 4510,
+      "sha256": "d611c04b8b3e128c5ef73b5b3fada5739e5757251460377b6d8c8a3a7b212080"
+    },
+    {
+      "path": "tanks/engine/core/sim.js",
+      "bytes": 23727,
+      "sha256": "7312e408591fed8e54164b16ca1d16adfa8571e527f75426754cbb4938509f23"
+    },
+    {
+      "path": "tanks/engine/core/stage.js",
+      "bytes": 1984,
+      "sha256": "ad782e8565bece28facc40e4cb6a8c4249c267aa3bb2f38bdf99a3b1bc8d5b9c"
+    },
+    {
+      "path": "tanks/package.json",
+      "bytes": 42,
+      "sha256": "f69ed17eea98f49ee075f676bae79df9cb779e54d5887b94d94313d34511170c"
+    },
+    {
+      "path": "tanks/provenance.json",
+      "bytes": 3247,
+      "sha256": "3195fe766b6d58642c347494702fab7184753cfe23bb6a16a21697255e58d5a2"
+    }
+  ]
+}

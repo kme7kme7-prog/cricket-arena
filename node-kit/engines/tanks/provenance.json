@@ -1,0 +1,76 @@
+{
+  "source": "C:/proj/_old-show1/app/tanks/",
+  "origin": "Tank / rules 2.6.0",
+  "copied": "2026-11-24",
+  "note": [
+    "engine/core/*.js 与 bots/*.js 都是逐字节复制，没有改过任何一行。",
+    "下面 engine 表里的 sha256 是对本仓库文件的实测值；registeredSha256 是上一代 provenance.json 的登记值，只在两者不符时出现。",
+    "9 份与登记一致，2 份不符：core/brawl.js 与 runner/brawl-replay.js。",
+    "runner/brawl-replay.js 没有搬（它依赖上一代项目的浏览器 UI），只记录不符这件事本身。"
+  ],
+  "engine": {
+    "core/brawl-maps.js": {
+      "sha256": "d91a486fc381088b2d07ed8a768f33fdd5576240d9f9a054f87c880148f38a2d",
+      "registered": true
+    },
+    "core/constants.js": {
+      "sha256": "29e7ce350372fe927511540a53ccd78482a542059d5759fea8989824dc1805be",
+      "registered": true
+    },
+    "core/judge.js": {
+      "sha256": "c37cba6a35ab971fa6fb211c2daa337873f4838a995c7b212343846856621459",
+      "registered": true
+    },
+    "core/maps.js": {
+      "sha256": "34276058a3c8ef9ebd447d2fa628a4f247bca01ed4820db6b642e2ce212793a2",
+      "registered": true
+    },
+    "core/prng.js": {
+      "sha256": "ebf1a772c7bc251dda515bec2ab270365ae537c7623f00a42352b2946e2f7fd4",
+      "registered": true
+    },
+    "core/radar.js": {
+      "sha256": "2d463a13459c97c8357e4950deefa6cfa03bb41fce827a1b0bd0d357b1754e99",
+      "registered": true
+    },
+    "core/showcase.js": {
+      "sha256": "d611c04b8b3e128c5ef73b5b3fada5739e5757251460377b6d8c8a3a7b212080",
+      "registered": true
+    },
+    "core/sim.js": {
+      "sha256": "7312e408591fed8e54164b16ca1d16adfa8571e527f75426754cbb4938509f23",
+      "registered": true
+    },
+    "core/brawl.js": {
+      "sha256": "3547ccdc76e8ae71fada604ff5426b71743f87e1665c3a6fc85fea196ef6709c",
+      "registeredSha256": "430939e50d8e6fefb06542c677ea4b773380ee24904d2f316e21500e4826a70f",
+      "registered": false,
+      "why": "上一代项目的 core/brawl.js 在登记之后被改过（加了可选的 stage 地图与出生点支持，第 7/33/34/161/163/191 行 import 并使用 ./stage.js）。这份字节是**改过的版本**，不是登记原件。"
+    },
+    "core/stage.js": {
+      "sha256": "ad782e8565bece28facc40e4cb6a8c4249c267aa3bb2f38bdf99a3b1bc8d5b9c",
+      "registered": null,
+      "registered": false,
+      "why": "上一代项目自己新增的文件，从未登记。brawl.js 依赖它，所以要一起搬，但它是扩展而不是原件。"
+    }
+  },
+  "notCopied": {
+    "runner/brawl-replay.js": {
+      "sha256": "678e482865dc55a4cdc2dba9c2fb99fcde66164dc1d8de7e982ea9cfec923b0d",
+      "registeredSha256": "9c912db4e8819311a248a1180285f85580d5948a4935bb420bb62c4ecb6631e4",
+      "why": "与登记不符（9/11 一致里的第 2 个不符）。它依赖上一代项目的浏览器观赛 UI，蛐蛐场的观赛页用自己的渲染器，所以没有搬。"
+    },
+    "ui/brawl-audio.js": {
+      "registered": true,
+      "why": "音效，与本次接入无关。"
+    }
+  },
+  "summary": {
+    "engineFilesCopied": 10,
+    "matchedRegistration": 8,
+    "unregisteredExtensions": 1,
+    "mismatchedRegistered": 1,
+    "botsCopied": 22,
+    "botsMatchedRegistration": 22
+  }
+}

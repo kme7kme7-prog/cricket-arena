@@ -1,8 +1,8 @@
 {
   "name": "cricket-arena-node",
-  "version": "1.0.0",
+  "version": "2.1.0",
   "private": true,
-  "description": "蛐蛐场计算节点：解压、改一个地址、跑一个脚本就开始接任务",
+  "description": "Cricket Arena performance-first distributed compute node with adaptive resource governor, offline outbox and portable HUD",
   "type": "module",
   "engines": {
     "node": ">=22"

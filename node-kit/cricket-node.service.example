@@ -1,0 +1,21 @@
+[Unit]
+Description=Cricket Arena distributed compute node
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/cricket-node
+ExecStart=/usr/bin/node /opt/cricket-node/agent.mjs --headless --ui-port 0 --preset linux-server
+Restart=always
+RestartSec=5
+Nice=10
+CPUSchedulingPolicy=batch
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+NoNewPrivileges=true
+PrivateTmp=true
+Environment=CRICKET_NODE_LOG=/opt/cricket-node/node.log
+
+[Install]
+WantedBy=multi-user.target

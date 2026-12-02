@@ -1,5 +1,13 @@
 {
-  "coordinator": "http://127.0.0.1:8100",
-  "name": "本机节点",
-  "concurrency": 4
+  "coordinator": "http://26.146.121.209:8100",
+  "name": "portable-node",
+  "secret": "",
+  "preset": "auto",
+  "resourceMode": "auto",
+  "mode": "auto",
+  "priority": "below_normal",
+  "tracks": ["duel-standard", "duel-supply", "ffa", "tank-brawl", "maze-duel", "maze-ffa"],
+  "uiPort": 18810,
+  "yieldProcesses": [],
+  "quietHours": []
 }

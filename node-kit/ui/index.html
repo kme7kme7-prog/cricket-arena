@@ -1,0 +1,742 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>CRICKET NODE — Compute Instrument</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23181a1f'/%3E%3Crect x='2.5' y='2.5' width='4.8' height='4.8' fill='%23eceef2'/%3E%3Crect x='8.7' y='2.5' width='4.8' height='4.8' fill='%23f05a28'/%3E%3Crect x='2.5' y='8.7' width='11' height='4.8' fill='%23eceef2'/%3E%3C/svg%3E" />
+<style>
+  :root {
+    --bg: #0c0d0f;
+    --surface: #121417;
+    --surface-2: #17191d;
+    --hover: #1d2026;
+    --border: #23262e;
+    --border-strong: #323642;
+    --text: #eceef2;
+    --text-2: #9299a8;
+    --text-3: #5b6270;
+    --accent: #f05a28;
+    --accent-soft: rgba(240, 90, 40, 0.12);
+    --ok: #2da66f;
+    --ok-soft: rgba(45, 166, 111, 0.13);
+    --warn: #d49b27;
+    --warn-soft: rgba(212, 155, 39, 0.13);
+    --err: #dc4c4c;
+    --err-soft: rgba(220, 76, 76, 0.13);
+    --spark: #9aa3b5;
+    --code-bg: #090a0c;
+    --mono: "Cascadia Code", "JetBrains Mono", "Consolas", monospace;
+    --sans: "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  }
+  [data-theme="light"] {
+    --bg: #f1f0ec;
+    --surface: #f8f7f4;
+    --surface-2: #eceae4;
+    --hover: #e5e3dc;
+    --border: #dcd9d0;
+    --border-strong: #c5c1b6;
+    --text: #18191c;
+    --text-2: #5b5f68;
+    --text-3: #8c9099;
+    --accent: #e04819;
+    --accent-soft: rgba(224, 72, 25, 0.1);
+    --ok: #1b8755;
+    --ok-soft: rgba(27, 135, 85, 0.1);
+    --warn: #b07d12;
+    --warn-soft: rgba(176, 125, 18, 0.11);
+    --err: #c93737;
+    --err-soft: rgba(201, 55, 55, 0.1);
+    --spark: #454a54;
+    --code-bg: #ebe9e3;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    height: 100%; background: var(--bg); color: var(--text);
+    font-family: var(--sans); font-size: 13px; overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 3px; }
+  svg.ico { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+
+  .shell { display: flex; flex-direction: column; height: 100vh; }
+  .header {
+    height: 54px; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    padding: 0 18px; background: var(--surface); border-bottom: 1px solid var(--border);
+  }
+  .h-left { display: flex; align-items: center; gap: 14px; min-width: 0; }
+  .mark { display: flex; align-items: center; gap: 9px; font-weight: 700; font-size: 13.5px; letter-spacing: 0.12em; color: var(--text); }
+  .mark-sq { width: 24px; height: 24px; border-radius: 5px; background: var(--text); color: var(--bg); display: flex; align-items: center; justify-content: center; }
+  .v-sep { width: 1px; height: 18px; background: var(--border-strong); }
+  .node-meta { display: flex; align-items: center; gap: 8px; font-family: var(--mono); font-size: 11.5px; color: var(--text-2); white-space: nowrap; }
+  .tag-mono { padding: 2px 7px; border-radius: 4px; border: 1px solid var(--border-strong); background: var(--surface-2); color: var(--text); font-weight: 600; font-size: 11px; }
+  .h-mid { display: flex; align-items: center; gap: 10px; }
+  .status-chip {
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 4px 10px; border-radius: 5px; border: 1px solid var(--border);
+    background: var(--surface-2); font-family: var(--mono); font-size: 11px; font-weight: 600;
+    letter-spacing: 0.06em; color: var(--text);
+  }
+  .led { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); }
+  .status-chip.online .led { background: var(--ok); }
+  .status-chip.yielding, .status-chip.paused, .status-chip.draining { border-color: var(--warn); color: var(--warn); }
+  .status-chip.yielding .led, .status-chip.paused .led, .status-chip.draining .led { background: var(--warn); }
+  .status-chip.standby, .status-chip.flushing, .status-chip.connecting { border-color: var(--accent); color: var(--accent); }
+  .status-chip.standby .led, .status-chip.flushing .led, .status-chip.connecting .led { background: var(--accent); }
+  .status-chip.stopped { border-color: var(--err); color: var(--err); }
+  .status-chip.stopped .led { background: var(--err); }
+  .endpoint-btn { font-family: var(--mono); font-size: 11.5px; color: var(--text-2); background: transparent; border: 1px solid var(--border); border-radius: 5px; padding: 4px 10px; cursor: pointer; transition: 0.12s; max-width: 270px; overflow: hidden; text-overflow: ellipsis; }
+  .endpoint-btn:hover { border-color: var(--border-strong); color: var(--text); background: var(--surface-2); }
+  .uptime { font-family: var(--mono); font-size: 11.5px; color: var(--text-3); font-variant-numeric: tabular-nums; min-width: 62px; text-align: right; }
+  .h-right { display: flex; align-items: center; gap: 6px; }
+  .btn {
+    height: 30px; padding: 0 11px; border-radius: 5px; border: 1px solid var(--border-strong);
+    background: var(--surface-2); color: var(--text); font-family: var(--sans); font-size: 12px; font-weight: 600;
+    cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: 0.12s;
+  }
+  .btn:hover { background: var(--hover); border-color: var(--text-3); }
+  .btn-icon { width: 30px; padding: 0; justify-content: center; color: var(--text-2); }
+  .btn-icon:hover { color: var(--text); }
+  .btn-pause.active { border-color: var(--warn); background: var(--warn-soft); color: var(--warn); }
+  .btn-danger { border-color: rgba(220, 76, 76, 0.45); color: var(--err); background: transparent; }
+  .btn-danger:hover { background: var(--err-soft); border-color: var(--err); }
+  .btn-danger.active { background: var(--err); color: #fff; border-color: var(--err); }
+  .btn-accent { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn-accent:hover { filter: brightness(1.08); }
+  .btn-sm { height: 26px; padding: 0 9px; font-size: 11.5px; }
+
+  .alert-strip {
+    display: none; align-items: center; justify-content: space-between;
+    padding: 7px 18px; border-bottom: 1px solid var(--border);
+    background: var(--warn-soft); color: var(--warn); font-size: 12px; font-weight: 500; cursor: pointer;
+  }
+  .alert-strip.error { background: var(--err-soft); color: var(--err); }
+  .alert-strip.show { display: flex; }
+
+  .metrics {
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+    border-bottom: 1px solid var(--border); background: var(--surface); flex-shrink: 0;
+  }
+  .metric { padding: 12px 18px; border-right: 1px solid var(--border); display: flex; flex-direction: column; justify-content: space-between; min-height: 82px; }
+  .metric:last-child { border-right: none; }
+  .m-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+  .m-label { font-family: var(--mono); font-size: 10.5px; font-weight: 600; letter-spacing: 0.1em; color: var(--text-3); text-transform: uppercase; }
+  .m-sub { font-family: var(--mono); font-size: 11px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+  .m-body { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; }
+  .m-val { font-family: var(--mono); font-size: 22px; font-weight: 700; color: var(--text); line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+  .m-val span { font-size: 12px; font-weight: 500; color: var(--text-3); margin-left: 3px; }
+  .spark { width: 108px; height: 28px; flex-shrink: 0; }
+  .meter { height: 4px; background: var(--border); border-radius: 2px; overflow: hidden; margin-top: 9px; }
+  .meter-fill { height: 100%; background: var(--text); transition: width 0.45s ease; }
+  .mini-stack { text-align:right;font-family:var(--mono);font-size:11px;color:var(--text-2);line-height:1.45; }
+  .mini-stack b { color: var(--text); font-weight: 700; }
+  .mini-stack .err { color: var(--err); }
+  .mini-stack .warn { color: var(--warn); }
+
+  .body-split { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 336px; }
+  .workbench { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--border); background: var(--bg); }
+  .tabbar { height: 42px; flex-shrink: 0; padding: 0 14px; display: flex; align-items: center; gap: 2px; background: var(--surface); border-bottom: 1px solid var(--border); }
+  .tab { height: 42px; padding: 0 12px; border: none; background: transparent; color: var(--text-2); font-family: var(--sans); font-size: 12px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; position: relative; transition: color 0.12s; }
+  .tab:hover { color: var(--text); }
+  .tab.active { color: var(--text); }
+  .tab.active::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: 0; height: 2px; background: var(--accent); }
+  .count { font-family: var(--mono); font-size: 10.5px; padding: 1px 6px; border-radius: 4px; background: var(--surface-2); border: 1px solid var(--border); color: var(--text-2); }
+  .count.ok { color: var(--ok); border-color: rgba(45, 166, 111, 0.35); background: var(--ok-soft); }
+  .count.warn { color: var(--warn); border-color: rgba(212, 155, 39, 0.35); background: var(--warn-soft); }
+  .count.err { color: var(--err); border-color: rgba(220, 76, 76, 0.35); background: var(--err-soft); }
+  .spacer { flex: 1; }
+  .pane { display: none; flex: 1; min-height: 0; overflow-y: auto; }
+  .pane.active { display: flex; flex-direction: column; }
+
+  .feed-header, .feed-main { display: grid; grid-template-columns: 70px 64px 148px minmax(0, 1fr) 76px; gap: 10px; }
+  .feed-header { padding: 7px 18px; border-bottom: 1px solid var(--border); font-family: var(--mono); font-size: 10px; font-weight: 600; letter-spacing: 0.08em; color: var(--text-3); background: var(--surface); position: sticky; top: 0; z-index: 2; }
+  .feed-row { border-bottom: 1px solid var(--border); transition: background 0.1s; cursor: pointer; }
+  .feed-row:hover { background: var(--surface); }
+  .feed-main { align-items: center; padding: 9px 18px; }
+  .f-time { font-family: var(--mono); font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+  .f-cat { font-family: var(--mono); font-size: 10px; font-weight: 700; letter-spacing: 0.05em; padding: 2px 6px; border-radius: 3px; text-align: center; background: var(--surface-2); border: 1px solid var(--border); color: var(--text-2); }
+  .f-cat.c-MATCH { color: var(--accent); border-color: rgba(240, 90, 40, 0.35); background: var(--accent-soft); }
+  .f-cat.c-OUTBOX, .f-cat.c-CONTROL { color: var(--warn); border-color: rgba(212, 155, 39, 0.35); background: var(--warn-soft); }
+  .f-cat.c-ERR, .f-cat.c-HUB { color: var(--err); border-color: rgba(220, 76, 76, 0.38); background: var(--err-soft); }
+  .f-tool { font-family: var(--mono); font-size: 12px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .f-sum { font-family: var(--mono); font-size: 11.5px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .f-lat { font-family: var(--mono); font-size: 11px; text-align: right; font-variant-numeric: tabular-nums; color: var(--ok); }
+  .f-lat.bad { color: var(--err); font-weight: 600; }
+  .f-detail { display: none; margin: 0 18px 10px 18px; padding: 10px 12px; border-radius: 5px; background: var(--code-bg); border: 1px solid var(--border); font-family: var(--mono); font-size: 11.5px; color: var(--text-2); white-space: pre-wrap; word-break: break-all; max-height: 230px; overflow-y: auto; line-height: 1.5; }
+  .feed-row.open .f-detail { display: block; }
+  .feed-row.open { background: var(--surface); }
+
+  .pad-pane { padding: 14px 18px; gap: 10px; }
+  .job-row { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 12px 14px; }
+  .job-row.running { border-left: 3px solid var(--accent); }
+  .job-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .job-meta { display: flex; align-items: center; gap: 9px; font-family: var(--mono); font-size: 11.5px; color: var(--text-2); min-width:0; }
+  .job-id { font-weight: 700; color: var(--text); }
+  .st-pill { font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 3px; text-transform: uppercase; letter-spacing: 0.06em; }
+  .st-running { background: var(--accent-soft); color: var(--accent); }
+  .st-done { background: var(--ok-soft); color: var(--ok); }
+  .st-error { background: var(--err-soft); color: var(--err); }
+  .job-cmd { font-family: var(--mono); font-size: 12px; color: var(--text); margin-top: 7px; word-break: break-all; }
+  .doc-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .doc-card { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 12px 14px; display: flex; flex-direction: column; gap: 5px; }
+  .doc-card.st-warn { border-color: var(--warn); }
+  .doc-card.st-error { border-color: var(--err); }
+  .doc-head { display: flex; align-items: center; justify-content: space-between; }
+  .doc-name { font-weight: 600; font-size: 13px; color: var(--text); display: flex; align-items: center; gap: 8px; }
+  .s-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; display:inline-block; }
+  .s-dot.ok { background: var(--ok); }
+  .s-dot.warn { background: var(--warn); }
+  .s-dot.error { background: var(--err); }
+  .s-dot.info { background: var(--text-3); }
+  .doc-grp { font-family: var(--mono); font-size: 10px; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.08em; }
+  .doc-ver { font-family: var(--mono); font-size: 11.5px; color: var(--text-2); word-break: break-all; }
+  .doc-path { font-family: var(--mono); font-size: 10.5px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .doc-fix { margin-top: 4px; padding: 6px 8px; border-radius: 4px; font-size: 11.5px; background: var(--warn-soft); color: var(--warn); }
+  .doc-card.st-error .doc-fix { background: var(--err-soft); color: var(--err); }
+  .empty { margin: auto; text-align: center; padding: 48px 24px; color: var(--text-3); font-family: var(--mono); font-size: 12px; }
+  .empty strong { display: block; color: var(--text-2); font-size: 12.5px; margin-bottom: 6px; letter-spacing: 0.08em; }
+
+  .sidebar { display: flex; flex-direction: column; min-height: 0; background: var(--surface); overflow-y: auto; }
+  .s-block { padding: 14px 16px; border-bottom: 1px solid var(--border); }
+  .s-block:last-child { border-bottom: none; }
+  .s-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; font-family: var(--mono); font-size: 10.5px; font-weight: 700; letter-spacing: 0.1em; color: var(--text-3); text-transform: uppercase; }
+  .kv { display: flex; justify-content: space-between; align-items: center; padding: 5px 0; gap: 10px; font-size: 12px; }
+  .kv .k { color: var(--text-2); }
+  .kv .v { font-family: var(--mono); font-size: 11.5px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 195px; }
+  .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 10px; }
+  .btn-row .btn { justify-content: center; }
+  .form-grid { display:grid; grid-template-columns: 1fr 1fr; gap: 7px; margin-top: 8px; }
+  .form-grid .wide { grid-column: 1 / -1; }
+  .field label { display:block; font-family:var(--mono); font-size:10px; color:var(--text-3); text-transform:uppercase; letter-spacing:.08em; margin-bottom:3px; }
+  .in, select.in {
+    width:100%; height: 30px; padding: 0 8px; border-radius: 5px;
+    background: var(--code-bg); border: 1px solid var(--border-strong); color: var(--text);
+    font-family: var(--mono); font-size: 11.5px; outline: none;
+  }
+  .in:focus { border-color: var(--accent); }
+  .track-grid { display:grid; grid-template-columns:1fr 1fr; gap:4px 8px; margin-top:7px; }
+  .track-check { display:flex; align-items:center; gap:6px; font-family:var(--mono); font-size:10.5px; color:var(--text-2); }
+  .track-check input { accent-color: var(--accent); }
+  .toast { position: fixed; bottom: 16px; right: 18px; padding: 8px 14px; border-radius: 5px; background: var(--text); color: var(--bg); font-family: var(--mono); font-size: 11.5px; font-weight: 600; opacity: 0; transform: translateY(8px); transition: 0.16s; pointer-events: none; z-index: 1000; }
+  .toast.show { opacity: 1; transform: translateY(0); }
+</style>
+</head>
+<body>
+<div class="shell">
+  <header class="header">
+    <div class="h-left">
+      <div class="mark">
+        <span class="mark-sq">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
+            <rect x="2" y="2" width="5" height="5" fill="currentColor"/>
+            <rect x="9" y="2" width="5" height="5" fill="#f05a28"/>
+            <rect x="2" y="9" width="12" height="5" fill="currentColor"/>
+          </svg>
+        </span>
+        CRICKET NODE
+      </div>
+      <span class="v-sep"></span>
+      <div class="node-meta">
+        <span class="tag-mono" id="nodeName">NODE</span>
+        <span id="presetTag">auto</span>
+        <span>/</span>
+        <span id="hostMeta">connecting...</span>
+      </div>
+    </div>
+
+    <div class="h-mid">
+      <div class="status-chip connecting" id="statusPill"><span class="led"></span><span id="statusText">CONNECTING</span></div>
+      <button class="endpoint-btn" id="endpointPill" title="点击复制中心地址" onclick="copyText(stateData.coordinator, '已复制中心地址')">http://...</button>
+      <span class="uptime" id="uptimeClock">00:00:00</span>
+    </div>
+
+    <div class="h-right">
+      <button class="btn btn-icon" id="btnTheme" title="切换深浅主题" onclick="toggleTheme()">
+        <svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+      </button>
+      <button class="btn btn-pause" id="btnPause" onclick="togglePause()">
+        <svg class="ico" viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+        <span id="pauseLbl">暂停接单</span>
+      </button>
+      <button class="btn btn-danger" id="btnKill" onclick="toggleKillSwitch()">
+        <svg class="ico" viewBox="0 0 24 24"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>
+        <span id="killLbl">急停</span>
+      </button>
+    </div>
+  </header>
+
+  <div class="alert-strip" id="alertBanner" onclick="switchTab('outbox')">
+    <span id="alertText"></span>
+    <span style="font-family:var(--mono);font-size:11px;">查看队列 →</span>
+  </div>
+
+  <section class="metrics">
+    <div class="metric">
+      <div class="m-top"><span class="m-label">Host / Foreign CPU</span><span class="m-sub" id="cpuSplit">0 / 0%</span></div>
+      <div class="m-body">
+        <div class="m-val" id="cpuVal">0.0<span>%</span></div>
+        <svg class="spark" id="cpuSpark" viewBox="0 0 108 28"></svg>
+      </div>
+    </div>
+    <div class="metric">
+      <div class="m-top"><span class="m-label">Memory</span><span class="m-sub" id="ramPct">0%</span></div>
+      <div class="m-body"><div class="m-val" id="ramVal">0<span>/ 0 GB</span></div></div>
+      <div class="meter"><div class="meter-fill" id="ramBar" style="width:0%"></div></div>
+    </div>
+    <div class="metric">
+      <div class="m-top"><span class="m-label">Throughput</span><span class="m-sub" id="avgMatch">0ms avg</span></div>
+      <div class="m-body">
+        <div class="m-val" id="rateVal">0<span>/min</span></div>
+        <svg class="spark" id="rateSpark" viewBox="0 0 108 28"></svg>
+      </div>
+    </div>
+    <div class="metric">
+      <div class="m-top"><span class="m-label">Compute & Outbox</span><span class="m-sub" id="govState">AUTO</span></div>
+      <div class="m-body">
+        <div class="m-val" id="slotVal">0/0<span>slots</span></div>
+        <div class="mini-stack">
+          <div>DONE <b id="doneCount">0</b></div>
+          <div>OUTBOX <b class="warn" id="outboxCountTop">0</b> · ERRS <b class="err" id="errCount">0</b></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="body-split">
+    <main class="workbench">
+      <div class="tabbar">
+        <button class="tab active" data-tab="feed" onclick="switchTab('feed')">实时对局流 <span class="count" id="bFeed">0</span></button>
+        <button class="tab" data-tab="slots" onclick="switchTab('slots')">在飞槽位 <span class="count" id="bSlots">0</span></button>
+        <button class="tab" data-tab="outbox" onclick="switchTab('outbox')">待补交队列 <span class="count" id="bOutbox">0</span></button>
+        <button class="tab" data-tab="doctor" onclick="switchTab('doctor')">节点体检 <span class="count ok" id="bDoc">--</span></button>
+        <div class="spacer"></div>
+        <button class="btn btn-sm" onclick="flushOutbox()">
+          <svg class="ico" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+          立即补交
+        </button>
+      </div>
+
+      <div class="pane active" id="pane-feed">
+        <div class="feed-header"><span>TIME</span><span>TYPE</span><span>TRACK</span><span>PAYLOAD</span><span style="text-align:right">STATUS</span></div>
+        <div id="feedBody"><div class="empty"><strong>WAITING FOR MATCH EVENTS</strong>节点启动、领单、完成、补交与控制事件会实时呈现在此。</div></div>
+      </div>
+
+      <div class="pane pad-pane" id="pane-slots"><div class="empty"><strong>NO ACTIVE SLOTS</strong>领到的对局会显示 worker 槽位、赛道、种子与运行时长。</div></div>
+      <div class="pane pad-pane" id="pane-outbox"><div class="empty"><strong>OUTBOX EMPTY</strong>中心离线时完成的对局会原子落盘，并在恢复后批量补交。</div></div>
+      <div class="pane pad-pane" id="pane-doctor"><div class="doc-grid" id="docGrid"></div></div>
+    </main>
+
+    <aside class="sidebar">
+      <div class="s-block">
+        <div class="s-head"><span>Hub & Link</span><span style="display:inline-flex;align-items:center;gap:5px;color:var(--ok)" id="sseState"><span class="s-dot ok"></span>LIVE</span></div>
+        <div class="kv"><span class="k">中心地址</span><span class="v" id="kvHub">--</span></div>
+        <div class="kv"><span class="k">Radmin IP</span><span class="v" id="kvRadmin">--</span></div>
+        <div class="kv"><span class="k">心跳 RTT</span><span class="v" id="kvRtt">--</span></div>
+        <div class="kv"><span class="k">节点 ID</span><span class="v" id="kvNodeId">--</span></div>
+        <div class="btn-row">
+          <button class="btn btn-sm" onclick="testHub()">测连</button>
+          <button class="btn btn-sm" onclick="reconnectHub()">重连</button>
+          <button class="btn btn-sm" onclick="flushOutbox()">补交</button>
+          <button class="btn btn-sm" onclick="openLogs()">日志目录</button>
+        </div>
+      </div>
+
+      <div class="s-block">
+        <div class="s-head"><span>Resource Governor</span><span id="govModeTag">AUTO</span></div>
+        <div class="form-grid">
+          <div class="field"><label>Preset</label><select class="in" id="inPreset"><option value="auto">auto</option><option value="i7-12500h">i7-12500h</option><option value="i5-9400">i5-9400</option><option value="i3-9100t">i3-9100t</option><option value="linux-server">linux-server</option></select></div>
+          <div class="field"><label>Mode</label><select class="in" id="inMode"><option value="auto">auto 闲时吃满</option><option value="half">half 半载</option><option value="fixed">fixed 固定</option></select></div>
+          <div class="field"><label>OS priority</label><select class="in" id="inPriority"><option value="low">low</option><option value="below_normal">below_normal</option><option value="normal">normal</option></select></div>
+          <div class="field"><label>Max slots</label><input class="in" id="inMax" type="number" min="1" max="32" step="1" /></div>
+          <div class="field"><label>Yield slots</label><input class="in" id="inYield" type="number" min="0" max="32" step="1" /></div>
+          <div class="field"><label>Foreign high %</label><input class="in" id="inForeign" type="number" min="5" max="95" step="1" /></div>
+          <div class="field wide"><label>Yield processes（逗号分隔）</label><input class="in" id="inYieldProcs" placeholder="game.exe,script.exe" /></div>
+        </div>
+        <div class="track-grid" id="trackGrid"></div>
+        <div class="btn-row">
+          <button class="btn btn-sm btn-accent" onclick="applyGovernor()">应用资源策略</button>
+          <button class="btn btn-sm" onclick="fillGovernorForm(true)">还原当前值</button>
+        </div>
+      </div>
+
+      <div class="s-block">
+        <div class="s-head"><span>Quick Config</span><span>HOT RELOAD</span></div>
+        <div class="form-grid">
+          <div class="field wide"><label>Coordinator</label><input class="in" id="inCoordinator" placeholder="http://26.146.121.209:8100" /></div>
+          <div class="field"><label>Node name</label><input class="in" id="inName" /></div>
+          <div class="field"><label>Secret（空=不变）</label><input class="in" id="inSecret" type="password" placeholder="••••••••" /></div>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-sm btn-accent" onclick="saveQuickConfig()">保存并重连</button>
+          <button class="btn btn-sm" onclick="copyText(stateData.coordinator, '已复制中心地址')">复制地址</button>
+        </div>
+      </div>
+    </aside>
+  </section>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+let stateData = {};
+let doctorData = null;
+const ALL_TRACKS = ['duel-standard','duel-supply','ffa','tank-brawl','maze-duel','maze-ffa'];
+
+function esc(s) { return String(s ?? "").replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function toast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg; el.classList.add("show");
+  clearTimeout(window._t); window._t = setTimeout(() => el.classList.remove("show"), 2000);
+}
+function copyText(txt, msg) {
+  if (!txt) return;
+  navigator.clipboard.writeText(txt).then(() => toast(msg || "已复制")).catch(() => toast(txt));
+}
+function fmtUptime(sec) {
+  sec = Math.max(0, Math.floor(sec || 0));
+  return [Math.floor(sec/3600), Math.floor((sec%3600)/60), sec%60].map(n => String(n).padStart(2, "0")).join(":");
+}
+function switchTab(name) {
+  document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.tab === name));
+  document.querySelectorAll(".pane").forEach(p => p.classList.toggle("active", p.id === `pane-${name}`));
+  if (name === 'doctor') loadDoctor();
+}
+const _mqLight = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)");
+function applyTheme(mode) {
+  document.documentElement.setAttribute("data-theme", mode);
+  const btn = document.getElementById("btnTheme");
+  if (btn) {
+    btn.innerHTML = mode === "light"
+      ? '<svg class="ico" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>'
+      : '<svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>';
+  }
+  if (stateData && stateData.telemetry) updateTelemetryUI(stateData.telemetry);
+}
+function toggleTheme() {
+  const cur = document.documentElement.getAttribute("data-theme") || "dark";
+  const nxt = cur === "dark" ? "light" : "dark";
+  try { localStorage.setItem("cn_theme", nxt); } catch {}
+  applyTheme(nxt);
+}
+function renderSpark(svgId, arr, scaleMax = 100) {
+  const svg = document.getElementById(svgId);
+  if (!svg || !arr || !arr.length) return;
+  const w = 108, h = 28, n = arr.length;
+  const cs = getComputedStyle(document.documentElement);
+  const stroke = cs.getPropertyValue("--spark").trim() || "#9aa3b5";
+  const accent = cs.getPropertyValue("--accent").trim() || "#f05a28";
+  const max = Math.max(scaleMax, ...arr.map(Number), 1);
+  const pts = arr.map((v, i) => {
+    const x = (i / Math.max(1, n - 1)) * (w - 4) + 2;
+    const y = h - 3 - (Math.max(0, Math.min(max, Number(v))) / max) * (h - 6);
+    return [x, y];
+  });
+  const poly = pts.map(p => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(" ");
+  const last = pts[pts.length - 1];
+  svg.innerHTML = `<line x1="2" y1="${h-3}" x2="${w-2}" y2="${h-3}" stroke="${stroke}" stroke-opacity="0.18" stroke-width="1"/><polyline points="${poly}" fill="none" stroke="${stroke}" stroke-width="1.5" stroke-linejoin="round"/><circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="2.5" fill="${accent}"/>`;
+}
+function stateClass(s) {
+  const x = String(s || '').toLowerCase();
+  if (x === 'online') return 'online';
+  if (x === 'yielding') return 'yielding';
+  if (x === 'paused') return 'paused';
+  if (x === 'draining') return 'draining';
+  if (x === 'standby') return 'standby';
+  if (x === 'flushing') return 'flushing';
+  if (x === 'stopped') return 'stopped';
+  return 'connecting';
+}
+function updateControlsUI() {
+  const state = stateData.state || 'CONNECTING';
+  const govState = stateData.governor && stateData.governor.governorState;
+  const shown = govState === 'YIELDING' && state === 'ONLINE' ? 'YIELDING' : state;
+  const cls = stateClass(shown);
+  const pill = document.getElementById("statusPill");
+  pill.className = "status-chip " + cls;
+  document.getElementById("statusText").textContent = shown;
+  const paused = stateData.localState === 'paused';
+  const stopped = stateData.localState === 'stopped';
+  document.getElementById("btnPause").classList.toggle("active", paused);
+  document.getElementById("pauseLbl").textContent = paused ? "恢复接单" : "暂停接单";
+  document.getElementById("btnKill").classList.toggle("active", stopped);
+  document.getElementById("killLbl").textContent = stopped ? "解除急停" : "急停";
+}
+function updateTelemetryUI(t) {
+  if (!t) return;
+  document.getElementById("cpuVal").innerHTML = `${Number(t.cpuPct || 0).toFixed(1)}<span>%</span>`;
+  document.getElementById("cpuSplit").textContent = `self ${Number(t.selfCpuPct || 0).toFixed(0)}% · foreign ${Number(t.foreignCpuPct || 0).toFixed(0)}%`;
+  renderSpark("cpuSpark", t.foreignCpuHist && t.foreignCpuHist.length ? t.foreignCpuHist : t.cpuHist);
+  const usedGb = (Number(t.memUsedMb || 0) / 1024).toFixed(1);
+  const totalGb = (Number(t.memTotalMb || 0) / 1024).toFixed(1);
+  const pct = t.memTotalMb ? Math.round((t.memUsedMb / t.memTotalMb) * 100) : 0;
+  document.getElementById("ramVal").innerHTML = `${usedGb}<span>/ ${totalGb} GB</span>`;
+  document.getElementById("ramPct").textContent = `${pct}%`;
+  document.getElementById("ramBar").style.width = `${pct}%`;
+  document.getElementById("rateVal").innerHTML = `${t.matchesPerMin || 0}<span>/min</span>`;
+  document.getElementById("avgMatch").textContent = `${t.avgMatchMs || 0}ms avg`;
+  renderSpark("rateSpark", t.throughputHist || [0], 5);
+  document.getElementById("slotVal").innerHTML = `${t.active || 0}/${t.effectiveConcurrency || 0}<span>/${t.maxConcurrency || 0}</span>`;
+  document.getElementById("govState").textContent = t.governorState || '--';
+  document.getElementById("doneCount").textContent = t.completed || 0;
+  document.getElementById("outboxCountTop").textContent = t.outboxCount || 0;
+  document.getElementById("errCount").textContent = t.errors || 0;
+  document.getElementById("uptimeClock").textContent = fmtUptime(t.uptimeSec);
+}
+function buildFeedRow(ev) {
+  const row = document.createElement("div");
+  row.className = "feed-row";
+  row.onclick = () => row.classList.toggle("open");
+  const isBad = ev.status !== "ok";
+  const cat = ev.category || ev.kind || 'SYS';
+  row.innerHTML = `
+    <div class="feed-main">
+      <span class="f-time">${esc(ev.time || '')}</span>
+      <span class="f-cat c-${esc(cat)}">${esc(cat)}</span>
+      <span class="f-tool">${esc((ev.summary || '').split('·')[0].trim().slice(0, 24) || ev.kind || 'node')}</span>
+      <span class="f-sum">${esc(ev.summary || '')}</span>
+      <span class="f-lat ${isBad ? 'bad' : ''}">${isBad ? esc(ev.status || 'ERR').toUpperCase() : (ev.duration_ms != null ? ev.duration_ms + 'ms' : 'OK')}</span>
+    </div>
+    <div class="f-detail">${esc(ev.detail || ev.summary || '(no detail)')}</div>`;
+  return row;
+}
+function renderFeed(events) {
+  const body = document.getElementById("feedBody");
+  document.getElementById("bFeed").textContent = events.length;
+  if (!events.length) return;
+  body.innerHTML = "";
+  [...events].reverse().forEach(ev => body.appendChild(buildFeedRow(ev)));
+}
+function prependFeed(ev) {
+  const body = document.getElementById("feedBody");
+  if (body.querySelector(".empty")) body.innerHTML = "";
+  body.prepend(buildFeedRow(ev));
+  while (body.children.length > 120) body.lastChild.remove();
+  const b = document.getElementById("bFeed");
+  b.textContent = String(Number(b.textContent || 0) + 1);
+}
+function renderSlots() {
+  const pane = document.getElementById("pane-slots");
+  const rows = stateData.activeTasks || [];
+  const pending = stateData.pendingTasks || [];
+  document.getElementById("bSlots").textContent = rows.length;
+  document.getElementById("bSlots").className = "count" + (rows.length ? " warn" : "");
+  if (!rows.length && !pending.length) {
+    pane.innerHTML = '<div class="empty"><strong>NO ACTIVE SLOTS</strong>领到的对局会显示 worker 槽位、赛道、种子与运行时长。</div>';
+    return;
+  }
+  pane.innerHTML = "";
+  for (const x of rows) {
+    const card = document.createElement("div");
+    card.className = "job-row running";
+    card.innerHTML = `
+      <div class="job-top"><div class="job-meta"><span class="job-id">${esc(x.taskId)}</span><span class="st-pill st-running">running</span><span>${esc(x.track)}</span><span>slot ${x.workerId}</span><span>${Math.round((x.elapsedMs || 0)/1000)}s</span></div>
+      <button class="btn btn-sm btn-danger" onclick="abortTask('${esc(x.taskId)}')">中断</button></div>
+      <div class="job-cmd">seed ${esc(x.seed)} · worker ${x.workerId} · started ${esc(x.startedAt ? new Date(x.startedAt).toLocaleTimeString() : '--')}</div>`;
+    pane.appendChild(card);
+  }
+  for (const x of pending) {
+    const card = document.createElement("div");
+    card.className = "job-row";
+    card.innerHTML = `<div class="job-top"><div class="job-meta"><span class="job-id">${esc(x.taskId)}</span><span class="st-pill st-done">leased</span><span>${esc(x.track)}</span></div></div><div class="job-cmd">等待空槽 · seed ${esc(x.seed)}</div>`;
+    pane.appendChild(card);
+  }
+}
+function renderOutbox() {
+  const pane = document.getElementById("pane-outbox");
+  const rows = stateData.outbox || [];
+  document.getElementById("bOutbox").textContent = rows.length;
+  document.getElementById("bOutbox").className = "count" + (rows.length ? " warn" : "");
+  if (!rows.length) {
+    pane.innerHTML = '<div class="empty"><strong>OUTBOX EMPTY</strong>中心离线时完成的对局会原子落盘，并在恢复后批量补交。</div>';
+    return;
+  }
+  pane.innerHTML = "";
+  rows.forEach(x => {
+    const card = document.createElement("div");
+    card.className = "job-row";
+    const s = x.summary || {};
+    card.innerHTML = `<div class="job-top"><div class="job-meta"><span class="job-id">${esc(x.taskId)}</span><span class="st-pill ${x.ok ? 'st-done' : 'st-error'}">${x.ok ? 'result' : 'failed'}</span><span>${Math.round((x.bytes || 0)/1024)} KiB</span></div><button class="btn btn-sm" onclick="flushOutbox()">补交</button></div><div class="job-cmd">${esc(s.track || '')} · seed ${esc(s.seed)} · saved ${esc(x.savedAt)}</div>`;
+    pane.appendChild(card);
+  });
+}
+function renderDoctor(diag) {
+  if (!diag) return;
+  const grid = document.getElementById("docGrid");
+  grid.innerHTML = "";
+  (diag.checks || []).forEach(c => {
+    const card = document.createElement("div");
+    card.className = `doc-card st-${c.status}`;
+    card.innerHTML = `<div class="doc-head"><div class="doc-name"><span class="s-dot ${c.status}"></span>${esc(c.name)}</div><span class="doc-grp">${esc(c.group)}</span></div><div class="doc-ver">${esc(c.version)}</div>${c.path ? `<div class="doc-path" title="${esc(c.path)}">${esc(c.path)}</div>` : ""}${c.fix ? `<div class="doc-fix">${esc(c.fix)}</div>` : ""}`;
+    grid.appendChild(card);
+  });
+  const badge = document.getElementById("bDoc");
+  if (diag.errors) { badge.textContent = `${diag.errors} ERR`; badge.className = "count err"; }
+  else if (diag.warnings) { badge.textContent = `${diag.warnings} WARN`; badge.className = "count warn"; }
+  else { badge.textContent = "PASS"; badge.className = "count ok"; }
+}
+async function loadDoctor() {
+  try {
+    const r = await fetch('/api/doctor');
+    doctorData = await r.json();
+    renderDoctor(doctorData);
+  } catch {}
+}
+function renderAlert() {
+  const banner = document.getElementById("alertBanner");
+  const text = document.getElementById("alertText");
+  const msgs = [];
+  let error = false;
+  if (stateData.state === 'STANDBY' || stateData.state === 'CONNECTING') { msgs.push('中心离线/连接中：在飞对局继续，完成后写入 Outbox'); error = stateData.state === 'STANDBY'; }
+  if ((stateData.outboxCount || 0) > 0) msgs.push(`Outbox 有 ${stateData.outboxCount} 条待补交结果`);
+  if (stateData.governor && stateData.governor.governorState === 'YIELDING') msgs.push('正在避让外部负载：' + (stateData.governor.yieldReason || 'foreign CPU'));
+  if (!msgs.length) { banner.className = 'alert-strip'; return; }
+  text.textContent = msgs.join(' · ');
+  banner.className = 'alert-strip show' + (error ? ' error' : '');
+}
+function renderState() {
+  if (!stateData || !stateData.telemetry) return;
+  document.getElementById("nodeName").textContent = stateData.node_name || 'NODE';
+  document.getElementById("presetTag").textContent = stateData.preset || 'auto';
+  document.getElementById("hostMeta").textContent = `${stateData.machine?.hostname || ''} · ${stateData.machine?.cores || '?'}T`;
+  document.getElementById("endpointPill").textContent = stateData.coordinator || '--';
+  document.getElementById("kvHub").textContent = stateData.coordinator || '--';
+  document.getElementById("kvRadmin").textContent = stateData.radminIp || 'not detected';
+  document.getElementById("kvRtt").textContent = stateData.hub && stateData.hub.rttMs != null ? `${stateData.hub.rttMs}ms` : '--';
+  document.getElementById("kvNodeId").textContent = stateData.nodeId || 'unregistered';
+  document.getElementById("govModeTag").textContent = `${stateData.governor?.resourceMode || '--'} / ${stateData.governor?.priority || '--'}`;
+  updateTelemetryUI(stateData.telemetry);
+  updateControlsUI();
+  renderSlots();
+  renderOutbox();
+  renderAlert();
+  fillGovernorForm();
+  fillConfigForm(false);
+}
+function fillGovernorForm(force = false) {
+  if (window._govFormFilled && !force) return;
+  window._govFormFilled = true;
+  const g = stateData.governor || {};
+  document.getElementById('inPreset').value = g.preset || 'auto';
+  document.getElementById('inMode').value = g.resourceMode || 'auto';
+  document.getElementById('inPriority').value = g.priority || 'below_normal';
+  document.getElementById('inMax').value = g.maxConcurrency ?? 1;
+  document.getElementById('inYield').value = g.yieldConcurrency ?? 0;
+  document.getElementById('inForeign').value = g.thresholds?.foreignHighPct ?? 28;
+  document.getElementById('inYieldProcs').value = (g.yieldProcesses || []).join(',');
+  const grid = document.getElementById('trackGrid');
+  grid.innerHTML = '';
+  for (const track of ALL_TRACKS) {
+    const id = 'trk_' + track.replace(/[^a-z0-9]/gi, '_');
+    const checked = (stateData.enabledTracks || ALL_TRACKS).includes(track) ? 'checked' : '';
+    const row = document.createElement('label');
+    row.className = 'track-check';
+    row.innerHTML = `<input type="checkbox" id="${id}" data-track="${track}" ${checked}/> <span>${track}</span>`;
+    grid.appendChild(row);
+  }
+}
+function fillConfigForm(force = true) {
+  if (force || document.activeElement !== document.getElementById('inCoordinator')) document.getElementById('inCoordinator').value = stateData.coordinator || '';
+  if (force || document.activeElement !== document.getElementById('inName')) document.getElementById('inName').value = stateData.node_name || '';
+}
+async function post(url, body = {}) {
+  const r = await fetch(url, {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify(body)});
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || d.ok === false) throw new Error(d.error || ('HTTP ' + r.status));
+  return d;
+}
+async function fetchState() {
+  const res = await fetch('/api/state');
+  stateData = await res.json();
+  renderFeed(stateData.events || []);
+  renderState();
+}
+async function togglePause() {
+  const next = stateData.localState !== 'paused';
+  const d = await post('/api/pause', {paused: next});
+  toast(next ? '已暂停接单' : '已恢复接单');
+  await fetchState();
+}
+async function toggleKillSwitch() {
+  const next = stateData.localState !== 'stopped';
+  const d = await post('/api/stop', {active: next});
+  toast(next ? '已急停并终止在飞槽位' : '已解除急停');
+  await fetchState();
+}
+async function abortTask(taskId) {
+  await post('/api/abort-task', {taskId});
+  toast('已中断 ' + taskId);
+  fetchState();
+}
+async function flushOutbox() {
+  toast('正在补交 Outbox...');
+  const d = await post('/api/flush', {});
+  toast(`补交完成：确认 ${d.uploaded || 0}，剩余 ${d.remaining ?? 0}`);
+  fetchState();
+}
+async function testHub() {
+  const d = await post('/api/test-hub', {});
+  toast(d.ok ? `中心连通 · ${d.rttMs}ms` : ('中心不可达：' + (d.error || '')));
+  fetchState();
+}
+async function reconnectHub() {
+  await post('/api/reconnect', {});
+  toast('已触发立即重连');
+}
+async function openLogs() {
+  await post('/api/open-logs', {});
+  toast('已打开日志目录');
+}
+async function applyGovernor() {
+  const tracks = [...document.querySelectorAll('#trackGrid input')].filter(x => x.checked).map(x => x.dataset.track);
+  const body = {
+    preset: document.getElementById('inPreset').value,
+    resourceMode: document.getElementById('inMode').value,
+    priority: document.getElementById('inPriority').value,
+    maxConcurrency: Number(document.getElementById('inMax').value || 1),
+    yieldConcurrency: Number(document.getElementById('inYield').value || 0),
+    foreignHighPct: Number(document.getElementById('inForeign').value || 28),
+    yieldProcesses: document.getElementById('inYieldProcs').value.split(',').map(x => x.trim()).filter(Boolean),
+  };
+  await post('/api/governor', body);
+  await post('/api/config', {tracks});
+  toast('资源策略已应用并写入 config.json');
+  fetchState();
+}
+async function saveQuickConfig() {
+  const body = {
+    coordinator: document.getElementById('inCoordinator').value.trim(),
+    name: document.getElementById('inName').value.trim(),
+  };
+  const secret = document.getElementById('inSecret').value;
+  if (secret) body.secret = secret;
+  await post('/api/config', body);
+  document.getElementById('inSecret').value = '';
+  toast('配置已保存，正在热重连');
+  fetchState();
+}
+function connectSSE() {
+  const es = new EventSource('/api/events');
+  es.onopen = () => { document.getElementById('sseState').innerHTML = '<span class="s-dot ok"></span>LIVE'; document.getElementById('sseState').style.color = 'var(--ok)'; };
+  es.onerror = () => { document.getElementById('sseState').innerHTML = '<span class="s-dot warn"></span>SYNC'; document.getElementById('sseState').style.color = 'var(--warn)'; };
+  es.onmessage = (msg) => {
+    try {
+      const ev = JSON.parse(msg.data);
+      if (ev.type === 'state') { stateData = ev.data; renderState(); }
+      else if (ev.type === 'telemetry') { stateData.telemetry = ev.data; updateTelemetryUI(ev.data); renderAlert(); }
+      else if (ev.type === 'feed') prependFeed(ev.data);
+      else if (ev.type === 'outbox' || ev.type === 'slots' || ev.type === 'task-start') fetchState();
+    } catch {}
+  };
+}
+const _params = new URLSearchParams(location.search);
+const _savedTheme = _params.get('theme') || (() => { try { return localStorage.getItem('cn_theme'); } catch { return null; } })();
+applyTheme(_savedTheme || ((_mqLight && _mqLight.matches) ? 'light' : 'dark'));
+if (_params.get('tab')) switchTab(_params.get('tab'));
+fetchState().then(() => { loadDoctor(); if (!_params.get('nosse')) connectSSE(); });
+setInterval(fetchState, 10000);
+</script>
+</body>
+</html>
