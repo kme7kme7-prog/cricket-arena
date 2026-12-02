@@ -37,6 +37,7 @@
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
+const os = require('node:os');
 const crypto = require('node:crypto');
 const zlib = require('node:zlib');
 const {Worker} = require('node:worker_threads');
@@ -53,7 +54,7 @@ const STORE = process.env.ARENA_STORE
   ? path.resolve(process.env.ARENA_STORE)
   : path.join(ROOT, 'artifacts', 'arena');
 const PORT = Number(process.env.PORT || 8100);
-const HOST = process.env.HOST || '127.0.0.1';
+const HOST = process.env.HOST || '0.0.0.0';
 
 // Maze Tanks（第三个游戏）。平台层在 games/maze-tanks/platform/，懒创建：
 // 只有真正起服务时才建（会在空库时排一批种子对局），被 require 时不动。
@@ -65,6 +66,17 @@ function maze() {
     mazeArena = createMazeArena({storeDir: STORE, autoSeed: process.env.MAZE_AUTOSEED !== '0'});
   }
   return mazeArena;
+}
+
+function ipv4Addresses() {
+  const out = [];
+  for (const [name, rows] of Object.entries(os.networkInterfaces())) {
+    for (const row of rows || []) {
+      if (!row || row.internal || row.family !== 'IPv4') continue;
+      out.push({name, address: row.address, radmin: row.address.startsWith('26.')});
+    }
+  }
+  return out.sort((a, b) => Number(b.radmin) - Number(a.radmin) || a.address.localeCompare(b.address));
 }
 
 const ACTION_TIMEOUT_MS = 2000;
@@ -687,6 +699,15 @@ function route(req, res, store) {
 }
 
 function serveStatic(res, p) {
+  // 集群总控是独立单文件，故意不放进 web/，避免与前端页面开发互相干扰。
+  if (p === '/_cluster' || p === '/_cluster/') {
+    const file = path.join(ROOT, 'tools', 'cluster-console.html');
+    if (fs.existsSync(file)) {
+      res.writeHead(200, {'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache'});
+      res.end(fs.readFileSync(file));
+      return;
+    }
+  }
   let rel = decodeURIComponent(p);
   if (rel.endsWith('/')) rel += 'index.html';
 
@@ -989,7 +1010,12 @@ async function handleApi(req, res, url, store) {
   if (ffaArena.mountFfaApi({json, res, url, store, req})) return;
 
   // 计算节点全部实现都在 tools/nodes.cjs：注册、心跳派单、结果去重。
-  if (nodesApi.mountNodesApi({json, res, url, req, store, loadRoster})) return;
+  if (nodesApi.mountNodesApi({
+    json, res, url, req, store, loadRoster,
+    maze,
+    computeElo,
+    ffaStandings: ffaArena.ffaStandings,
+  })) return;
 
   // 多游戏平台的两级路由：/api/games、/api/tanks/brawl/*、/api/generals/:mode/*。
   // 坦克的调度与榜单在 games/tanks/ 下，将军棋的别名直接复用上面两个实现，
@@ -1133,11 +1159,13 @@ async function handleApi(req, res, url, store) {
   }
 
   if (p === '/api/rotation') {
-    return json(res, 200, {
-      state: '自动排位未启用',
-      message: '当前没有正在运行的赛季。记录 ' + store.matches.length + ' 场对局。',
-      queue: [],
-    });
+    return json(res, 200, nodesApi.rotationSnapshot({
+      store,
+      loadRoster,
+      maze,
+      computeElo,
+      ffaStandings: ffaArena.ffaStandings,
+    }));
   }
 
   if (p === '/api/invite') {
@@ -1211,10 +1239,21 @@ if (require.main === module) {
     console.log('cricket-arena arena on http://' + HOST + ':' + PORT + '/');
     console.log('  static root : ' + WEB);
     console.log('  store       : ' + STORE);
+    console.log('  集群总控    : http://127.0.0.1:' + PORT + '/_cluster/');
+    const addrs = ipv4Addresses();
+    if (addrs.length) {
+      console.log('  节点接入地址:');
+      for (const row of addrs) {
+        const url = 'http://' + row.address + ':' + PORT;
+        console.log('    ' + (row.radmin ? '[Radmin VPN] ' : '[LAN]        ') + url + '  ·  总控 ' + url + '/_cluster/');
+      }
+    } else {
+      console.log('  节点接入地址: 未检测到非回环 IPv4 网卡');
+    }
     // Maze Tanks 平台层：空库时会在后台排一批种子对局（真实计算）。
     try { maze(); } catch (error) { console.error('maze-tanks 平台层加载失败：', error.message); }
     // 没有任何节点心跳时也要把任务队列排好，打开 /api/nodes 就能看到队列在动。
-    nodesApi.startTicker({store, loadRoster});
+    nodesApi.startTicker({store, loadRoster, maze, computeElo, ffaStandings: ffaArena.ffaStandings});
     // 先探一遍选手库：把「不是这种对局的稿件」挑出来，不要排进队列。
     // 探测失败不影响服务，只是退化成不过滤。
     try {
@@ -1236,7 +1275,7 @@ if (require.main === module) {
           const child = spawn(process.execPath, [kit, '--config', cfg], {
             cwd: path.join(ROOT, 'node-kit'),
             stdio: 'inherit',
-            env: {...process.env, CRICKET_NODE_BASE: 'http://' + HOST + ':' + PORT},
+            env: {...process.env, CRICKET_NODE_BASE: 'http://127.0.0.1:' + PORT},
           });
           child.on('exit', (code) => {
             if (code) console.error('[node] 本机节点退出，码 ' + code + '（服务继续运行，只是不自动算了）');

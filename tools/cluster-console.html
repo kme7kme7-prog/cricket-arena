@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>CRICKET CLUSTER — Distributed Arena Control</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23181a1f'/%3E%3Crect x='2.5' y='2.5' width='4.8' height='4.8' fill='%23eceef2'/%3E%3Crect x='8.7' y='2.5' width='4.8' height='4.8' fill='%23f05a28'/%3E%3Crect x='2.5' y='8.7' width='11' height='4.8' fill='%23eceef2'/%3E%3C/svg%3E" />
+<style>
+:root{
+  --bg:#0c0d0f;--surface:#121417;--surface-2:#17191d;--hover:#1d2026;
+  --border:#23262e;--border-strong:#323642;--text:#eceef2;--text-2:#9299a8;--text-3:#5b6270;
+  --accent:#f05a28;--accent-soft:rgba(240,90,40,.12);--ok:#2da66f;--ok-soft:rgba(45,166,111,.13);
+  --warn:#d49b27;--warn-soft:rgba(212,155,39,.13);--err:#dc4c4c;--err-soft:rgba(220,76,76,.13);
+  --spark:#9aa3b5;--code-bg:#090a0c;
+  --mono:"Cascadia Code","JetBrains Mono","Consolas",monospace;
+  --sans:"Segoe UI Variable","Segoe UI","Microsoft YaHei UI",sans-serif;
+}
+[data-theme="light"]{
+  --bg:#f1f0ec;--surface:#f8f7f4;--surface-2:#eceae4;--hover:#e5e3dc;
+  --border:#dcd9d0;--border-strong:#c5c1b6;--text:#18191c;--text-2:#5b5f68;--text-3:#8c9099;
+  --accent:#e04819;--accent-soft:rgba(224,72,25,.1);--ok:#1b8755;--ok-soft:rgba(27,135,85,.1);
+  --warn:#b07d12;--warn-soft:rgba(176,125,18,.11);--err:#c93737;--err-soft:rgba(201,55,55,.1);
+  --spark:#454a54;--code-bg:#ebe9e3;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:var(--sans);font-size:13px;overflow:hidden;-webkit-font-smoothing:antialiased}
+::-webkit-scrollbar{width:6px;height:6px}::-webkit-scrollbar-track{background:transparent}::-webkit-scrollbar-thumb{background:var(--border-strong);border-radius:3px}
+svg.ico{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+button,input{font:inherit}
+.shell{display:flex;flex-direction:column;height:100vh}
+.header{height:54px;flex-shrink:0;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:0 18px;background:var(--surface);border-bottom:1px solid var(--border)}
+.h-left,.h-mid,.h-right{display:flex;align-items:center;gap:10px;min-width:0}
+.mark{display:flex;align-items:center;gap:9px;font-weight:700;font-size:13.5px;letter-spacing:.12em}
+.mark-sq{width:24px;height:24px;border-radius:5px;background:var(--text);color:var(--bg);display:flex;align-items:center;justify-content:center}
+.v-sep{width:1px;height:18px;background:var(--border-strong)}
+.node-meta{display:flex;align-items:center;gap:8px;font-family:var(--mono);font-size:11.5px;color:var(--text-2);white-space:nowrap}
+.tag-mono{padding:2px 7px;border-radius:4px;border:1px solid var(--border-strong);background:var(--surface-2);color:var(--text);font-weight:600;font-size:11px}
+.status-chip{display:inline-flex;align-items:center;gap:7px;padding:4px 10px;border-radius:5px;border:1px solid var(--border);background:var(--surface-2);font-family:var(--mono);font-size:11px;font-weight:600;letter-spacing:.06em}
+.led{width:6px;height:6px;border-radius:50%;background:var(--ok)}
+.status-chip.paused{border-color:var(--warn);color:var(--warn)}.status-chip.paused .led{background:var(--warn)}
+.status-chip.err{border-color:var(--err);color:var(--err)}.status-chip.err .led{background:var(--err)}
+.endpoint-btn{font-family:var(--mono);font-size:11.5px;color:var(--text-2);background:transparent;border:1px solid var(--border);border-radius:5px;padding:4px 10px;cursor:pointer;transition:.12s;max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.endpoint-btn:hover{border-color:var(--border-strong);color:var(--text);background:var(--surface-2)}
+.clock{font-family:var(--mono);font-size:11.5px;color:var(--text-3);font-variant-numeric:tabular-nums}
+.btn{height:30px;padding:0 11px;border-radius:5px;border:1px solid var(--border-strong);background:var(--surface-2);color:var(--text);font-size:12px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:.12s;white-space:nowrap}
+.btn:hover{background:var(--hover);border-color:var(--text-3)}
+.btn-icon{width:30px;padding:0;justify-content:center;color:var(--text-2)}
+.btn-accent{background:var(--accent);border-color:var(--accent);color:#fff}.btn-accent:hover{filter:brightness(1.08)}
+.btn-danger{border-color:rgba(220,76,76,.45);color:var(--err);background:transparent}.btn-danger:hover{background:var(--err-soft);border-color:var(--err)}
+.btn-warn{border-color:rgba(212,155,39,.45);color:var(--warn);background:transparent}.btn-warn:hover{background:var(--warn-soft);border-color:var(--warn)}
+.btn-sm{height:26px;padding:0 8px;font-size:11.5px}
+.alert-strip{display:none;align-items:center;justify-content:space-between;padding:7px 18px;border-bottom:1px solid var(--border);background:var(--warn-soft);color:var(--warn);font-size:12px;font-weight:500}
+.alert-strip.show{display:flex}.alert-strip.error{background:var(--err-soft);color:var(--err)}
+.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-bottom:1px solid var(--border);background:var(--surface);flex-shrink:0}
+.metric{padding:12px 18px;border-right:1px solid var(--border);display:flex;flex-direction:column;justify-content:space-between;min-height:84px}.metric:last-child{border-right:none}
+.m-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}.m-label{font-family:var(--mono);font-size:10.5px;font-weight:600;letter-spacing:.1em;color:var(--text-3);text-transform:uppercase}.m-sub{font-family:var(--mono);font-size:11px;color:var(--text-2);font-variant-numeric:tabular-nums}
+.m-body{display:flex;align-items:flex-end;justify-content:space-between;gap:10px}.m-val{font-family:var(--mono);font-size:22px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.02em}.m-val span{font-size:12px;font-weight:500;color:var(--text-3);margin-left:3px}
+.spark{width:108px;height:28px;flex-shrink:0}.meter{height:4px;background:var(--border);border-radius:2px;overflow:hidden;margin-top:9px}.meter-fill{height:100%;background:var(--text);transition:width .45s ease}
+.body-split{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 336px}
+.workbench{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--border);background:var(--bg)}
+.tabbar{height:42px;flex-shrink:0;padding:0 14px;display:flex;align-items:center;gap:2px;background:var(--surface);border-bottom:1px solid var(--border)}
+.tab{height:42px;padding:0 12px;border:none;background:transparent;color:var(--text-2);font-size:12px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:7px;position:relative}.tab:hover,.tab.active{color:var(--text)}.tab.active::after{content:"";position:absolute;left:10px;right:10px;bottom:0;height:2px;background:var(--accent)}
+.count{font-family:var(--mono);font-size:10.5px;padding:1px 6px;border-radius:4px;background:var(--surface-2);border:1px solid var(--border);color:var(--text-2)}.count.ok{color:var(--ok);border-color:rgba(45,166,111,.35);background:var(--ok-soft)}.count.warn{color:var(--warn);border-color:rgba(212,155,39,.35);background:var(--warn-soft)}
+.spacer{flex:1}.pane{display:none;flex:1;min-height:0;overflow-y:auto}.pane.active{display:flex;flex-direction:column}.pad-pane{padding:14px 18px;gap:10px}
+.node-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:10px}
+.node-card{background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:12px 14px;display:flex;flex-direction:column;gap:10px}
+.node-card.offline{opacity:.62}.node-card.paused{border-left:3px solid var(--warn)}.node-card.running{border-left:3px solid var(--ok)}.node-card.draining{border-left:3px solid var(--accent)}
+.node-top{display:flex;align-items:center;justify-content:space-between;gap:10px}.node-name{font-weight:700;font-size:13px;display:flex;align-items:center;gap:8px;min-width:0}.node-name span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.s-dot{width:7px;height:7px;border-radius:50%;background:var(--text-3);flex-shrink:0}.s-dot.ok{background:var(--ok)}.s-dot.warn{background:var(--warn)}.s-dot.err{background:var(--err)}
+.gov{font-family:var(--mono);font-size:10px;font-weight:700;padding:2px 6px;border-radius:3px;letter-spacing:.06em;background:var(--surface-2);border:1px solid var(--border);color:var(--text-2)}.gov.online{background:var(--ok-soft);color:var(--ok);border-color:rgba(45,166,111,.35)}.gov.yielding,.gov.paused{background:var(--warn-soft);color:var(--warn);border-color:rgba(212,155,39,.35)}.gov.standby{background:var(--accent-soft);color:var(--accent);border-color:rgba(240,90,40,.35)}
+.node-meta-grid{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px}.kv{display:flex;justify-content:space-between;align-items:center;padding:3px 0;gap:10px;font-size:12px}.kv .k{color:var(--text-2)}.kv .v{font-family:var(--mono);font-size:11.5px;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right}.kv .v.dim{color:var(--text-3)}
+.cpu-row{display:grid;grid-template-columns:52px 1fr 48px;align-items:center;gap:8px;font-family:var(--mono);font-size:10.5px;color:var(--text-2)}.cpu-track{height:5px;background:var(--border);border-radius:2px;overflow:hidden;display:flex}.cpu-self{height:100%;background:var(--accent)}.cpu-foreign{height:100%;background:var(--warn)}
+.slot-line{display:flex;align-items:baseline;justify-content:space-between;border-top:1px solid var(--border);border-bottom:1px solid var(--border);padding:7px 0}.slot-num{font-family:var(--mono);font-size:18px;font-weight:700;font-variant-numeric:tabular-nums}.slot-num span{font-size:11px;color:var(--text-3);font-weight:500}
+.node-actions{display:flex;gap:5px;flex-wrap:wrap}.track-editor{display:none;border:1px solid var(--border);border-radius:5px;background:var(--code-bg);padding:8px}.track-editor.show{display:block}.track-checks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin-bottom:8px}.check-line{display:flex;align-items:center;gap:6px;font-family:var(--mono);font-size:11px;color:var(--text-2)}.check-line input{accent-color:var(--accent)}
+.spec-table{display:grid;grid-template-columns:86px 1.2fr .55fr .55fr .55fr .55fr .8fr;gap:0;border-top:1px solid var(--border);border-left:1px solid var(--border);margin:0 18px 18px}.spec-cell{padding:8px 9px;border-right:1px solid var(--border);border-bottom:1px solid var(--border);font-family:var(--mono);font-size:11px;color:var(--text-2);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.spec-cell.head{background:var(--surface);color:var(--text-3);font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}.spec-cell.strong{color:var(--text);font-weight:600}.num-input{width:54px;height:24px;padding:0 6px;border-radius:4px;background:var(--code-bg);border:1px solid var(--border-strong);color:var(--text);font-family:var(--mono);font-size:11px;outline:none}.num-input:focus{border-color:var(--accent)}
+.feed-header{display:grid;grid-template-columns:74px 120px 110px minmax(0,1fr) 92px;gap:10px;padding:7px 18px;border-bottom:1px solid var(--border);font-family:var(--mono);font-size:10px;font-weight:600;letter-spacing:.08em;color:var(--text-3);background:var(--surface);position:sticky;top:0;z-index:2}.feed-row{display:grid;grid-template-columns:74px 120px 110px minmax(0,1fr) 92px;gap:10px;align-items:center;padding:9px 18px;border-bottom:1px solid var(--border)}.feed-row:hover{background:var(--surface)}.f-time,.f-track,.f-node,.f-sum,.f-match{font-family:var(--mono);font-size:11px;color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.f-time{color:var(--text-3)}.f-track{color:var(--accent)}.f-match{text-align:right;color:var(--ok)}
+.sidebar{display:flex;flex-direction:column;min-height:0;background:var(--surface);overflow-y:auto}.s-block{padding:14px 16px;border-bottom:1px solid var(--border)}.s-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;font-family:var(--mono);font-size:10.5px;font-weight:700;letter-spacing:.1em;color:var(--text-3);text-transform:uppercase}.btn-row{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:10px}.btn-row .btn{justify-content:center}.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:8px}.field{display:flex;flex-direction:column;gap:3px}.field label{font-family:var(--mono);font-size:10px;color:var(--text-3);letter-spacing:.06em}.field input{height:28px;padding:0 8px;border-radius:5px;background:var(--code-bg);border:1px solid var(--border-strong);color:var(--text);font-family:var(--mono);font-size:11.5px;outline:none}.field input:focus{border-color:var(--accent)}
+.empty{margin:auto;text-align:center;padding:48px 24px;color:var(--text-3);font-family:var(--mono);font-size:12px}.empty strong{display:block;color:var(--text-2);font-size:12.5px;margin-bottom:6px;letter-spacing:.08em}
+.toast{position:fixed;bottom:16px;right:18px;padding:8px 14px;border-radius:5px;background:var(--text);color:var(--bg);font-family:var(--mono);font-size:11.5px;font-weight:600;opacity:0;transform:translateY(8px);transition:.16s;pointer-events:none;z-index:1000}.toast.show{opacity:1;transform:translateY(0)}
+@media(max-width:980px){.body-split{grid-template-columns:1fr}.sidebar{display:none}.metrics{grid-template-columns:repeat(2,1fr)}.metric:nth-child(2){border-right:none}.spec-table{grid-template-columns:76px 1fr repeat(3,.55fr)}.spec-cell:nth-child(n+7){display:none}}
+</style>
+</head>
+<body>
+<div class="shell">
+  <header class="header">
+    <div class="h-left">
+      <div class="mark"><span class="mark-sq"><svg width="14" height="14" viewBox="0 0 16 16" fill="none"><rect x="2" y="2" width="5" height="5" fill="currentColor"/><rect x="9" y="2" width="5" height="5" fill="#f05a28"/><rect x="2" y="9" width="12" height="5" fill="currentColor"/></svg></span>CRICKET CLUSTER</div>
+      <span class="v-sep"></span>
+      <div class="node-meta"><span class="tag-mono">HUB</span><span id="hubVersion">v2.1</span><span>/</span><span id="hostMeta">connecting...</span></div>
+    </div>
+    <div class="h-mid">
+      <div class="status-chip" id="schedulerPill"><span class="led"></span><span id="schedulerText">AUTO RANKING</span></div>
+      <button class="endpoint-btn" id="endpointPill" title="点击复制中心地址" onclick="copyText(hubUrl(), '已复制中心地址')">http://...</button>
+      <span class="clock" id="serverClock">--:--:--</span>
+    </div>
+    <div class="h-right">
+      <button class="btn btn-icon" id="btnTheme" title="切换深浅主题" onclick="toggleTheme()"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg></button>
+      <button class="btn btn-accent" id="btnScheduler" onclick="toggleScheduler()"><svg class="ico" viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg><span id="schedulerBtnLbl">自动排位</span></button>
+    </div>
+  </header>
+
+  <div class="alert-strip" id="alertBanner"><span id="alertText"></span><span style="font-family:var(--mono);font-size:11px;">DETAIL</span></div>
+
+  <section class="metrics">
+    <div class="metric"><div class="m-top"><span class="m-label">Nodes</span><span class="m-sub" id="nodeSub">0 ONLINE</span></div><div class="m-body"><div class="m-val" id="nodesVal">0<span>/ 0</span></div><div class="m-sub" id="nodeHint">WAITING</div></div></div>
+    <div class="metric"><div class="m-top"><span class="m-label">Host / Foreign CPU</span><span class="m-sub" id="foreignSub">0%</span></div><div class="m-body"><div class="m-val" id="cpuVal">0.0<span>%</span></div><svg class="spark" id="cpuSpark" viewBox="0 0 108 28"></svg></div></div>
+    <div class="metric"><div class="m-top"><span class="m-label">Compute Slots</span><span class="m-sub">ACTIVE / EFFECTIVE / MAX</span></div><div class="m-body"><div class="m-val" id="slotsVal">0<span>/ 0 / 0</span></div><div class="m-sub" id="queueHint">QUEUE 0</div></div></div>
+    <div class="metric"><div class="m-top"><span class="m-label">Ranking & Outbox</span><span class="m-sub" id="throughputSub">0/m</span></div><div class="m-body"><div class="m-val" id="doneVal">0<span>done</span></div><div style="text-align:right;font-family:var(--mono);font-size:11px;color:var(--text-2);line-height:1.45"><div>OUTBOX <b style="color:var(--warn)" id="outboxNum">0</b></div><div>FAILED <b style="color:var(--err)" id="failedNum">0</b></div></div></div></div>
+  </section>
+
+  <section class="body-split">
+    <main class="workbench">
+      <div class="tabbar">
+        <button class="tab active" data-tab="nodes" onclick="switchTab('nodes')">节点阵列 <span class="count" id="bNodes">0</span></button>
+        <button class="tab" data-tab="tracks" onclick="switchTab('tracks')">赛道权重 <span class="count ok" id="bTracks">6</span></button>
+        <button class="tab" data-tab="matches" onclick="switchTab('matches')">近期战果 <span class="count" id="bMatches">0</span></button>
+        <div class="spacer"></div>
+        <button class="btn btn-sm" onclick="fetchOverview(true)"><svg class="ico" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>刷新</button>
+      </div>
+
+      <div class="pane active pad-pane" id="pane-nodes"><div class="node-grid" id="nodeGrid"></div></div>
+
+      <div class="pane" id="pane-tracks">
+        <div style="padding:14px 18px 10px;display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--border)">
+          <button class="btn btn-sm btn-accent" onclick="saveTrackConfig()">保存赛道配置</button>
+          <button class="btn btn-sm" onclick="pumpNow()">立即补满队列</button>
+          <button class="btn btn-sm btn-warn" onclick="clearFailed()">清理失败任务</button>
+          <span style="font-family:var(--mono);font-size:11px;color:var(--text-3)">权重决定多条赛道长期占用队列的比例；禁用赛道不会再生成新任务。</span>
+        </div>
+        <div class="spec-table" id="trackTable"></div>
+      </div>
+
+      <div class="pane" id="pane-matches">
+        <div class="feed-header"><span>TIME</span><span>TRACK</span><span>NODE</span><span>MATCH</span><span style="text-align:right">MATCH ID</span></div>
+        <div id="matchFeed"></div>
+      </div>
+    </main>
+
+    <aside class="sidebar">
+      <div class="s-block">
+        <div class="s-head"><span>Hub & Link</span><span style="display:inline-flex;align-items:center;gap:5px;color:var(--ok)"><span class="s-dot ok"></span>LIVE</span></div>
+        <div class="kv"><span class="k">Radmin VPN</span><span class="v" id="kvRadmin">--</span></div>
+        <div class="kv"><span class="k">LAN</span><span class="v" id="kvLan">--</span></div>
+        <div class="kv"><span class="k">Local</span><span class="v" id="kvLocal">--</span></div>
+        <div class="btn-row">
+          <button class="btn btn-sm" onclick="copyText(radminUrl(), '已复制 Radmin 中心地址')">复制 Radmin URL</button>
+          <button class="btn btn-sm" onclick="copyText(hubUrl(), '已复制当前中心地址')">复制当前 URL</button>
+        </div>
+      </div>
+
+      <div class="s-block">
+        <div class="s-head"><span>Auto-Ranking Scheduler</span><span id="schedStateMini">--</span></div>
+        <div class="kv"><span class="k">队列目标</span><span class="v" id="kvTarget">--</span></div>
+        <div class="kv"><span class="k">排队 / 在飞</span><span class="v" id="kvQueue">--</span></div>
+        <div class="kv"><span class="k">定级线 2P / 4P</span><span class="v" id="kvPlacement">--</span></div>
+        <div class="form-grid">
+          <div class="field"><label>TARGET QUEUE</label><input id="inTarget" type="number" min="0" max="300" /></div>
+          <div class="field"><label>PLACEMENT 2P</label><input id="inPlaceDuel" type="number" min="1" max="200" /></div>
+          <div class="field"><label>PLACEMENT 4P</label><input id="inPlaceFfa" type="number" min="1" max="300" /></div>
+          <div class="field"><label>&nbsp;</label><button class="btn btn-sm" onclick="saveSchedulerNumbers()">保存参数</button></div>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-sm" onclick="pumpNow()">立即排单</button>
+          <button class="btn btn-sm btn-warn" onclick="toggleScheduler()">启停排位</button>
+        </div>
+      </div>
+
+      <div class="s-block">
+        <div class="s-head"><span>Control Notes</span><span>v2.1</span></div>
+        <div class="kv"><span class="k">暂停</span><span class="v dim">停止领新单，在飞继续</span></div>
+        <div class="kv"><span class="k">排空</span><span class="v dim">不再补新单，等待清空</span></div>
+        <div class="kv"><span class="k">恢复</span><span class="v dim">允许心跳继续领单</span></div>
+        <div class="kv"><span class="k">离线补交</span><span class="v dim">settled.json 幂等去重</span></div>
+      </div>
+    </aside>
+  </section>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const TRACKS=['duel-standard','duel-supply','ffa','tank-brawl','maze-duel','maze-ffa'];
+const TRACK_LABEL={
+  'duel-standard':'将军棋 · 1v1 原版','duel-supply':'将军棋 · 1v1 断粮','ffa':'将军棋 · 四人混战',
+  'tank-brawl':'坦克 · 四人同场','maze-duel':'迷宫坦克 · 1v1','maze-ffa':'迷宫坦克 · 四人'
+};
+let data=null;let cpuHist=[];let refreshTimer=null;
+function esc(s){return String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+function jsarg(s){return esc(JSON.stringify(String(s??'')))}
+function toast(msg){const el=document.getElementById('toast');el.textContent=msg;el.classList.add('show');clearTimeout(window._t);window._t=setTimeout(()=>el.classList.remove('show'),2000)}
+function copyText(txt,msg){if(!txt)return toast('没有可复制的地址');navigator.clipboard.writeText(txt).then(()=>toast(msg||'已复制')).catch(()=>toast(txt))}
+function hubUrl(){return location.origin}
+function radminUrl(){const r=data&&data.urls&&data.urls.radmin&&data.urls.radmin[0];return r?r.url:''}
+function fmtTime(ts){const d=new Date(ts||0);return isNaN(d)?'--':d.toTimeString().slice(0,8)}
+function fmtAgo(ms){if(!ms)return 'never';const s=Math.max(0,Math.floor((Date.now()-ms)/1000));return s<60?s+'s':s<3600?Math.floor(s/60)+'m':Math.floor(s/3600)+'h'}
+function switchTab(name){document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active',t.dataset.tab===name));document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('active',p.id==='pane-'+name))}
+function applyTheme(mode){document.documentElement.setAttribute('data-theme',mode);try{localStorage.setItem('cc_theme',mode)}catch{}}
+function toggleTheme(){applyTheme((document.documentElement.getAttribute('data-theme')||'dark')==='dark'?'light':'dark')}
+try{applyTheme(localStorage.getItem('cc_theme')||'dark')}catch{}
+async function postJson(url,body){const r=await fetch(url,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body||{})});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||('HTTP '+r.status));return j}
+function renderSpark(id,arr){const svg=document.getElementById(id);if(!svg)return;const w=108,h=28,n=arr.length;if(!n){svg.innerHTML='';return}const cs=getComputedStyle(document.documentElement);const stroke=cs.getPropertyValue('--spark').trim()||'#9aa3b5';const accent=cs.getPropertyValue('--accent').trim()||'#f05a28';const pts=arr.map((v,i)=>[(i/Math.max(1,n-1))*(w-4)+2,h-3-(Math.max(0,Math.min(100,v))/100)*(h-6)]);const poly=pts.map(p=>p[0].toFixed(1)+','+p[1].toFixed(1)).join(' ');const last=pts[pts.length-1];svg.innerHTML=`<line x1="2" y1="${h-3}" x2="${w-2}" y2="${h-3}" stroke="${stroke}" stroke-opacity="0.18" stroke-width="1"/><polyline points="${poly}" fill="none" stroke="${stroke}" stroke-width="1.5" stroke-linejoin="round"/><circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="2.5" fill="${accent}"/>`}
+function governor(n){const g=String(n.governorState||'').toUpperCase();if(g)return g;if(n.status!=='online')return 'OFFLINE';if(n.desiredState==='paused')return 'PAUSED';if(n.desiredState==='draining')return 'DRAIN';return n.localState?n.localState.toUpperCase():'ONLINE'}
+function govClass(g){g=String(g).toLowerCase();if(g.includes('yield'))return 'yielding';if(g.includes('standby'))return 'standby';if(g.includes('pause'))return 'paused';if(g.includes('online')||g.includes('running'))return 'online';return ''}
+async function fetchOverview(manual){try{const r=await fetch('/api/nodes/overview',{cache:'no-store'});if(!r.ok)throw new Error('HTTP '+r.status);data=await r.json();render();if(manual)toast('已刷新集群状态')}catch(e){showAlert('中心总览读取失败：'+e.message,true)}finally{clearTimeout(refreshTimer);refreshTimer=setTimeout(fetchOverview,3000)}}
+function showAlert(msg,error){const b=document.getElementById('alertBanner');document.getElementById('alertText').textContent=msg;b.className='alert-strip show'+(error?' error':'')}
+function clearAlert(){document.getElementById('alertBanner').className='alert-strip'}
+function render(){if(!data)return;clearAlert();const c=data.cluster||{},t=data.tasks||{};document.getElementById('hubVersion').textContent=data.hubVersion||'v2.1';document.getElementById('hostMeta').textContent=(data.urls&&data.urls.radmin&&data.urls.radmin[0]?'Radmin '+data.urls.radmin[0].address:location.host);document.getElementById('endpointPill').textContent=hubUrl();document.getElementById('serverClock').textContent=fmtTime(data.serverTime);document.getElementById('nodesVal').innerHTML=`${c.online||0}<span>/ ${c.nodes||0}</span>`;document.getElementById('nodeSub').textContent=`${c.running||0} RUNNING`;document.getElementById('nodeHint').textContent=(c.yielding||0)+' YIELDING';document.getElementById('cpuVal').innerHTML=`${Number(c.cpuPct||0).toFixed(1)}<span>%</span>`;document.getElementById('foreignSub').textContent='FOREIGN '+Number(c.foreignCpuPct||0).toFixed(1)+'%';cpuHist.push(Number(c.cpuPct||0));if(cpuHist.length>48)cpuHist.shift();renderSpark('cpuSpark',cpuHist);document.getElementById('slotsVal').innerHTML=`${c.activeSlots||0}<span>/ ${c.effectiveSlots||0} / ${c.maxSlots||0}</span>`;document.getElementById('queueHint').textContent=`QUEUE ${t.queued||0} · LEASED ${t.leased||0}`;document.getElementById('doneVal').innerHTML=`${t.done||0}<span>done</span>`;document.getElementById('outboxNum').textContent=c.outboxCount||0;document.getElementById('failedNum').textContent=t.failed||0;document.getElementById('throughputSub').textContent=Number(c.matchesPerMin||0).toFixed(1)+'/m';
+  const enabled=!!(data.scheduler&&data.scheduler.enabled);const pill=document.getElementById('schedulerPill');pill.className='status-chip'+(enabled?'':' paused');document.getElementById('schedulerText').textContent=enabled?'AUTO RANKING':'RANKING PAUSED';document.getElementById('schedulerBtnLbl').textContent=enabled?'暂停排位':'启动排位';document.getElementById('schedStateMini').textContent=enabled?'RUNNING':'PAUSED';document.getElementById('kvTarget').textContent=data.scheduler?data.scheduler.targetQueue:'--';document.getElementById('kvQueue').textContent=`${t.queued||0} / ${t.leased||0}`;document.getElementById('kvPlacement').textContent=data.scheduler?`${data.scheduler.placementGames.duel} / ${data.scheduler.placementGames.ffa}`:'--';
+  if(document.activeElement!==document.getElementById('inTarget'))document.getElementById('inTarget').value=data.scheduler?data.scheduler.targetQueue:16;if(document.activeElement!==document.getElementById('inPlaceDuel'))document.getElementById('inPlaceDuel').value=data.scheduler?data.scheduler.placementGames.duel:12;if(document.activeElement!==document.getElementById('inPlaceFfa'))document.getElementById('inPlaceFfa').value=data.scheduler?data.scheduler.placementGames.ffa:16;
+  const ra=data.urls&&data.urls.radmin&&data.urls.radmin[0];const lan=data.urls&&data.urls.lan&&data.urls.lan[0];document.getElementById('kvRadmin').textContent=ra?ra.url:'未检测到 26.x';document.getElementById('kvLan').textContent=lan?lan.url:'--';document.getElementById('kvLocal').textContent=(data.urls&&data.urls.local)+'/_cluster/';
+  renderNodes();renderTracks();renderMatches()}
+function renderNodes(){const nodes=data.nodes||[];document.getElementById('bNodes').textContent=nodes.length;const grid=document.getElementById('nodeGrid');if(!nodes.length){grid.innerHTML='<div class="empty" style="grid-column:1/-1"><strong>NO NODES REGISTERED</strong>在计算节点上启动便携节点包并填写中心地址后，节点会出现在这里。</div>';return}
+  grid.innerHTML=nodes.map(n=>{const g=governor(n);const gc=govClass(g);const st=n.status==='online'?'ok':n.status==='idle'?'warn':'err';const cpu=Number(n.cpuPct||0),self=Number(n.selfCpuPct||0),foreign=Number(n.foreignCpuPct||Math.max(0,cpu-self));const memPct=n.memTotalMb?100*n.memUsedMb/n.memTotalMb:0;const tracks=n.enabledTracks||[];return `<div class="node-card ${n.status} ${n.desiredState||'running'}">
+    <div class="node-top"><div class="node-name"><span class="s-dot ${st}"></span><span title="${esc(n.id)}">${esc(n.name)}</span></div><span class="gov ${gc}">${esc(g)}</span></div>
+    <div class="node-meta-grid">
+      <div class="kv"><span class="k">Radmin IP</span><span class="v">${esc(n.radminIp||n.remote||'--')}</span></div>
+      <div class="kv"><span class="k">在线</span><span class="v">${esc(fmtAgo(n.lastSeen))}前</span></div>
+      <div class="kv"><span class="k">平台</span><span class="v">${esc(n.platform||'--')}</span></div>
+      <div class="kv"><span class="k">预设</span><span class="v">${esc(n.preset||'--')}</span></div>
+      <div class="kv"><span class="k">内存</span><span class="v">${n.memUsedMb?Math.round(n.memUsedMb/1024)+'/'+Math.round(n.memTotalMb/1024)+'G':'--'}</span></div>
+      <div class="kv"><span class="k">吞吐</span><span class="v">${Number(n.matchesPerMin||0).toFixed(1)}/m · ${Math.round(n.avgMatchMs||0)}ms</span></div>
+    </div>
+    <div><div class="cpu-row"><span>SELF</span><div class="cpu-track"><div class="cpu-self" style="width:${Math.min(100,self)}%"></div></div><span>${self.toFixed(1)}%</span></div><div class="cpu-row"><span>FOREIGN</span><div class="cpu-track"><div class="cpu-foreign" style="width:${Math.min(100,foreign)}%"></div></div><span>${foreign.toFixed(1)}%</span></div><div class="meter"><div class="meter-fill" style="width:${Math.min(100,memPct)}%"></div></div></div>
+    <div class="slot-line"><span class="m-label">SLOTS</span><span class="slot-num">${n.activeTasks||0}<span> / ${n.effectiveConcurrency||0} / ${n.maxConcurrency||n.concurrency||0}</span></span><span class="m-sub">OUTBOX ${n.outboxCount||0}</span></div>
+    <div class="kv"><span class="k">赛道</span><span class="v" title="${esc((n.tracksOverride||tracks).join(', '))}">${(n.tracksOverride||tracks).length} / 6</span></div>
+    <div class="node-actions">
+      <button class="btn btn-sm btn-warn" onclick="nodeAction(${jsarg(n.id)},'pause')">暂停</button>
+      <button class="btn btn-sm" onclick="nodeAction(${jsarg(n.id)},'drain')">排空</button>
+      <button class="btn btn-sm" onclick="nodeAction(${jsarg(n.id)},'resume')">恢复</button>
+      <button class="btn btn-sm" onclick="setConcurrency(${jsarg(n.id)},${jsarg(n.name)})">调并发</button>
+      <button class="btn btn-sm" onclick="toggleTrackEditor(${jsarg(n.id)})">赛道过滤</button>
+      <button class="btn btn-sm btn-danger" onclick="removeNode(${jsarg(n.id)},${jsarg(n.name)})">移除</button>
+    </div>
+    <div class="track-editor" id="te-${esc(n.id)}"><div class="track-checks">${TRACKS.map(tr=>`<label class="check-line"><input type="checkbox" data-track="${tr}" ${((n.tracksOverride||tracks).includes(tr)?'checked':'')}/> ${tr}</label>`).join('')}</div><button class="btn btn-sm btn-accent" onclick="saveNodeTracks(${jsarg(n.id)})">保存赛道过滤</button></div>
+  </div>`}).join('')}
+function renderTracks(){const rows=TRACKS.map(tr=>{const x=(data.tracks||{})[tr]||{};const cfg=data.scheduler&&data.scheduler.tracks?data.scheduler.tracks[tr]:{enabled:false,weight:1};return `<div class="spec-cell strong">${tr}</div><div class="spec-cell">${esc(TRACK_LABEL[tr])}</div><div class="spec-cell"><label class="check-line"><input type="checkbox" id="te-on-${tr}" ${cfg.enabled?'checked':''}/> ON</label></div><div class="spec-cell"><input class="num-input" id="te-w-${tr}" type="number" step="0.1" min="0.1" max="20" value="${cfg.weight||1}"/></div><div class="spec-cell">${x.queued||0} / ${x.leased||0}</div><div class="spec-cell">${x.played||0}</div><div class="spec-cell" title="${esc((x.top||[]).map(r=>r.name).join(', '))}">${esc(x.top&&x.top[0]?x.top[0].name:'--')}</div>`}).join('');document.getElementById('trackTable').innerHTML=`<div class="spec-cell head">TRACK</div><div class="spec-cell head">MODE</div><div class="spec-cell head">ENABLED</div><div class="spec-cell head">WEIGHT</div><div class="spec-cell head">Q / LEASE</div><div class="spec-cell head">PLAYED</div><div class="spec-cell head">LEADER</div>`+rows;document.getElementById('bTracks').textContent=TRACKS.filter(tr=>data.scheduler&&data.scheduler.tracks&&data.scheduler.tracks[tr]&&data.scheduler.tracks[tr].enabled).length+' ON'}
+function renderMatches(){const rows=data.recent||[];document.getElementById('bMatches').textContent=rows.length;const el=document.getElementById('matchFeed');if(!rows.length){el.innerHTML='<div class="empty"><strong>NO SETTLED MATCHES</strong>节点回报真实对局后，最近 30 条结算记录会显示在这里。</div>';return}el.innerHTML=rows.map(r=>`<div class="feed-row"><span class="f-time">${fmtTime(r.at)}</span><span class="f-track">${esc(r.track||'--')}</span><span class="f-node">${esc(r.nodeId||'--')}</span><span class="f-sum" title="${esc((r.seatNames||[]).join(' / '))}">${esc((r.seatNames||r.seats||[]).join(' / ')||r.result||'--')}</span><span class="f-match">${esc(String(r.matchId||'--').slice(0,10))}</span></div>`).join('')}
+async function toggleScheduler(){if(!data)return;try{await postJson('/api/nodes/scheduler',{enabled:!(data.scheduler&&data.scheduler.enabled),pumpNow:true});toast(data.scheduler&&data.scheduler.enabled?'自动排位已暂停':'自动排位已启动');fetchOverview()}catch(e){toast(e.message)}}
+async function saveSchedulerNumbers(){try{await postJson('/api/nodes/scheduler',{targetQueue:Number(document.getElementById('inTarget').value)||0,placementGames:{duel:Number(document.getElementById('inPlaceDuel').value)||12,ffa:Number(document.getElementById('inPlaceFfa').value)||16}});toast('调度参数已保存');fetchOverview()}catch(e){toast(e.message)}}
+async function saveTrackConfig(){const tracks={};for(const tr of TRACKS)tracks[tr]={enabled:document.getElementById('te-on-'+tr).checked,weight:Number(document.getElementById('te-w-'+tr).value)||1};try{await postJson('/api/nodes/scheduler',{tracks,pumpNow:true});toast('赛道配置已保存');fetchOverview()}catch(e){toast(e.message)}}
+async function pumpNow(){try{const r=await postJson('/api/nodes/scheduler',{pumpNow:true});toast('已补排 '+(r.pumpAdded||0)+' 个任务');fetchOverview()}catch(e){toast(e.message)}}
+async function clearFailed(){try{const r=await postJson('/api/nodes/scheduler',{clearFailed:true});toast('已清理 '+(r.clearedFailed||0)+' 个失败任务');fetchOverview()}catch(e){toast(e.message)}}
+async function nodeAction(id,action){try{await postJson('/api/nodes/control',{nodeId:id,action});toast('节点指令已下发：'+action);fetchOverview()}catch(e){toast(e.message)}}
+async function setConcurrency(id,name){const cur=(data.nodes||[]).find(n=>n.id===id);const v=prompt('设置 '+name+' 的中心并发覆盖（0–16，留空清除覆盖）',cur&&cur.concurrencyOverride!=null?cur.concurrencyOverride:'');if(v===null)return;const body={nodeId:id,action:'setConfig'};body.concurrencyOverride=v.trim()===''?null:Math.max(0,Math.min(16,parseInt(v,10)||0));try{await postJson('/api/nodes/control',body);toast('并发覆盖已保存');fetchOverview()}catch(e){toast(e.message)}}
+function toggleTrackEditor(id){const el=document.getElementById('te-'+id);if(el)el.classList.toggle('show')}
+async function saveNodeTracks(id){const box=document.getElementById('te-'+id);if(!box)return;const selected=[...box.querySelectorAll('input[data-track]')].filter(x=>x.checked).map(x=>x.dataset.track);try{await postJson('/api/nodes/control',{nodeId:id,action:'setConfig',tracksOverride:selected.length===TRACKS.length?null:selected});toast('赛道过滤已保存');fetchOverview()}catch(e){toast(e.message)}}
+async function removeNode(id,name){if(!confirm('确认从中心移除节点 '+name+'？它在飞任务会重新排队。'))return;try{await postJson('/api/nodes/control',{nodeId:id,action:'remove'});toast('节点已移除');fetchOverview()}catch(e){toast(e.message)}}
+fetchOverview();
+</script>
+</body>
+</html>

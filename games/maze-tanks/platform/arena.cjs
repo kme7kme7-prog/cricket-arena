@@ -355,6 +355,50 @@ function createMazeArena({storeDir, autoSeed = true} = {}) {
     return loadRoster().map((b) => ({id: b.id, name: b.name, title: b.title, style: b.style, tier: b.tier, sha256: b.sha256.slice(0, 16), bytes: b.bytes}));
   }
 
+  // 分布式计算节点需要的源码包：不把本地绝对路径发给节点，只发 id、摘要与源码。
+  function rosterSources() {
+    return loadRoster().map((b) => ({
+      id: b.id,
+      name: b.name,
+      api: 'maze',
+      sha256: b.sha256,
+      bytes: b.bytes,
+      code: fs.readFileSync(b.abs, 'utf8'),
+    }));
+  }
+
+  function standings(mode) {
+    const list = store.of(mode === 'ffa' ? 'ffa' : 'duel');
+    return mode === 'ffa' ? ffaStandings(list) : duelStandings(list);
+  }
+
+  // 中心调度器收到的迷宫结果已经在节点端真实跑完；这里复用 toEntry，保证写出的
+  // 条目与本机 worker 落库的 MazeStore 格式逐字段一致（包括 fightStats 指纹）。
+  function recordExternalMatch({mode, seed, rounds, seats, seatNames, result, replay, nodeId, taskId}) {
+    const spec = MODES[mode];
+    if (!spec) throw new Error('未知迷宫模式：' + mode);
+    if (!Array.isArray(seats) || seats.length !== spec.players) throw new Error('迷宫 ' + mode + ' 需要 ' + spec.players + ' 个席位');
+    if (!result || typeof result !== 'object') throw new Error('缺少迷宫结果');
+    if (!replay || typeof replay !== 'object') throw new Error('缺少迷宫回放');
+    const job = {
+      mode: spec.id,
+      players: spec.players,
+      rounds: rounds || result.rounds || spec.rounds,
+      seed: seed ?? result.seed,
+      bots: seats,
+      names: Array.isArray(seatNames) && seatNames.length === seats.length ? seatNames : seats,
+      auto: false,
+    };
+    const entry = toEntry(job, result, replay);
+    const existing = store.get(entry.id);
+    if (existing) return existing.id;
+    entry.nodeId = nodeId || null;
+    entry.taskId = taskId || null;
+    entry.external = true;
+    store.add(entry);
+    return entry.id;
+  }
+
   async function mount({json, res, url, req, readBody}) {
     const p = url.pathname;
     if (!p.startsWith('/api/maze/')) return false;
@@ -426,7 +470,7 @@ function createMazeArena({storeDir, autoSeed = true} = {}) {
     return true;
   }
 
-  return {mount, stats, store, scheduler, roster: rosterView, MODES, RULES_VERSION};
+  return {mount, stats, store, scheduler, roster: rosterView, rosterSources, standings, recordExternalMatch, MODES, RULES_VERSION};
 }
 
 module.exports = {createMazeArena, duelStandings, ffaStandings, MODES, RULES_VERSION};

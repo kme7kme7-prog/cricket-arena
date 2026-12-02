@@ -11,21 +11,23 @@
 //   租约而不是队列锁    任务领走时写 leaseUntil。节点掉线，租约自然过期，
 //                       任务回到 queued，可以被别的节点重新领走 —— 不需要
 //                       任何"检测掉线"的定时器去猜。
-//   结果只算一次        每个 taskId 落库后写进 results。迟到的重复结果返回
-//                       duplicate:true，不再记一遍；租约过期后才回来的结果
-//                       只要这个 taskId 还没落库就照样收下 —— 网络抖动不该
-//                       让一局真实的比赛白跑。
-//   欠场次优先          和参考实现一致：场次最少的当锚点，其余按场次排。
+//   结果只算一次        每个 taskId 落库后写进 results，同时写入 settled.json。
+//                       迟到的重复结果返回 duplicate:true，不再记一遍；租约
+//                       过期后才回来的结果只要这个 taskId 还没落库就照样收下
+//                       —— 网络抖动不该让一局真实的比赛白跑。
+//   欠场次优先          新人先定级；全员过线后优先头部、分差小且交手少的组合。
 //   席位轮换            同一对选手交替先后手（双人局）、同一批四人按 24 种
 //                       排列轮换（四人局），避免"永远坐同一个出生位"。
 //   不伪造              结果带上 nodeId 和 taskId，能查出哪台机器算的；
 //                       算失败的任务记为 failed 并写明原因，不补一条假对局。
 //
-// 状态落盘：artifacts/nodes/state.json，写临时文件再 rename，掉电不会写出
+// 状态落盘：artifacts/arena/nodes/state.json；结算去重表：
+// artifacts/arena/nodes/settled.json。两者都写临时文件再 rename，掉电不会写出
 // 半个 JSON。任务表有上限，超出后丢弃最老的已完成任务（只丢记录，不删文件）。
 
 const fs = require('node:fs');
 const path = require('node:path');
+const os = require('node:os');
 const crypto = require('node:crypto');
 const {pathToFileURL} = require('node:url');
 const seatProbe = require('./seat-probe.cjs');
@@ -38,6 +40,7 @@ const STATE_DIR = process.env.NODE_STATE_DIR
   ? path.resolve(process.env.NODE_STATE_DIR)
   : path.join(ROOT, 'artifacts', 'arena', 'nodes');
 const STATE_FILE = path.join(STATE_DIR, 'state.json');
+const SETTLED_FILE = path.join(STATE_DIR, 'settled.json');
 
 const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
 
@@ -49,43 +52,132 @@ const LEASE_MS = 180000; // 一个任务被领走后 3 分钟内必须回报，�
 // 上限对真实对局完全够用，对卡死的任务是个确切边界。
 const MAX_LEASE_TOTAL_MS = 2 * 60 * 60 * 1000;
 const MAX_ATTEMPTS = 3; // 同一任务最多被领走三次，之后判 failed
-const TARGET_QUEUE = Number(process.env.NODE_QUEUE_TARGET || 8); // 预排多少任务
-const MAX_TASKS = 600; // 状态文件里的任务上限
+const DEFAULT_TARGET_QUEUE = Number(process.env.NODE_QUEUE_TARGET || 16); // 预排多少任务
+const MAX_TASKS = 1200; // 状态文件里的任务上限
 const MAX_RESULT_BYTES = 24 << 20;
-const MAX_REGISTRATIONS_PER_MINUTE = 30;
-
-// 排单用的赛道顺序。想只跑双人局就设 NODE_TRACKS=standard,supply。
-const TRACKS = String(process.env.NODE_TRACKS || 'standard,supply,ffa')
-  .split(',')
-  .map((s) => s.trim())
-  .filter((s) => ['standard', 'supply', 'ffa'].includes(s));
+const MAX_BATCH_BYTES = 32 << 20;
+const MAX_SETTLED = 50000;
+const HUB_VERSION = 'cluster-hub/2.1.0';
 
 // 双人局用起始包里已经发布的三张练习图（14/18/22），轮流使用。
 const DUEL_SEEDS = [12010, 12011, 12012];
-// 回合上限取 1200 而不是竞技场自带的 600：
-//
-// 节点是一次批量的后台计算，不是等用户点击的页面，多跑几百回合的代价几乎
-// 看不见。而 600 回合确实会把真实存在胜负的对局裁成平局 —— 实测 sol vs terra
-// （断粮）到第 627 回合才分胜负，600 上限会把它报成平局。
-//
-// 实测（同一批两人档，8 对，各打两张图）：600 上限 8 局里 2 局判平，
-// 1200 上限只剩 1 局，单局平均耗时 183 → 189 ms，基本没有代价。
+// 回合上限取 1200 而不是竞技场自带的 600：节点是后台批量计算，多跑几百回合
+// 的代价很低；600 上限会把真实存在胜负的对局裁成平局。
 const DUEL_MAX_TURNS = 1200;
 const FFA_MAX_TURNS = 600;
+const TANK_MAX_TURNS = 600;
+const MAZE_ROUNDS = 7;
 
 // 可选：把网站放到公网时设一个注册口令，否则任何人都能注册节点吃你的 CPU。
 const REGISTER_SECRET = process.env.CRICKET_NODE_SECRET || '';
+
+// ---------------------------------------------------------------- tracks
+
+const TRACK_DEFS = Object.freeze({
+  'duel-standard': {game: 'generals', mode: 'standard', seats: 2, maxTurns: DUEL_MAX_TURNS, kind: 'duel', placement: 'duel', weight: 1},
+  'duel-supply': {game: 'generals', mode: 'supply', seats: 2, maxTurns: DUEL_MAX_TURNS, kind: 'duel', placement: 'duel', weight: 1},
+  ffa: {game: 'generals', mode: 'ffa', seats: 4, maxTurns: FFA_MAX_TURNS, kind: 'ffa', placement: 'ffa', weight: 1},
+  'tank-brawl': {game: 'tanks', mode: 'brawl', seats: 4, maxTurns: TANK_MAX_TURNS, kind: 'tank', placement: 'ffa', weight: 2},
+  'maze-duel': {game: 'maze', mode: 'duel', seats: 2, rounds: MAZE_ROUNDS, kind: 'maze', placement: 'duel', weight: 1},
+  'maze-ffa': {game: 'maze', mode: 'ffa', seats: 4, rounds: MAZE_ROUNDS, kind: 'maze', placement: 'ffa', weight: 1},
+});
+const CANONICAL_TRACKS = Object.keys(TRACK_DEFS);
+const TRACK_ALIASES = {standard: 'duel-standard', supply: 'duel-supply'};
+
+function canonicalTrack(value) {
+  const raw = String(value || '').trim();
+  const key = TRACK_ALIASES[raw] || raw;
+  return TRACK_DEFS[key] ? key : null;
+}
+
+function canonicalTrackList(value) {
+  if (!Array.isArray(value)) return null;
+  const out = [];
+  for (const item of value) {
+    const track = canonicalTrack(item);
+    if (track && !out.includes(track)) out.push(track);
+  }
+  return out;
+}
+
+// 初始排单赛道。NODE_TRACKS=standard,supply,ffa 会自动映射到新 canonical 名。
+const TRACKS = String(process.env.NODE_TRACKS || CANONICAL_TRACKS.join(','))
+  .split(',')
+  .map((s) => canonicalTrack(s))
+  .filter(Boolean)
+  .filter((x, i, a) => a.indexOf(x) === i);
+
+function defaultScheduler() {
+  const tracks = {};
+  for (const track of CANONICAL_TRACKS) {
+    tracks[track] = {
+      enabled: TRACKS.includes(track),
+      weight: TRACK_DEFS[track].weight,
+    };
+  }
+  return {
+    enabled: true,
+    targetQueue: Number.isFinite(DEFAULT_TARGET_QUEUE) && DEFAULT_TARGET_QUEUE > 0 ? Math.floor(DEFAULT_TARGET_QUEUE) : 16,
+    placementGames: {duel: 12, ffa: 16},
+    tracks,
+  };
+}
 
 // ---------------------------------------------------------------- state
 
 function emptyState() {
   return {
-    version: 1,
+    version: 2,
     nodes: {},
     tasks: [],
     results: {},
-    counter: {seq: 0, track: 0, duelSeed: 0, ffaSeed: 0, duelPair: {}, ffaRotation: 0},
+    scheduler: defaultScheduler(),
+    counter: {
+      seq: 0,
+      track: 0,
+      duelSeed: 0,
+      ffaSeed: 0,
+      duelPair: {},
+      ffaRotation: 0,
+      seeds: {},
+      rotations: {},
+      pairFlip: {},
+    },
   };
+}
+
+function ensureScheduler(state) {
+  const base = defaultScheduler();
+  const raw = state.scheduler && typeof state.scheduler === 'object' ? state.scheduler : {};
+  const tracks = {};
+  for (const track of CANONICAL_TRACKS) {
+    const row = raw.tracks && raw.tracks[track] && typeof raw.tracks[track] === 'object' ? raw.tracks[track] : {};
+    tracks[track] = {
+      enabled: row.enabled !== undefined ? Boolean(row.enabled) : base.tracks[track].enabled,
+      weight: Number.isFinite(Number(row.weight)) && Number(row.weight) > 0 ? Math.max(0.05, Math.min(20, Number(row.weight))) : base.tracks[track].weight,
+    };
+  }
+  const placement = raw.placementGames && typeof raw.placementGames === 'object' ? raw.placementGames : {};
+  state.scheduler = {
+    enabled: raw.enabled !== undefined ? Boolean(raw.enabled) : base.enabled,
+    targetQueue: Number.isInteger(raw.targetQueue) ? Math.max(0, Math.min(300, raw.targetQueue)) : base.targetQueue,
+    placementGames: {
+      duel: Number.isInteger(placement.duel) ? Math.max(1, Math.min(200, placement.duel)) : base.placementGames.duel,
+      ffa: Number.isInteger(placement.ffa) ? Math.max(1, Math.min(300, placement.ffa)) : base.placementGames.ffa,
+    },
+    tracks,
+  };
+  return state.scheduler;
+}
+
+function migrateTask(task) {
+  if (!task || typeof task !== 'object') return task;
+  task.track = canonicalTrack(task.track || task.mode) || task.track || task.mode;
+  if (!task.seatNames && Array.isArray(task.sources)) {
+    task.seatNames = task.sources.map((s) => s.name || s.id);
+  }
+  if (!task.taskMeta) task.taskMeta = makeTaskMeta(task);
+  return task;
 }
 
 function loadState() {
@@ -94,13 +186,19 @@ function loadState() {
   try {
     const raw = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'));
     const base = emptyState();
-    return {
-      version: 1,
+    const state = {
+      version: 2,
       nodes: raw.nodes && typeof raw.nodes === 'object' ? raw.nodes : base.nodes,
-      tasks: Array.isArray(raw.tasks) ? raw.tasks : [],
+      tasks: Array.isArray(raw.tasks) ? raw.tasks.map(migrateTask) : [],
       results: raw.results && typeof raw.results === 'object' ? raw.results : {},
+      scheduler: raw.scheduler,
       counter: {...base.counter, ...(raw.counter || {})},
     };
+    state.counter.seeds = state.counter.seeds && typeof state.counter.seeds === 'object' ? state.counter.seeds : {};
+    state.counter.rotations = state.counter.rotations && typeof state.counter.rotations === 'object' ? state.counter.rotations : {};
+    state.counter.pairFlip = {...(state.counter.duelPair || {}), ...(state.counter.pairFlip || {})};
+    ensureScheduler(state);
+    return state;
   } catch {
     // 状态文件坏了不能静默重置：把坏文件改名留证据，再起一份新的。
     const aside = STATE_FILE + '.broken-' + Date.now();
@@ -120,19 +218,39 @@ function saveState(state) {
     const keep = Math.max(0, MAX_TASKS - pending.length);
     state.tasks = [...settled.slice(Math.max(0, settled.length - keep)), ...pending];
   }
-  const clean = (nodes) => {
-    const out = {};
-    for (const [id, n] of Object.entries(nodes)) {
-      const {tokenHash, ...rest} = n;
-      out[id] = {...rest, tokenHash};
-    }
-    return out;
-  };
-  const body = JSON.stringify({...state, nodes: clean(state.nodes)}, null, 2) + '\n';
+  const body = JSON.stringify(state, null, 2) + '\n';
   fs.mkdirSync(STATE_DIR, {recursive: true});
   const tmp = STATE_FILE + '.next';
   fs.writeFileSync(tmp, body, 'utf8');
   fs.renameSync(tmp, STATE_FILE);
+}
+
+function loadSettled() {
+  fs.mkdirSync(STATE_DIR, {recursive: true});
+  if (!fs.existsSync(SETTLED_FILE)) return {};
+  try {
+    const raw = JSON.parse(fs.readFileSync(SETTLED_FILE, 'utf8'));
+    return raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  } catch {
+    const aside = SETTLED_FILE + '.broken-' + Date.now();
+    try { fs.renameSync(SETTLED_FILE, aside); } catch {}
+    return {};
+  }
+}
+
+function saveSettled(settled) {
+  let entries = Object.entries(settled);
+  if (entries.length > MAX_SETTLED) {
+    entries = entries
+      .sort((a, b) => (b[1].at || 0) - (a[1].at || 0))
+      .slice(0, MAX_SETTLED);
+  }
+  const out = {};
+  for (const [taskId, row] of entries) out[taskId] = row;
+  fs.mkdirSync(STATE_DIR, {recursive: true});
+  const tmp = SETTLED_FILE + '.next';
+  fs.writeFileSync(tmp, JSON.stringify(out, null, 2) + '\n', 'utf8');
+  fs.renameSync(tmp, SETTLED_FILE);
 }
 
 // ---------------------------------------------------------------- helpers
@@ -147,7 +265,6 @@ function sweep(state) {
   for (const task of state.tasks) {
     if (task.status !== 'leased') continue;
     const expired = !task.leaseUntil || task.leaseUntil <= t;
-    // 续租也有天花板：见 MAX_LEASE_TOTAL_MS。
     const tooLong = task.leasedAt && t - task.leasedAt > MAX_LEASE_TOTAL_MS;
     if (!expired && !tooLong) continue;
     if (task.attempts >= MAX_ATTEMPTS || tooLong) {
@@ -177,30 +294,69 @@ function nodeStatus(node) {
 }
 
 function publicNode(node) {
+  const telemetry = node.telemetry && typeof node.telemetry === 'object' ? node.telemetry : {};
   return {
     id: node.id,
     name: node.name,
     concurrency: node.concurrency,
     status: nodeStatus(node),
+    desiredState: node.desiredState || 'running',
+    localState: telemetry.localState || node.localState || null,
     createdAt: node.createdAt,
     lastSeen: node.lastSeen || null,
     tasksDone: node.tasksDone || 0,
     tasksFailed: node.tasksFailed || 0,
     inflight: node.inflight || 0,
+    activeTasks: node.activeTasks ?? node.inflight ?? 0,
+    availableSlots: node.availableSlots ?? null,
+    effectiveConcurrency: node.effectiveConcurrency ?? telemetry.effectiveConcurrency ?? node.concurrency,
+    maxConcurrency: node.maxConcurrency ?? telemetry.maxConcurrency ?? node.concurrency,
+    concurrencyOverride: node.concurrencyOverride ?? null,
+    tracksOverride: node.tracksOverride || null,
+    supportedTracks: node.supportedTracks || ['duel-standard', 'duel-supply', 'ffa'],
+    enabledTracks: node.enabledTracks || node.supportedTracks || ['duel-standard', 'duel-supply', 'ffa'],
     lastResult: node.lastResult || null,
     lastError: node.lastError || null,
     version: node.version || null,
+    nodeVersion: telemetry.nodeVersion || node.nodeVersion || null,
+    platform: telemetry.platform || node.platform || null,
+    preset: telemetry.preset || node.preset || null,
+    remote: node.remote || null,
+    radminIp: telemetry.radminIp || node.radminIp || null,
+    cpuPct: telemetry.cpuPct ?? null,
+    selfCpuPct: telemetry.selfCpuPct ?? null,
+    foreignCpuPct: telemetry.foreignCpuPct ?? null,
+    memUsedMb: telemetry.memUsedMb ?? null,
+    memTotalMb: telemetry.memTotalMb ?? null,
+    uptimeSec: telemetry.uptimeSec ?? null,
+    matchesPerMin: telemetry.matchesPerMin ?? null,
+    avgMatchMs: telemetry.avgMatchMs ?? null,
+    governorState: telemetry.governorState || null,
+    resourceMode: telemetry.resourceMode || null,
+    priority: telemetry.priority || null,
+    yieldReason: telemetry.yieldReason || null,
+    outboxCount: telemetry.outboxCount ?? 0,
+    telemetry,
   };
 }
 
 function taskSummary(task) {
+  const names = Array.isArray(task.seatNames) && task.seatNames.length ? task.seatNames : (task.seatIds || []);
   return {
+    // 老天梯前端读 item.id / item.label；节点协议读 taskId。两套字段都给出，
+    // 这样 /api/rotation 升级后不需要碰 web/ 下的任何页面。
+    id: task.id,
+    label: task.track + ' · ' + names.join(' / ') + ' · seed ' + task.seed,
     taskId: task.id,
+    track: task.track,
     game: task.game,
     mode: task.mode,
     seed: task.seed,
+    rounds: task.rounds,
     seats: task.seatIds,
+    seatNames: task.seatNames || null,
     maxTurns: task.maxTurns,
+    rotation: task.rotation || 0,
     status: task.status,
     attempts: task.attempts || 0,
     leasedTo: task.leasedTo || null,
@@ -240,6 +396,27 @@ function parseJson(text) {
   }
 }
 
+function detectedUrls(req) {
+  const port = req && req.socket && req.socket.localPort ? req.socket.localPort : (Number(process.env.PORT) || 8100);
+  const ipv4 = [];
+  for (const [name, rows] of Object.entries(os.networkInterfaces())) {
+    for (const row of rows || []) {
+      if (!row || row.internal || row.family !== 'IPv4') continue;
+      ipv4.push({name, address: row.address});
+    }
+  }
+  const radmin = ipv4.filter((x) => x.address.startsWith('26.'));
+  const lan = ipv4.filter((x) => !x.address.startsWith('26.'));
+  const url = (address) => 'http://' + address + ':' + port;
+  return {
+    port,
+    local: 'http://127.0.0.1:' + port,
+    radmin: radmin.map((x) => ({...x, url: url(x.address), cluster: url(x.address) + '/_cluster/'})),
+    lan: lan.map((x) => ({...x, url: url(x.address), cluster: url(x.address) + '/_cluster/'})),
+    all: ipv4.map((x) => ({...x, url: url(x.address), cluster: url(x.address) + '/_cluster/'})),
+  };
+}
+
 // ---------------------------------------------------------------- roster
 
 // 探测结论的进程内缓存。键是 mode + ':seat:' + id，值是 {ok, reason}。
@@ -258,39 +435,35 @@ const PROBE_GATE_MS = 60000;
 // 拿它们当探测局的"已知可打"对手。
 const DUEL_ANCHOR_IDS = ['coach:luna', 'coach:terra', 'coach:sol', 'coach:sol6'];
 
+function packSource(bot, api) {
+  let code = bot.code;
+  if (!code && bot.file && fs.existsSync(bot.file)) {
+    try { code = fs.readFileSync(bot.file, 'utf8'); } catch { return null; }
+  }
+  if (typeof code !== 'string' || !code.length || code.length > 65536) return null;
+  return {
+    id: bot.id,
+    name: bot.name || bot.id,
+    api,
+    sha256: bot.sha256 && bot.sha256.length === 64 ? bot.sha256 : sha256(Buffer.from(code, 'utf8')),
+    bytes: Buffer.byteLength(code, 'utf8'),
+    code,
+  };
+}
+
 // 双人局的选手来源是 arena.cjs 的 loadRoster()：官方陪练 + 展示稿 + 参赛稿。
 // 这里只把它们摊成"可下发的源码包"。源码带 sha256，节点执行前会再核一遍。
 function duelSources(loadRoster) {
   let roster = [];
-  try {
-    roster = loadRoster() || [];
-  } catch {
-    return [];
-  }
+  try { roster = loadRoster() || []; } catch { return []; }
   const out = [];
   for (const bot of roster) {
-    let code = bot.code;
-    if (!code && bot.file && fs.existsSync(bot.file)) {
-      try {
-        code = fs.readFileSync(bot.file, 'utf8');
-      } catch {
-        continue;
-      }
-    }
-    if (typeof code !== 'string' || !code.length) continue;
-    if (code.length > 65536) continue; // 与竞技场同样的投稿体积上限
     // 探测已经明确判定不能打双人局的稿子，一律不下发。
     // 不滤掉它们就会得到"跑满 600 回合的假平局"，见 tools/seat-probe.cjs。
     const v = suit.get('duel:seat:' + bot.id);
     if (v && v.ok === false) continue;
-    out.push({
-      id: bot.id,
-      name: bot.name,
-      api: bot.kind === 'exhibition' ? 'show1' : 'native',
-      sha256: sha256(Buffer.from(code, 'utf8')),
-      bytes: Buffer.byteLength(code, 'utf8'),
-      code,
-    });
+    const packed = packSource(bot, bot.kind === 'exhibition' ? 'show1' : 'native');
+    if (packed) out.push(packed);
   }
   return out;
 }
@@ -298,32 +471,47 @@ function duelSources(loadRoster) {
 // 四人局只能派真正读四人观察的稿子，名单来自 ffa-arena 的 loadFfaRoster()。
 function ffaSources() {
   let roster = [];
-  try {
-    roster = require('./ffa-arena.cjs').loadFfaRoster() || [];
-  } catch {
-    return [];
-  }
+  try { roster = require('./ffa-arena.cjs').loadFfaRoster() || []; } catch { return []; }
   return roster
-    .filter((b) => typeof b.code === 'string' && b.code.length && b.code.length <= 65536)
     .filter((b) => {
       const v = suit.get('ffa:seat:' + b.id);
       return !v || v.ok !== false;
     })
-    .map((b) => ({
-      id: b.id,
-      name: b.name,
-      api: b.api === 'show1' ? 'show1' : 'modern',
-      sha256: sha256(Buffer.from(b.code, 'utf8')),
-      bytes: Buffer.byteLength(b.code, 'utf8'),
-      code: b.code,
-    }));
+    .map((b) => packSource(b, b.api === 'show1' ? 'show1' : 'modern'))
+    .filter(Boolean);
 }
 
-// 把探测跑起来。只用仓库自己已有的引擎跑短局（tools/ffa-arena.cjs 的 playFfa
-// 与 node-kit/lib/duel.mjs 的 playDuelTask），不落库、不计分。
-//
+function tankSources() {
+  let roster = [];
+  try { roster = require(path.join(ROOT, 'games', 'tanks', 'match.cjs')).loadTankRoster() || []; } catch { return []; }
+  return roster.map((b) => packSource(b, 'tank')).filter(Boolean);
+}
+
+function mazeApi(deps) {
+  try { return typeof deps.maze === 'function' ? deps.maze() : null; } catch { return null; }
+}
+
+function mazeSources(deps) {
+  const maze = mazeApi(deps);
+  if (!maze || typeof maze.rosterSources !== 'function') return [];
+  try { return maze.rosterSources() || []; } catch { return []; }
+}
+
+function sourcesForTrack(track, deps) {
+  if (track === 'duel-standard' || track === 'duel-supply') return duelSources(deps.loadRoster);
+  if (track === 'ffa') return ffaSources();
+  if (track === 'tank-brawl') return tankSources();
+  if (track === 'maze-duel' || track === 'maze-ffa') return mazeSources(deps);
+  return [];
+}
+
+// 把探测跑起来。只用仓库自己已有的引擎跑短局，不落库、不计分。
 // 失败不影响主流程：探测出问题时宁可不滤，也不要因为探测把整条队列停住。
 function startProbes({loadRoster}) {
+  if (process.env.NODE_SKIP_PROBES === '1') {
+    probeState = 'done';
+    return Promise.resolve();
+  }
   if (probing) return probing;
   probeState = 'running';
   probeStartedAt = now();
@@ -347,11 +535,8 @@ function startProbes({loadRoster}) {
       for (const [id, v] of verdicts) suit.set('duel:seat:' + id, v);
     }
 
-    // 四人：候选 = 全部四人稿；陪练 = 四位官方四人陪练。
-    //
-    // 必须用 node-kit 的 playFfaTask，不能用 tools/ffa-arena.cjs 的 playFfa：
-    // 后者不返回 acted 字段，探测会把"拿不到 acted"当成“一次都没落子”，
-    // 结果把四个正常陪练全部误剔。两者跑的都是同一份冻结内核，结果一致。
+    // 四人：必须用 node-kit 的 playFfaTask，不能用 tools/ffa-arena.cjs 的 playFfa：
+    // 后者不返回 acted 字段，探测会把"拿不到 acted"当成“一次都没落子”。
     const ffaAll = ffaSources();
     const ffaAnchors = ffaAll.filter((s) => /^ffa-coach:/.test(s.id));
     if (ffaAnchors.length >= 4 && ffaAll.length > 0) {
@@ -382,20 +567,159 @@ function startProbes({loadRoster}) {
 
 // ---------------------------------------------------------------- scheduler
 
-// 每位选手已经打过多少场。名次/席位都无关，只数次数 —— 这就是"欠场次优先"。
-function gamesBySeat(store) {
-  const counts = new Map();
-  for (const m of store.matches || []) {
-    for (const seat of m.seats || []) {
-      const key = seat.id || seat.name;
-      if (!key) continue;
-      counts.set(key, (counts.get(key) || 0) + 1);
-    }
+function stableTie(id) {
+  let h = 2166136261;
+  for (let i = 0; i < id.length; i++) {
+    h ^= id.charCodeAt(i);
+    h = Math.imul(h, 16777619);
   }
-  return counts;
+  return h >>> 0;
 }
 
-// 上一次被选为锚点的时刻，用来在同样"欠场次"的几个人之间轮换。
+function permutationFor(seats, index) {
+  const perm = [];
+  const pool = [...seats];
+  let n = index % 24;
+  const factorial = [6, 2, 1, 1];
+  for (let i = 0; i < 4 && pool.length; i++) {
+    const step = factorial[i] || 1;
+    const pick = Math.floor(n / step) % pool.length;
+    n -= pick * step;
+    perm.push(pool.splice(pick, 1)[0]);
+  }
+  while (pool.length) perm.push(pool.shift());
+  return perm;
+}
+
+function pairKey(a, b) {
+  return [a, b].sort().join('~');
+}
+
+function bump(map, key, by = 1) {
+  map.set(key, (map.get(key) || 0) + by);
+}
+
+function matchTrackOf(match) {
+  const rules = String(match && match.rules || '');
+  if (/duel-standard-/.test(rules)) return 'duel-standard';
+  if (/duel-supply-/.test(rules)) return 'duel-supply';
+  if (/ffa-standard-|\bffa\b/.test(rules)) return 'ffa';
+  if (/tanks-brawl|tank\/brawl/.test(rules)) return 'tank-brawl';
+  return null;
+}
+
+function seatKey(seat, idByName) {
+  if (!seat || typeof seat !== 'object') return null;
+  if (typeof seat.id === 'string' && seat.id) return seat.id;
+  if (typeof seat.bot === 'string' && seat.bot) return seat.bot;
+  if (seat.name && idByName.has(seat.name)) return idByName.get(seat.name);
+  return typeof seat.name === 'string' && seat.name ? seat.name : null;
+}
+
+function ratingKey(row, idByName) {
+  if (!row || typeof row !== 'object') return null;
+  if (row.id && idByName.has(row.name) && idByName.get(row.name) === row.id) return row.id;
+  if (row.name && idByName.has(row.name)) return idByName.get(row.name);
+  return row.id || row.name || null;
+}
+
+function ratingRowsForTrack(track, matches, deps) {
+  const def = TRACK_DEFS[track];
+  try {
+    if (def.kind === 'duel' && typeof deps.computeElo === 'function') {
+      return deps.computeElo(matches.filter((m) => m.rated !== false));
+    }
+    if (def.kind === 'ffa' && typeof deps.ffaStandings === 'function') {
+      return deps.ffaStandings(matches.filter((m) => m.rated !== false));
+    }
+    if (def.kind === 'tank') {
+      return require(path.join(ROOT, 'games', 'tanks', 'match.cjs')).tankStandings(matches);
+    }
+    if (def.kind === 'maze') {
+      const maze = mazeApi(deps);
+      return maze && typeof maze.standings === 'function' ? maze.standings(def.mode) : [];
+    }
+  } catch {}
+  return [];
+}
+
+// 每条赛道独立统计：已结算场次 + 排队/在飞场次、评分、交手次数。排单时把
+// queued/leased 也计入，否则同一次 pump 会反复挑同一对人。
+function trackStats(track, state, deps) {
+  const def = TRACK_DEFS[track];
+  const sources = sourcesForTrack(track, deps);
+  const idByName = new Map(sources.map((s) => [s.name, s.id]));
+  let matches = [];
+  if (def.game === 'maze') {
+    const maze = mazeApi(deps);
+    matches = maze && maze.store ? maze.store.of(def.mode) : [];
+  } else {
+    matches = (deps.store && Array.isArray(deps.store.matches) ? deps.store.matches : [])
+      .filter((m) => matchTrackOf(m) === track);
+  }
+
+  const playedById = new Map();
+  const queuedById = new Map();
+  const pairCounts = new Map();
+  const countLineup = (keys, map) => {
+    for (const key of keys) if (key) bump(map, key);
+    for (let i = 0; i < keys.length; i++) {
+      for (let j = i + 1; j < keys.length; j++) {
+        if (!keys[i] || !keys[j] || keys[i] === keys[j]) continue;
+        bump(pairCounts, pairKey(keys[i], keys[j]));
+      }
+    }
+  };
+
+  for (const match of matches) {
+    if (match.rated === false) continue;
+    countLineup((match.seats || []).map((s) => seatKey(s, idByName)).filter(Boolean), playedById);
+  }
+  let queued = 0;
+  let leased = 0;
+  for (const task of state.tasks) {
+    if (task.track !== track || (task.status !== 'queued' && task.status !== 'leased')) continue;
+    if (task.status === 'queued') queued++;
+    else leased++;
+    countLineup((task.seatIds || []).filter(Boolean), queuedById);
+  }
+
+  const ratingsRows = ratingRowsForTrack(track, matches, deps);
+  const ratingsById = new Map();
+  for (const row of ratingsRows) {
+    const key = ratingKey(row, idByName);
+    if (key) ratingsById.set(key, row);
+  }
+
+  const entrants = sources.map((source) => {
+    const rating = ratingsById.get(source.id) || null;
+    return {
+      ...source,
+      played: playedById.get(source.id) || 0,
+      queued: queuedById.get(source.id) || 0,
+      total: (playedById.get(source.id) || 0) + (queuedById.get(source.id) || 0),
+      rating: rating ? (rating.elo ?? rating.rating ?? Math.round((rating.avgPoints || 0) * 400 + 1600)) : null,
+      rank: rating ? rating.rank || null : null,
+    };
+  });
+
+  return {
+    track,
+    def,
+    sources,
+    matches,
+    entrants,
+    played: matches.filter((m) => m.rated !== false).length,
+    queued,
+    leased,
+    active: queued + leased,
+    pairCounts,
+    ratingsRows,
+    ratingsById,
+    placement: entrants.filter((e) => e.total < (def.placement === 'duel' ? ensureScheduler(state).placementGames.duel : ensureScheduler(state).placementGames.ffa)).length,
+  };
+}
+
 function lastAnchors(state) {
   const out = new Map();
   for (const task of state.tasks) {
@@ -406,141 +730,243 @@ function lastAnchors(state) {
   return out;
 }
 
-function rankEntrants(sources, games, anchors) {
-  const tie = (id) => {
-    // 稳定的伪随机：同一个 id 每次得到同一个数，重启后排序不变。
-    let h = 2166136261;
-    for (let i = 0; i < id.length; i++) {
-      h ^= id.charCodeAt(i);
-      h = Math.imul(h, 16777619);
-    }
-    return h >>> 0;
-  };
-  return sources
-    .map((s) => ({
-      ...s,
-      games: games.get(s.id) || 0,
-      lastAnchor: anchors.get(s.id) || 0,
-      tie: tie(s.id),
-    }))
-    .sort((a, b) => a.games - b.games || a.lastAnchor - b.lastAnchor || a.tie - b.tie);
-}
-
-function alreadyPlanned(state, mode, seatIds, seed) {
+function alreadyPlanned(state, track, seatIds, seed) {
   const key = seatIds.join('|');
-  return state.tasks.some(
-    (t) =>
-      (t.status === 'queued' || t.status === 'leased') &&
-      t.mode === mode &&
-      t.seed === seed &&
-      t.seatIds.join('|') === key
+  return state.tasks.some((t) =>
+    (t.status === 'queued' || t.status === 'leased') &&
+    t.track === track &&
+    String(t.seed) === String(seed) &&
+    (t.seatIds || []).join('|') === key
   );
 }
 
-function makeDuelTask(state, sources, games, anchors, mode) {
-  if (!sources.length) return null;
-  const ranked = rankEntrants(sources, games, anchors);
-  const anchor = ranked[0];
-  const others = ranked.slice(1);
-  if (!others.length) return null;
-  // 对手取次欠场次的那位；同一对选手连续碰面时，「欠场次优先」自然会把
-  // 别人的场次追上来，不会卡在两个人身上。
-  const opponent = others[0];
-  // 先后手交替：同一对选手的第二场换边，否则永远同一方执蓝。
-  const pairKey = [anchor.id, opponent.id].sort().join('~');
-  const flip = (state.counter.duelPair[pairKey] || 0) % 2;
-  state.counter.duelPair[pairKey] = (state.counter.duelPair[pairKey] || 0) + 1;
-  const pair = flip ? [opponent, anchor] : [anchor, opponent];
-  const seatIds = pair.map((s) => s.id);
-  const seed = DUEL_SEEDS[state.counter.duelSeed++ % DUEL_SEEDS.length];
-  if (alreadyPlanned(state, mode, seatIds, seed)) return null;
+// 排位选人：先让没到定级线的选手补课；全员过线后，70% 走头部/分差小/交手少，
+// 30% 走最少场次兜底，避免低分选手饿死。
+function chooseLineup(track, stats, state) {
+  const def = stats.def;
+  const need = def.seats;
+  const entrants = stats.entrants.filter((x, i, a) => a.findIndex((y) => y.id === x.id) === i);
+  if (!entrants.length) return null;
+  const allowRepeat = def.game === 'maze';
+  if (!allowRepeat && entrants.length < need) return null;
+
+  const scheduler = ensureScheduler(state);
+  const placementTarget = def.placement === 'duel' ? scheduler.placementGames.duel : scheduler.placementGames.ffa;
+  const anchors = lastAnchors(state);
+  const h2h = (a, b) => stats.pairCounts.get(pairKey(a.id, b.id)) || 0;
+  const total = (x) => x.total || 0;
+  const rating = (x) => x.rating ?? 2000;
+  const placement = entrants
+    .filter((x) => total(x) < placementTarget)
+    .sort((a, b) => total(a) - total(b) || (anchors.get(a.id) || 0) - (anchors.get(b.id) || 0) || stableTie(a.id) - stableTie(b.id));
+
+  let seedLineup = null;
+  let closeMode = false;
+  if (placement.length) {
+    seedLineup = [placement[0]];
+  } else {
+    const lane = CANONICAL_TRACKS.indexOf(track) + state.counter.track + state.counter.seq;
+    closeMode = lane % 10 < 7;
+    if (closeMode && need === 2) {
+      const top = [...entrants].sort((a, b) => rating(b) - rating(a) || total(a) - total(b)).slice(0, 6);
+      let best = null;
+      let bestScore = Infinity;
+      for (let i = 0; i < top.length; i++) {
+        for (let j = i + 1; j < top.length; j++) {
+          const a = top[i];
+          const b = top[j];
+          const score = h2h(a, b) * 1000 + Math.abs(rating(a) - rating(b)) + (total(a) + total(b)) * 0.05;
+          if (score < bestScore) {
+            bestScore = score;
+            best = [a, b];
+          }
+        }
+      }
+      if (best) seedLineup = best;
+    }
+    if (!seedLineup) {
+      let anchor;
+      if (closeMode) {
+        const top = [...entrants].sort((a, b) => rating(b) - rating(a) || total(a) - total(b)).slice(0, 6);
+        anchor = [...top].sort((a, b) => {
+          const score = (x) => top.filter((o) => o !== x).reduce((n, o) => n + h2h(x, o), 0) * 100 + total(x);
+          return score(a) - score(b) || stableTie(a.id) - stableTie(b.id);
+        })[0];
+      } else {
+        anchor = [...entrants].sort((a, b) => total(a) - total(b) || (anchors.get(a.id) || 0) - (anchors.get(b.id) || 0) || stableTie(a.id) - stableTie(b.id))[0];
+      }
+      seedLineup = anchor ? [anchor] : null;
+    }
+  }
+  if (!seedLineup || !seedLineup.length) return null;
+
+  const anchor = seedLineup[0];
+  const picked = [...seedLineup];
+  const candidates = entrants
+    .filter((x) => !picked.some((p) => p.id === x.id))
+    .sort((a, b) => {
+      if (placement.length) {
+        return (h2h(anchor, a) - h2h(anchor, b)) ||
+          (total(a) - total(b)) ||
+          (Math.abs(rating(anchor) - rating(a)) - Math.abs(rating(anchor) - rating(b))) ||
+          stableTie(a.id) - stableTie(b.id);
+      }
+      if (closeMode) {
+        const score = (x) => h2h(anchor, x) * 1000 + Math.abs(rating(anchor) - rating(x)) + total(x) * 2;
+        return score(a) - score(b) || rating(b) - rating(a) || stableTie(a.id) - stableTie(b.id);
+      }
+      return (total(a) - total(b)) || (h2h(anchor, a) - h2h(anchor, b)) || stableTie(a.id) - stableTie(b.id);
+    });
+  for (const candidate of candidates) {
+    if (picked.length >= need) break;
+    picked.push(candidate);
+  }
+  if (allowRepeat) {
+    let cursor = 0;
+    while (picked.length < need && entrants.length) {
+      picked.push(entrants[cursor++ % entrants.length]);
+    }
+  }
+  if (picked.length !== need || (!allowRepeat && new Set(picked.map((x) => x.id)).size !== need)) return null;
+  return picked;
+}
+
+function cleanSource(source) {
   return {
-    id: 't' + (++state.counter.seq).toString(36) + '-' + mode + seed,
-    game: 'generals',
-    mode,
-    seed,
-    maxTurns: DUEL_MAX_TURNS,
-    seatIds,
-    anchorId: anchor.id,
-    rotation: flip ? 1 : 0,
-    sources: pair.map(({games: _g, lastAnchor: _l, tie: _t, ...s}) => s),
+    id: source.id,
+    name: source.name || source.id,
+    api: source.api,
+    sha256: source.sha256,
+    bytes: source.bytes,
+    code: source.code,
   };
 }
 
-function makeFfaTask(state, sources, games, anchors) {
-  // 四人局的全周池：modern 和 show1 两种接口都能跑（读它们的稿子已经过
-  // 探测确认，不适配的不在这里）。早期这里只取 modern，结果三个 show1 旧稿
-  // 永远排不上一场 —— 它们能打，却被静默排除。
-  const pool = sources;
-  if (pool.length < 4) return null;
-  const ranked = rankEntrants(pool, games, anchors);
-  const anchor = ranked[0];
-  const picked = [anchor];
-  for (const cand of ranked.slice(1)) {
-    if (picked.length === 4) break;
-    if (picked.some((p) => p.id === cand.id)) continue;
-    picked.push(cand);
-  }
-  if (picked.length !== 4) return null;
-  let order = picked;
-  try {
-    order = require('./ffa-arena.cjs').permutationFor(picked, state.counter.ffaRotation % 24);
-  } catch {}
-  const rotation = state.counter.ffaRotation % 24;
-  const seed = 11 + (state.counter.ffaSeed++ % 500);
-  if (alreadyPlanned(state, 'ffa', order.map((s) => s.id), seed)) return null;
+function nextSeed(track, state) {
+  const seeds = state.counter.seeds;
+  const n = (seeds[track] || 0);
+  seeds[track] = n + 1;
+  if (track === 'duel-standard' || track === 'duel-supply') return DUEL_SEEDS[n % DUEL_SEEDS.length];
+  if (track === 'ffa') return 11 + (n % 500);
+  if (track === 'tank-brawl') return 2 + (n % 10000);
+  return TRACK_DEFS[track].mode + '-' + (n + 1).toString(36);
+}
+
+function makeTaskMeta(task) {
+  const seats = Array.isArray(task.seatIds) ? task.seatIds : [];
+  const sources = Array.isArray(task.sources) ? task.sources : [];
   return {
-    id: 't' + (++state.counter.seq).toString(36) + '-ffa' + seed,
-    game: 'generals',
-    mode: 'ffa',
-    seed,
-    maxTurns: FFA_MAX_TURNS,
-    seatIds: order.map((s) => s.id),
-    anchorId: anchor.id,
-    rotation,
-    sources: order.map(({games: _g, lastAnchor: _l, tie: _t, ...s}) => s),
+    taskId: task.id,
+    track: task.track,
+    game: task.game,
+    mode: task.mode,
+    seed: task.seed,
+    maxTurns: task.maxTurns,
+    rounds: task.rounds,
+    rotation: task.rotation || 0,
+    seats,
+    seatNames: Array.isArray(task.seatNames) && task.seatNames.length ? task.seatNames : sources.map((s) => s.name || s.id),
+    sourceHashes: sources.map((s) => s.sha256),
   };
+}
+
+function makeTrackTask(track, state, deps) {
+  const stats = trackStats(track, state, deps);
+  const lineup = chooseLineup(track, stats, state);
+  if (!lineup) return null;
+  const def = stats.def;
+  let order = lineup;
+  let rotation = 0;
+
+  if (def.seats === 4) {
+    rotation = (state.counter.rotations[track] || 0) % 24;
+    order = permutationFor(lineup, rotation);
+    state.counter.rotations[track] = (rotation + 1) % 24;
+  } else {
+    const key = pairKey(lineup[0].id, lineup[1].id);
+    const count = state.counter.pairFlip[key] || 0;
+    rotation = count % 2;
+    order = rotation ? [lineup[1], lineup[0]] : lineup;
+    state.counter.pairFlip[key] = count + 1;
+  }
+
+  const seed = nextSeed(track, state);
+  const seatIds = order.map((s) => s.id);
+  if (alreadyPlanned(state, track, seatIds, seed)) return null;
+  const seq = ++state.counter.seq;
+  const task = {
+    id: 't' + seq.toString(36) + '-' + track + '-' + String(seed).replace(/[^\w-]/g, ''),
+    track,
+    game: def.game,
+    mode: def.mode,
+    seed,
+    maxTurns: def.maxTurns,
+    rounds: def.rounds,
+    rotation,
+    seatIds,
+    seatNames: order.map((s) => s.name || s.id),
+    anchorId: lineup[0].id,
+    sources: order.map(cleanSource),
+    status: 'queued',
+    attempts: 0,
+    createdAt: now(),
+    leaseUntil: null,
+    leasedTo: null,
+  };
+  task.taskMeta = makeTaskMeta(task);
+  return task;
+}
+
+function enabledSchedulerTracks(scheduler) {
+  return CANONICAL_TRACKS.filter((track) => scheduler.tracks[track] && scheduler.tracks[track].enabled);
+}
+
+function queuedCount(state) {
+  return state.tasks.filter((t) => t.status === 'queued').length;
+}
+
+// 按权重比例补队列：当前活跃数/权重最低的先补，长期看各赛道占比趋近 weight。
+function pickWeightedTrack(state, scheduler, excluded) {
+  const tracks = enabledSchedulerTracks(scheduler).filter((track) => !excluded.has(track));
+  if (!tracks.length) return null;
+  const counts = new Map(tracks.map((track) => [track, state.tasks.filter((t) => t.track === track && (t.status === 'queued' || t.status === 'leased')).length]));
+  const start = state.counter.track % tracks.length;
+  let best = null;
+  let bestScore = Infinity;
+  for (let i = 0; i < tracks.length; i++) {
+    const track = tracks[(start + i) % tracks.length];
+    const weight = scheduler.tracks[track].weight || 1;
+    const score = ((counts.get(track) || 0) + 0.001) / weight;
+    if (score < bestScore - 1e-9) {
+      bestScore = score;
+      best = track;
+    }
+  }
+  state.counter.track++;
+  return best;
 }
 
 // 补足预排队列。这是纯本地计算，不联网、不读文件以外的资源，所以可以放心
 // 在每次心跳里调用。
-function pump(state, store, loadRoster) {
+function pump(state, deps = {}) {
   sweep(state);
+  const scheduler = ensureScheduler(state);
+  if (!scheduler.enabled || scheduler.targetQueue <= 0) return 0;
   // 探测还没出结果时先不排：这一小段等待换来的是"队列里没有注定跑成
-  // 假平局的稿子"。首次启动才有这段（结论会缓存到 probes.json）。
+  // 假平局的稿子"。首次启动才有这段。
   if (probeState === 'running' && now() - probeStartedAt < PROBE_GATE_MS) return 0;
-  const queued = state.tasks.filter((t) => t.status === 'queued').length;
-  if (queued >= TARGET_QUEUE) return 0;
-  const games = gamesBySeat(store);
-  const anchors = lastAnchors(state);
-  const duelCache = {sources: null};
-  const ffaCache = {sources: null};
+
   let added = 0;
+  const excluded = new Set();
   let guard = 0;
-  while (
-    state.tasks.filter((t) => t.status === 'queued').length < TARGET_QUEUE &&
-    guard++ < TARGET_QUEUE * 4
-  ) {
-    const track = TRACKS[state.counter.track % TRACKS.length];
-    state.counter.track++;
-    let task = null;
-    if (track === 'ffa') {
-      if (!ffaCache.sources) ffaCache.sources = ffaSources();
-      task = makeFfaTask(state, ffaCache.sources, games, anchors);
-      if (task) state.counter.ffaRotation = (state.counter.ffaRotation + 1) % 24;
-    } else {
-      if (!duelCache.sources) duelCache.sources = duelSources(loadRoster);
-      task = makeDuelTask(state, duelCache.sources, games, anchors, track);
+  while (queuedCount(state) < scheduler.targetQueue && guard++ < scheduler.targetQueue * CANONICAL_TRACKS.length + 24) {
+    const track = pickWeightedTrack(state, scheduler, excluded);
+    if (!track) break;
+    const task = makeTrackTask(track, state, deps);
+    if (!task) {
+      excluded.add(track);
+      continue;
     }
-    if (!task) break;
-    task.status = 'queued';
-    task.attempts = 0;
-    task.createdAt = now();
-    task.leaseUntil = null;
-    task.leasedTo = null;
-    // 排单时就把选手的场次记进本地计数，否则同一批排单会一直挑同一对人。
-    for (const id of task.seatIds) games.set(id, (games.get(id) || 0) + 1);
-    if (task.anchorId) anchors.set(task.anchorId, task.createdAt);
     state.tasks.push(task);
     added++;
   }
@@ -550,8 +976,8 @@ function pump(state, store, loadRoster) {
 // ---------------------------------------------------------------- results
 
 // 节点回报的对局物件要和竞技场自己跑出来的形状一致，否则天梯与观赛页读不了。
-// 这里只做结构校验，不重算任何分数：分数仍然由 computeElo / ffaStandings
-// 从已记录的对局算出来，节点无法直接把某人顶到榜首。
+// 这里只做结构校验，不重算任何分数：分数仍然由各赛道榜单函数从已记录对局算出来，
+// 节点无法直接把某人顶到榜首。
 function validateDuelResult(result) {
   if (!result || typeof result !== 'object') return '结果不是对象';
   if (!Array.isArray(result.frames) || !result.frames.length) return '缺少逐帧回放';
@@ -583,44 +1009,464 @@ function validateFfaResult(result) {
   return null;
 }
 
+function validateTankBrawlResult(result) {
+  if (!result || typeof result !== 'object') return '结果不是对象';
+  if (!Array.isArray(result.frames) || !result.frames.length) return '缺少逐帧回放';
+  if (!Array.isArray(result.seats) || result.seats.length !== 4) return '四人坦克必须有 4 个席位';
+  if (!result.seats.every((s) => s && typeof s.name === 'string' && Number.isInteger(s.rank))) return '席位名或名次缺失';
+  if (typeof result.rules !== 'string' || !result.rules.includes('tanks-brawl')) return '规则标识不是四人坦克';
+  if (typeof result.result !== 'string' || !result.result) return '缺少比赛结论';
+  if (!Number.isInteger(result.seed)) return '缺少种子';
+  const first = result.frames[0];
+  if (!first || !Array.isArray(first.map) || typeof first.tick !== 'number') return '坦克首帧缺少地图或拍号';
+  return null;
+}
+
+function validateMazeResult(payload) {
+  if (!payload || typeof payload !== 'object') return '结果不是对象';
+  const result = payload.result;
+  const replay = payload.replay;
+  if (!result || typeof result !== 'object') return '迷宫结果缺少 result';
+  if (!replay || typeof replay !== 'object') return '迷宫结果缺少 replay';
+  if (typeof result.rulesVersion !== 'string' || !result.rulesVersion) return '迷宫缺少规则版本';
+  if (!Number.isInteger(result.players) || ![2, 4].includes(result.players)) return '迷宫席位数不正确';
+  if (!Number.isInteger(result.rounds) || result.rounds < 1) return '迷宫缺少回合数';
+  if (!(Number.isInteger(result.seed) || typeof result.seed === 'string')) return '迷宫缺少种子';
+  if (!Array.isArray(result.scores) || result.scores.length !== result.players) return '迷宫比分缺失';
+  if (!Array.isArray(result.roundResults)) return '迷宫缺少回合结果';
+  if (typeof result.finalHash !== 'string' || !result.finalHash) return '迷宫缺少终局哈希';
+  if (!Array.isArray(result.botStats) || result.botStats.length !== result.players) return '迷宫缺少席位统计';
+  if (replay.format !== 'maze-tanks-replay') return '迷宫回放格式不正确';
+  if (replay.rulesVersion !== result.rulesVersion) return '迷宫回放与结果规则版本不一致';
+  if (!replay.config || replay.config.players !== result.players) return '迷宫回放配置不一致';
+  if (!Array.isArray(replay.actions) || replay.actions.length !== result.players) return '迷宫回放动作缺失';
+  if (!Array.isArray(replay.events)) return '迷宫回放事件缺失';
+  return null;
+}
+
+function validateTaskMeta(meta) {
+  if (!meta || typeof meta !== 'object') return '缺少 taskMeta';
+  if (typeof meta.taskId !== 'string' || !meta.taskId) return 'taskMeta 缺少 taskId';
+  const track = canonicalTrack(meta.track);
+  if (!track) return 'taskMeta 赛道未知';
+  const def = TRACK_DEFS[track];
+  if (meta.game !== def.game || meta.mode !== def.mode) return 'taskMeta 游戏或模式与赛道不符';
+  if (!Array.isArray(meta.seats) || meta.seats.length !== def.seats || !meta.seats.every((x) => typeof x === 'string' && x)) return 'taskMeta 席位 id 缺失';
+  if (!Array.isArray(meta.seatNames) || meta.seatNames.length !== def.seats || !meta.seatNames.every((x) => typeof x === 'string' && x)) return 'taskMeta 席位名缺失';
+  if (!Array.isArray(meta.sourceHashes) || meta.sourceHashes.length !== def.seats || !meta.sourceHashes.every((x) => typeof x === 'string' && x.length >= 16)) return 'taskMeta 源码哈希缺失';
+  if (def.game === 'maze') {
+    if (!(Number.isInteger(meta.seed) || typeof meta.seed === 'string')) return 'taskMeta 缺少种子';
+    if (!Number.isInteger(meta.rounds) || meta.rounds < 1) return 'taskMeta 缺少回合数';
+  } else {
+    if (!Number.isInteger(meta.seed)) return 'taskMeta 缺少种子';
+    if (!Number.isInteger(meta.maxTurns) || meta.maxTurns < 1) return 'taskMeta 缺少回合上限';
+  }
+  return null;
+}
+
+function sameTaskMeta(a, b) {
+  const fields = ['taskId', 'track', 'game', 'mode', 'rotation'];
+  for (const f of fields) if (String(a[f]) !== String(b[f])) return false;
+  if (String(a.seed) !== String(b.seed)) return false;
+  return JSON.stringify(a.seats) === JSON.stringify(b.seats) && JSON.stringify(a.sourceHashes) === JSON.stringify(b.sourceHashes);
+}
+
+function validateAgainstMeta(track, payload, meta) {
+  const def = TRACK_DEFS[track];
+  if (def.game === 'maze') {
+    const result = payload.result;
+    const replay = payload.replay;
+    if (String(result.seed) !== String(meta.seed)) return '结果种子与 taskMeta 不一致';
+    if (result.players !== meta.seats.length) return '结果席位数与 taskMeta 不一致';
+    if (result.rounds !== meta.rounds) return '结果回合数与 taskMeta 不一致';
+    if (String(replay.config.seed) !== String(meta.seed)) return '回放种子与 taskMeta 不一致';
+    if (replay.config.rounds !== meta.rounds) return '回放回合数与 taskMeta 不一致';
+    if (Array.isArray(result.bots) && result.bots.length === meta.seatNames.length) {
+      for (let i = 0; i < meta.seatNames.length; i++) {
+        if (result.bots[i] !== meta.seatNames[i]) return '结果席位名与 taskMeta 不一致';
+      }
+    }
+    return null;
+  }
+
+  const result = payload;
+  if (result.seed !== meta.seed) return '结果种子与 taskMeta 不一致';
+  if (def.kind === 'duel' && typeof result.rules === 'string' && !result.rules.includes('duel-' + meta.mode + '-')) return '结果规则与 taskMeta 模式不一致';
+  if (!Array.isArray(result.seats) || result.seats.length !== meta.seats.length) return '结果席位数与 taskMeta 不一致';
+  for (let i = 0; i < meta.seats.length; i++) {
+    const seat = result.seats[i];
+    if (seat.id && seat.id !== meta.seats[i]) return '结果席位 id 与 taskMeta 不一致';
+    if (seat.name && meta.seatNames[i] && seat.name !== meta.seatNames[i]) return '结果席位名与 taskMeta 不一致';
+  }
+  if (Number.isInteger(result.rotation) && Number.isInteger(meta.rotation) && result.rotation !== meta.rotation) return '结果席位轮换与 taskMeta 不一致';
+  return null;
+}
+
+function validateResultForTrack(track, payload, meta) {
+  const def = TRACK_DEFS[track];
+  const base = def.kind === 'duel'
+    ? validateDuelResult(payload)
+    : def.kind === 'ffa'
+      ? validateFfaResult(payload)
+      : def.kind === 'tank'
+        ? validateTankBrawlResult(payload)
+        : validateMazeResult(payload);
+  if (base) return base;
+  return validateAgainstMeta(track, payload, meta);
+}
+
 function recordMatch(store, task, result, nodeId) {
   const match = {...result};
-  // addMatch 自己负责去重和"只保留最近 40 局完整帧"的回收。
+  // addMatch 自己负责去重和"只保留最近少量完整帧"的回收。
   const matchId = store.addMatch(match);
   const stored = store.match(matchId);
   if (stored) {
     stored.nodeId = nodeId; // 能查到是哪台机器算的
     stored.taskId = task.id;
+    stored.track = task.track;
     stored.mode = task.mode;
     if (Number.isInteger(result.turns)) stored.turns = result.turns;
+    if (Number.isInteger(result.ticks)) stored.ticks = result.ticks;
+    if (Number.isInteger(result.ticks)) stored.turns = result.ticks;
+    if (result.mapId) stored.mapId = result.mapId;
     if (result.sampled !== undefined) stored.sampled = Boolean(result.sampled);
     if (result.stride !== undefined) stored.stride = result.stride;
     if (Number.isFinite(result.msPerTurn)) stored.msPerTurn = result.msPerTurn;
+    if (Number.isFinite(result.msPerTick)) stored.msPerTick = result.msPerTick;
     if (Number.isFinite(result.elapsedMs)) stored.elapsedMs = result.elapsedMs;
     if (typeof result.stopReason === 'string') stored.stopReason = result.stopReason;
     if (result.winner) stored.winner = result.winner;
+    if (Array.isArray(result.faults)) stored.faults = result.faults;
+    if (result.title) stored.title = result.title;
+    if (Array.isArray(result.events)) stored.events = result.events.slice(0, 400);
     if (result.rotation !== undefined) stored.seatOrder = 'r' + result.rotation;
-    try {
-      store.save('matches', 'matches.json');
-    } catch {}
+    try { store.save('matches', 'matches.json'); } catch {}
   }
   return matchId;
 }
 
+function failTask(task, node, error) {
+  if (!task) return;
+  task.status = 'failed';
+  task.finishedAt = now();
+  task.error = String(error || '节点报告失败').slice(0, 500);
+  task.attempts = Math.max(task.attempts || 0, MAX_ATTEMPTS);
+  task.leaseUntil = null;
+  if (node) {
+    node.inflight = Math.max(0, (node.inflight || 0) - 1);
+    node.tasksFailed = (node.tasksFailed || 0) + 1;
+    node.lastError = task.error;
+  }
+}
+
+// 单条结果的幂等管线。单个接口与批量接口都走这里，行为完全一致。
+function processResultItem(state, settled, node, item, deps) {
+  const taskId = typeof item.taskId === 'string' ? item.taskId : '';
+  if (!taskId) return {ok: false, error: '缺少 taskId'};
+
+  const prior = settled[taskId] || state.results[taskId];
+  if (prior) {
+    const task = state.tasks.find((t) => t.id === taskId);
+    if (task && task.status !== 'done') {
+      task.status = 'done';
+      task.nodeId = prior.nodeId;
+      task.matchId = prior.matchId;
+    }
+    return {ok: true, duplicate: true, taskId, matchId: prior.matchId || null};
+  }
+
+  const task = state.tasks.find((t) => t.id === taskId) || null;
+  let meta = task && task.taskMeta ? task.taskMeta : null;
+  if (item.taskMeta) {
+    const metaProblem = validateTaskMeta(item.taskMeta);
+    if (metaProblem) return {ok: false, taskId, error: 'taskMeta 校验失败：' + metaProblem};
+    if (item.taskMeta.taskId !== taskId) return {ok: false, taskId, error: 'taskMeta.taskId 与回报 taskId 不一致'};
+    if (meta && !sameTaskMeta(meta, item.taskMeta)) return {ok: false, taskId, error: 'taskMeta 与原任务不一致'};
+    if (!meta) meta = item.taskMeta;
+  }
+  if (!meta && task) {
+    task.taskMeta = makeTaskMeta(task);
+    meta = task.taskMeta;
+  }
+  if (!meta) {
+    return {ok: false, taskId, error: '中心没有该任务记录；离线补交必须随附完整 taskMeta'};
+  }
+  const metaProblem = validateTaskMeta(meta);
+  if (metaProblem) return {ok: false, taskId, error: 'taskMeta 校验失败：' + metaProblem};
+  const track = canonicalTrack(meta.track);
+  const def = TRACK_DEFS[track];
+
+  if (item.ok === false) {
+    if (task) failTask(task, node, item.error || '节点报告失败');
+    return {ok: true, recorded: task ? 'failed' : 'ignored', taskId};
+  }
+  if (item.ok !== true) return {ok: false, taskId, error: '结果缺少 ok:true'};
+
+  const problem = validateResultForTrack(track, item.result, meta);
+  if (problem) {
+    if (task) failTask(task, node, '结果校验失败：' + problem);
+    return {ok: false, recorded: task ? 'failed' : 'rejected', taskId, error: '结果校验失败：' + problem};
+  }
+
+  const lateAccepted = !task || task.status !== 'leased' || task.leasedTo !== node.id || (task.leaseUntil && task.leaseUntil < now());
+  let matchId;
+  try {
+    if (def.game === 'maze') {
+      const maze = mazeApi(deps);
+      if (!maze || typeof maze.recordExternalMatch !== 'function') throw new Error('迷宫平台层不可用');
+      matchId = maze.recordExternalMatch({
+        mode: meta.mode,
+        seed: meta.seed,
+        rounds: meta.rounds,
+        seats: meta.seats,
+        seatNames: meta.seatNames,
+        result: item.result.result,
+        replay: item.result.replay,
+        nodeId: node.id,
+        taskId,
+      });
+    } else {
+      matchId = recordMatch(deps.store, task || {id: taskId, track, game: def.game, mode: def.mode}, item.result, node.id);
+    }
+  } catch (error) {
+    if (task) failTask(task, node, '写库失败：' + String((error && error.message) || error));
+    return {ok: false, recorded: task ? 'failed' : 'rejected', taskId, error: '写库失败：' + String((error && error.message) || error)};
+  }
+
+  if (task) {
+    task.status = 'done';
+    task.finishedAt = now();
+    task.nodeId = node.id;
+    task.matchId = matchId;
+    task.leaseUntil = null;
+    const summary = def.game === 'maze' ? item.result.result : item.result;
+    task.result = {
+      result: typeof summary.result === 'string' ? summary.result.slice(0, 200) : (def.game === 'maze' ? '迷宫对局完成' : ''),
+      turns: Number.isInteger(summary.turns) ? summary.turns : (Number.isInteger(summary.ticks) ? summary.ticks : null),
+      elapsedMs: Number.isFinite(summary.elapsedMs) ? summary.elapsedMs : null,
+    };
+  }
+  const row = {nodeId: node.id, matchId, track, at: now()};
+  state.results[taskId] = row;
+  settled[taskId] = row;
+  saveSettled(settled);
+  node.inflight = Math.max(0, (node.inflight || 0) - 1);
+  node.tasksDone = (node.tasksDone || 0) + 1;
+  node.lastResult = {taskId, matchId, track, at: now(), mode: def.mode};
+  return {ok: true, duplicate: false, lateAccepted: Boolean(lateAccepted), taskId, matchId};
+}
+
+// ---------------------------------------------------------------- telemetry/control
+
+const TELEMETRY_KEYS = [
+  'cpuPct', 'selfCpuPct', 'foreignCpuPct', 'memUsedMb', 'memTotalMb', 'uptimeSec',
+  'matchesPerMin', 'avgMatchMs', 'governorState', 'resourceMode', 'priority',
+  'effectiveConcurrency', 'maxConcurrency', 'yieldReason', 'localState', 'outboxCount',
+  'activeTasks', 'radminIp', 'platform', 'nodeVersion', 'preset',
+];
+
+function applyTelemetry(node, body) {
+  const telemetry = {...(node.telemetry || {})};
+  for (const key of TELEMETRY_KEYS) {
+    const value = body[key];
+    if (typeof value === 'number' && Number.isFinite(value)) telemetry[key] = value;
+    else if (typeof value === 'string') telemetry[key] = value.slice(0, 160);
+    else if (typeof value === 'boolean') telemetry[key] = value;
+    else if (key === 'activeTasks' && Array.isArray(value)) telemetry[key] = value.length;
+  }
+  telemetry.updatedAt = now();
+  node.telemetry = telemetry;
+  if (Array.isArray(body.supportedTracks)) {
+    const list = canonicalTrackList(body.supportedTracks);
+    if (list) node.supportedTracks = list;
+  }
+  if (Array.isArray(body.enabledTracks)) {
+    const list = canonicalTrackList(body.enabledTracks);
+    if (list) node.enabledTracks = list;
+  }
+  if (!node.supportedTracks) node.supportedTracks = ['duel-standard', 'duel-supply', 'ffa'];
+  if (!node.enabledTracks) node.enabledTracks = [...node.supportedTracks];
+  if (typeof body.platform === 'string') node.platform = body.platform.slice(0, 80);
+  if (typeof body.preset === 'string') node.preset = body.preset.slice(0, 80);
+  if (typeof body.radminIp === 'string') node.radminIp = body.radminIp.slice(0, 64);
+  if (typeof body.nodeVersion === 'string') node.nodeVersion = body.nodeVersion.slice(0, 80);
+  if (typeof body.localState === 'string') node.localState = body.localState.slice(0, 40);
+  if (Number.isFinite(telemetry.activeTasks)) node.activeTasks = telemetry.activeTasks;
+  if (Number.isFinite(telemetry.effectiveConcurrency)) node.effectiveConcurrency = telemetry.effectiveConcurrency;
+  if (Number.isFinite(telemetry.maxConcurrency)) node.maxConcurrency = telemetry.maxConcurrency;
+}
+
+function effectiveConcurrency(node) {
+  if (Number.isInteger(node.concurrencyOverride)) return Math.max(0, Math.min(16, node.concurrencyOverride));
+  const telemetry = node.telemetry || {};
+  const raw = Number.isFinite(telemetry.effectiveConcurrency)
+    ? telemetry.effectiveConcurrency
+    : (Number.isFinite(node.effectiveConcurrency) ? node.effectiveConcurrency : node.concurrency);
+  return Math.max(0, Math.min(16, Number.isFinite(raw) ? Math.floor(raw) : 1));
+}
+
+function nodeAllowsTrack(node, track) {
+  const supported = Array.isArray(node.supportedTracks) && node.supportedTracks.length ? node.supportedTracks : ['duel-standard', 'duel-supply', 'ffa'];
+  const enabled = Array.isArray(node.enabledTracks) ? node.enabledTracks : supported;
+  const override = Array.isArray(node.tracksOverride) ? node.tracksOverride : null;
+  return supported.includes(track) && enabled.includes(track) && (!override || override.includes(track));
+}
+
+function taskPayload(task) {
+  return {
+    taskId: task.id,
+    track: task.track,
+    game: task.game,
+    mode: task.mode,
+    seed: task.seed,
+    maxTurns: task.maxTurns,
+    rounds: task.rounds,
+    rotation: task.rotation || 0,
+    seats: task.seatIds,
+    seatNames: task.seatNames,
+    leaseMs: LEASE_MS,
+    sources: task.sources,
+    taskMeta: task.taskMeta || makeTaskMeta(task),
+  };
+}
+
+function controlOf(node, state) {
+  return {
+    desiredState: node.desiredState || 'running',
+    concurrencyOverride: node.concurrencyOverride ?? null,
+    tracksOverride: node.tracksOverride || null,
+    schedulerEnabled: Boolean(ensureScheduler(state).enabled),
+  };
+}
+
+function schedulerPublic(state) {
+  const scheduler = ensureScheduler(state);
+  return {
+    enabled: scheduler.enabled,
+    targetQueue: scheduler.targetQueue,
+    placementGames: scheduler.placementGames,
+    tracks: scheduler.tracks,
+    leaseMs: LEASE_MS,
+    maxAttempts: MAX_ATTEMPTS,
+    registrationsLocked: Boolean(REGISTER_SECRET),
+  };
+}
+
+function buildOverview(state, deps, req) {
+  const settled = loadSettled();
+  const nodes = Object.values(state.nodes).map(publicNode).sort((a, b) => String(a.name).localeCompare(String(b.name)));
+  const count = (status) => state.tasks.filter((t) => t.status === status).length;
+  const tracks = {};
+  for (const track of CANONICAL_TRACKS) {
+    try {
+      const stats = trackStats(track, state, deps);
+      const top = stats.ratingsRows.slice(0, 5).map((r) => ({
+        id: r.id,
+        name: r.name,
+        rank: r.rank,
+        played: r.played,
+        rating: r.elo ?? r.rating ?? r.avgPoints,
+      }));
+      tracks[track] = {
+        game: TRACK_DEFS[track].game,
+        mode: TRACK_DEFS[track].mode,
+        seats: TRACK_DEFS[track].seats,
+        enabled: ensureScheduler(state).tracks[track].enabled,
+        weight: ensureScheduler(state).tracks[track].weight,
+        entrants: stats.entrants.length,
+        played: stats.played,
+        queued: stats.queued,
+        leased: stats.leased,
+        placement: stats.placement,
+        top,
+      };
+    } catch (error) {
+      tracks[track] = {error: String((error && error.message) || error)};
+    }
+  }
+  const online = nodes.filter((n) => n.status === 'online');
+  const sum = (key) => online.reduce((n, x) => n + (Number.isFinite(x[key]) ? x[key] : 0), 0);
+  const recent = Object.entries(settled)
+    .sort((a, b) => (b[1].at || 0) - (a[1].at || 0))
+    .slice(0, 30)
+    .map(([taskId, row]) => {
+      const task = state.tasks.find((t) => t.id === taskId);
+      return {
+        taskId,
+        matchId: row.matchId,
+        nodeId: row.nodeId,
+        track: row.track || (task && task.track) || null,
+        at: row.at,
+        mode: task ? task.mode : null,
+        seats: task ? task.seatIds : null,
+        seatNames: task ? task.seatNames : null,
+        result: task && task.result ? task.result.result : null,
+        turns: task && task.result ? task.result.turns : null,
+      };
+    });
+
+  return {
+    ok: true,
+    hubVersion: HUB_VERSION,
+    serverTime: new Date().toISOString(),
+    urls: detectedUrls(req),
+    cluster: {
+      nodes: nodes.length,
+      online: online.length,
+      running: online.filter((n) => (n.desiredState || 'running') === 'running' && (!n.localState || n.localState === 'running')).length,
+      yielding: online.filter((n) => /yield/i.test(String(n.governorState || ''))).length,
+      cpuPct: online.length ? sum('cpuPct') / online.length : 0,
+      foreignCpuPct: online.length ? sum('foreignCpuPct') / online.length : 0,
+      activeSlots: sum('activeTasks'),
+      effectiveSlots: sum('effectiveConcurrency'),
+      maxSlots: sum('maxConcurrency'),
+      outboxCount: sum('outboxCount'),
+      matchesPerMin: sum('matchesPerMin'),
+    },
+    nodes,
+    scheduler: schedulerPublic(state),
+    tracks,
+    tasks: {
+      queued: count('queued'),
+      leased: count('leased'),
+      done: count('done'),
+      failed: count('failed'),
+      total: state.tasks.length,
+    },
+    recent,
+    note: nodes.length
+      ? '共 ' + nodes.length + ' 个节点，' + count('queued') + ' 个任务排队，' + count('done') + ' 个已算完'
+      : '还没有节点注册。把便携节点包解压后启动，填中心地址即可接入。',
+  };
+}
+
 // ---------------------------------------------------------------- api
 
-function mountNodesApi({json, res, url, req, store, loadRoster}) {
+function mountNodesApi(deps) {
+  const {json, res, url, req, store, loadRoster} = deps;
   const p = url.pathname;
   if (!p.startsWith('/api/nodes')) return false;
   const method = (req && req.method) || 'GET';
 
-  const state = loadState();
+  let state = loadState();
   let dirty = sweep(state);
+  // POST 处理器都要先 await 请求体。请求体读完立刻重新加载状态，之后不再
+  // await：这样每个写操作在 JS 事件循环里都是一段完整临界区。否则两个节点
+  // 同时心跳时会各自拿着请求进入前的旧 state 副本，互相覆盖租约。
+  const reloadState = () => {
+    state = loadState();
+    dirty = sweep(state);
+  };
   const flush = () => {
     if (dirty) {
       saveState(state);
       dirty = false;
     }
+  };
+  const pumpNow = () => {
+    const added = pump(state, deps);
+    if (added) dirty = true;
+    return added;
   };
 
   // -- 注册 ---------------------------------------------------------------
@@ -633,6 +1479,7 @@ function mountNodesApi({json, res, url, req, store, loadRoster}) {
       const text = await readBody(req, 1 << 20);
       const body = parseJson(text);
       if (!body) throw Object.assign(new Error('请求体必须是 JSON'), {status: 400});
+      reloadState();
 
       if (REGISTER_SECRET) {
         const given = String(body.secret || req.headers['x-node-secret'] || '');
@@ -643,12 +1490,8 @@ function mountNodesApi({json, res, url, req, store, loadRoster}) {
 
       const name = String(body.name || '').trim().slice(0, 80) || '未命名节点';
       const concurrency = Number.isInteger(body.concurrency) ? body.concurrency : 1;
-      if (concurrency < 1 || concurrency > 16) {
-        throw Object.assign(new Error('并发数须为 1–16'), {status: 400});
-      }
+      if (concurrency < 1 || concurrency > 16) throw Object.assign(new Error('并发数须为 1–16'), {status: 400});
 
-      // 带着上次的 nodeId + token 回来的，就是同一台机器重连：沿用记录，
-      // 它在飞的任务还在租约里，不需要重新排队。
       const existingId = typeof body.nodeId === 'string' ? body.nodeId : '';
       const existingToken = typeof body.token === 'string' ? body.token : '';
       const known = existingId ? state.nodes[existingId] : null;
@@ -657,11 +1500,15 @@ function mountNodesApi({json, res, url, req, store, loadRoster}) {
         known.concurrency = concurrency;
         known.lastSeen = now();
         known.version = String(body.version || '').slice(0, 32) || known.version || null;
+        known.remote = req.socket && req.socket.remoteAddress ? req.socket.remoteAddress : known.remote || null;
+        known.desiredState = known.desiredState || 'running';
+        applyTelemetry(known, body);
         known.reconnects = (known.reconnects || 0) + 1;
         dirty = true;
-        pump(state, store, loadRoster);
+        pumpNow();
         saveState(state);
         json(res, 200, {
+          ok: true,
           nodeId: known.id,
           token: existingToken,
           reconnected: true,
@@ -669,6 +1516,9 @@ function mountNodesApi({json, res, url, req, store, loadRoster}) {
           leaseMs: LEASE_MS,
           concurrency,
           queue: state.tasks.filter((t) => t.status === 'queued').length,
+          control: controlOf(known, state),
+          serverTime: new Date().toISOString(),
+          hubVersion: HUB_VERSION,
         });
         return;
       }
@@ -679,6 +1529,7 @@ function mountNodesApi({json, res, url, req, store, loadRoster}) {
         id: nodeId,
         name,
         concurrency,
+        desiredState: 'running',
         createdAt: now(),
         lastSeen: now(),
         tasksDone: 0,
@@ -689,9 +1540,11 @@ function mountNodesApi({json, res, url, req, store, loadRoster}) {
         version: String(body.version || '').slice(0, 32) || null,
         remote: req.socket && req.socket.remoteAddress ? req.socket.remoteAddress : null,
       };
-      pump(state, store, loadRoster);
+      applyTelemetry(state.nodes[nodeId], body);
+      pumpNow();
       saveState(state);
       json(res, 200, {
+        ok: true,
         nodeId,
         token,
         reconnected: false,
@@ -699,6 +1552,9 @@ function mountNodesApi({json, res, url, req, store, loadRoster}) {
         leaseMs: LEASE_MS,
         concurrency,
         queue: state.tasks.filter((t) => t.status === 'queued').length,
+        control: controlOf(state.nodes[nodeId], state),
+        serverTime: new Date().toISOString(),
+        hubVersion: HUB_VERSION,
       });
     })().catch((error) => {
       if (!res.headersSent) json(res, error.status || 500, {error: String(error.message || error)});
@@ -706,7 +1562,104 @@ function mountNodesApi({json, res, url, req, store, loadRoster}) {
     return true;
   }
 
-  // 以下三个接口都要 token。token 只在注册时返回一次，之后只存哈希。
+  // -- 调度器控制 ----------------------------------------------------------
+  if (p === '/api/nodes/scheduler') {
+    if (method !== 'POST') {
+      json(res, 405, {error: '调度器控制需要 POST'});
+      return true;
+    }
+    (async () => {
+      const text = await readBody(req, 1 << 20);
+      const body = parseJson(text) || {};
+      reloadState();
+      const scheduler = ensureScheduler(state);
+      if (typeof body.enabled === 'boolean') scheduler.enabled = body.enabled;
+      if (Number.isInteger(body.targetQueue)) scheduler.targetQueue = Math.max(0, Math.min(300, body.targetQueue));
+      if (body.placementGames && typeof body.placementGames === 'object') {
+        if (Number.isInteger(body.placementGames.duel)) scheduler.placementGames.duel = Math.max(1, Math.min(200, body.placementGames.duel));
+        if (Number.isInteger(body.placementGames.ffa)) scheduler.placementGames.ffa = Math.max(1, Math.min(300, body.placementGames.ffa));
+      }
+      if (body.tracks && typeof body.tracks === 'object') {
+        for (const [rawTrack, row] of Object.entries(body.tracks)) {
+          const track = canonicalTrack(rawTrack);
+          if (!track || !row || typeof row !== 'object') continue;
+          if (typeof row.enabled === 'boolean') scheduler.tracks[track].enabled = row.enabled;
+          if (Number.isFinite(Number(row.weight))) scheduler.tracks[track].weight = Math.max(0.05, Math.min(20, Number(row.weight)));
+        }
+      }
+      let clearedFailed = 0;
+      if (body.clearFailed) {
+        const before = state.tasks.length;
+        state.tasks = state.tasks.filter((t) => t.status !== 'failed');
+        clearedFailed = before - state.tasks.length;
+      }
+      dirty = true;
+      const added = body.pumpNow ? pumpNow() : 0;
+      saveState(state);
+      json(res, 200, {
+        ok: true,
+        scheduler: schedulerPublic(state),
+        pumpAdded: added,
+        clearedFailed,
+        tasks: {
+          queued: state.tasks.filter((t) => t.status === 'queued').length,
+          leased: state.tasks.filter((t) => t.status === 'leased').length,
+          failed: state.tasks.filter((t) => t.status === 'failed').length,
+        },
+      });
+    })().catch((error) => {
+      if (!res.headersSent) json(res, error.status || 500, {error: String(error.message || error)});
+    });
+    return true;
+  }
+
+  // -- 单节点控制 ----------------------------------------------------------
+  if (p === '/api/nodes/control') {
+    if (method !== 'POST') {
+      json(res, 405, {error: '节点控制需要 POST'});
+      return true;
+    }
+    (async () => {
+      const text = await readBody(req, 1 << 20);
+      const body = parseJson(text);
+      if (!body) throw Object.assign(new Error('请求体必须是 JSON'), {status: 400});
+      reloadState();
+      const nodeId = String(body.nodeId || '');
+      const node = state.nodes[nodeId];
+      if (!node) throw Object.assign(new Error('未知节点'), {status: 404});
+      const action = String(body.action || body.command || '');
+      let removed = false;
+      if (action === 'pause') node.desiredState = 'paused';
+      else if (action === 'resume') node.desiredState = 'running';
+      else if (action === 'drain') node.desiredState = 'draining';
+      else if (action === 'setConfig') {
+        if (body.concurrencyOverride === null) node.concurrencyOverride = null;
+        else if (Number.isInteger(body.concurrencyOverride)) node.concurrencyOverride = Math.max(0, Math.min(16, body.concurrencyOverride));
+        if (body.tracksOverride === null) node.tracksOverride = null;
+        else if (Array.isArray(body.tracksOverride)) node.tracksOverride = canonicalTrackList(body.tracksOverride) || [];
+      } else if (action === 'remove') {
+        for (const task of state.tasks) {
+          if (task.status === 'leased' && task.leasedTo === nodeId) {
+            task.status = 'queued';
+            task.leasedTo = null;
+            task.leaseUntil = null;
+          }
+        }
+        delete state.nodes[nodeId];
+        removed = true;
+      } else {
+        throw Object.assign(new Error('未知控制动作：' + action), {status: 400});
+      }
+      dirty = true;
+      saveState(state);
+      json(res, 200, {ok: true, removed, node: removed ? null : publicNode(node), control: removed ? null : controlOf(node, state)});
+    })().catch((error) => {
+      if (!res.headersSent) json(res, error.status || 500, {error: String(error.message || error)});
+    });
+    return true;
+  }
+
+  // 以下接口都要 token。token 只在注册时返回一次，之后只存哈希。
   const auth = (body) => {
     const header = req.headers.authorization || '';
     const bearer = header.startsWith('Bearer ') ? header.slice(7) : '';
@@ -717,13 +1670,13 @@ function mountNodesApi({json, res, url, req, store, loadRoster}) {
     const node = state.nodes[nodeId];
     if (!node) return {error: '未知节点，请重新注册', status: 401};
     const digest = sha256(token);
-    if (node.tokenHash.length !== digest.length || !crypto.timingSafeEqual(Buffer.from(node.tokenHash), Buffer.from(digest))) {
+    if (!node.tokenHash || node.tokenHash.length !== digest.length || !crypto.timingSafeEqual(Buffer.from(node.tokenHash), Buffer.from(digest))) {
       return {error: 'token 不正确', status: 401};
     }
     return {node};
   };
 
-  // -- 心跳（同时领任务） -------------------------------------------------
+  // -- 心跳（遥测 + 续租 + 领任务 + 下发控制） -----------------------------
   if (p === '/api/nodes/heartbeat') {
     if (method !== 'POST') {
       json(res, 405, {error: '心跳需要 POST'});
@@ -733,16 +1686,16 @@ function mountNodesApi({json, res, url, req, store, loadRoster}) {
       const text = await readBody(req, 1 << 20);
       const body = parseJson(text);
       if (!body) throw Object.assign(new Error('请求体必须是 JSON'), {status: 400});
+      reloadState();
       const authed = auth(body);
       if (authed.error) throw Object.assign(new Error(authed.error), {status: authed.status});
       const node = authed.node;
 
       node.lastSeen = now();
       if (body.name) node.name = String(body.name).trim().slice(0, 80) || node.name;
-      if (Number.isInteger(body.concurrency) && body.concurrency >= 1 && body.concurrency <= 16) {
-        node.concurrency = body.concurrency;
-      }
+      if (Number.isInteger(body.concurrency) && body.concurrency >= 1 && body.concurrency <= 16) node.concurrency = body.concurrency;
       if (body.version) node.version = String(body.version).slice(0, 32);
+      applyTelemetry(node, body);
       dirty = true;
 
       // 节点在飞的任务：只保留还属于它的租约，别的（过期后被转给别处、
@@ -751,17 +1704,11 @@ function mountNodesApi({json, res, url, req, store, loadRoster}) {
       const cancel = [];
       for (const taskId of inflight) {
         const task = state.tasks.find((t) => t.id === taskId);
-        if (!task) {
-          cancel.push(taskId);
-          continue;
-        }
-        if (task.status === 'done') {
+        if (!task || task.status === 'done') {
           cancel.push(taskId);
           continue;
         }
         if (task.status === 'leased' && task.leasedTo === node.id) {
-          // 续租：节点还活着，任务还在跑。但续租不能越过总时长天花板，
-          // 否则一个卡死但一直在心跳的节点能把任务永久占住。
           if (task.leasedAt && now() - task.leasedAt > MAX_LEASE_TOTAL_MS) {
             cancel.push(taskId);
             continue;
@@ -769,10 +1716,9 @@ function mountNodesApi({json, res, url, req, store, loadRoster}) {
           task.leaseUntil = now() + LEASE_MS;
           dirty = true;
         } else if (task.status === 'queued') {
-          // 租约刚刚过期，任务回到队列；这台节点还在跑，就再给它。
           task.status = 'leased';
           task.leasedTo = node.id;
-          task.attempts++;
+          task.attempts = (task.attempts || 0) + 1;
           task.leaseUntil = now() + LEASE_MS;
           if (!task.leasedAt) task.leasedAt = now();
           dirty = true;
@@ -783,33 +1729,42 @@ function mountNodesApi({json, res, url, req, store, loadRoster}) {
       node.inflight = inflight.filter((id) => !cancel.includes(id)).length;
 
       sweep(state);
-      pump(state, store, loadRoster);
+      pumpNow();
 
-      // 派任务：空位 = 并发数 - 在飞数。
-      const free = Math.max(0, node.concurrency - node.inflight);
+      const telemetryActive = Number.isFinite((node.telemetry || {}).activeTasks)
+        ? Math.max(0, Math.floor((node.telemetry || {}).activeTasks))
+        : null;
+      // activeTasks 是节点 Governor 看到的总占用（可能包含中心还不知道的本地
+      // worker）；inflight 是中心确认仍归该节点的租约。可用槽位必须按两者中
+      // 更保守的高值扣，否则旧节点漏报 activeTasks 时会被超额派单。
+      const reportedActive = telemetryActive == null ? node.inflight : Math.max(telemetryActive, node.inflight);
+      const eff = effectiveConcurrency(node);
+      const availableSlots = Math.max(0, eff - reportedActive);
+      node.effectiveConcurrency = eff;
+      node.availableSlots = availableSlots;
+      const localState = String((node.telemetry || {}).localState || node.localState || 'running');
+      const desiredState = node.desiredState || 'running';
+      const schedulerEnabled = Boolean(ensureScheduler(state).enabled);
+      let blockReason = null;
+      if (!schedulerEnabled) blockReason = 'scheduler-disabled';
+      else if (desiredState !== 'running') blockReason = 'hub-' + desiredState;
+      else if (localState !== 'running') blockReason = 'local-' + localState;
+      else if (availableSlots <= 0) blockReason = 'slots-full';
+
       const tasks = [];
-      if (free > 0) {
-        const queued = state.tasks.filter((t) => t.status === 'queued');
-        for (const task of queued.slice(0, free)) {
+      if (!blockReason) {
+        const queued = state.tasks.filter((t) => t.status === 'queued' && nodeAllowsTrack(node, t.track));
+        for (const task of queued.slice(0, availableSlots)) {
           task.status = 'leased';
           task.leasedTo = node.id;
           task.attempts = (task.attempts || 0) + 1;
           task.leaseUntil = now() + LEASE_MS;
-          task.leasedAt = now();
+          if (!task.leasedAt) task.leasedAt = now();
           dirty = true;
-          tasks.push({
-            taskId: task.id,
-            game: task.game,
-            mode: task.mode,
-            seed: task.seed,
-            seats: task.seatIds,
-            maxTurns: task.maxTurns,
-            rotation: task.rotation || 0,
-            leaseMs: LEASE_MS,
-            sources: task.sources,
-          });
+          tasks.push(taskPayload(task));
         }
         node.inflight += tasks.length;
+        node.availableSlots = Math.max(0, availableSlots - tasks.length);
       }
       saveState(state);
       json(res, 200, {
@@ -819,7 +1774,14 @@ function mountNodesApi({json, res, url, req, store, loadRoster}) {
         heartbeatMs: 3000,
         queue: state.tasks.filter((t) => t.status === 'queued').length,
         inflight: node.inflight,
-        slots: node.concurrency,
+        slots: eff,
+        availableSlots: node.availableSlots,
+        effectiveConcurrency: eff,
+        maxConcurrency: node.maxConcurrency ?? (node.telemetry || {}).maxConcurrency ?? node.concurrency,
+        blockReason,
+        control: controlOf(node, state),
+        serverTime: new Date().toISOString(),
+        hubVersion: HUB_VERSION,
       });
     })().catch((error) => {
       if (!res.headersSent) json(res, error.status || 500, {error: String(error.message || error)});
@@ -827,7 +1789,39 @@ function mountNodesApi({json, res, url, req, store, loadRoster}) {
     return true;
   }
 
-  // -- 回报结果 -----------------------------------------------------------
+  // -- 批量幂等回报 ---------------------------------------------------------
+  if (p === '/api/nodes/results/batch') {
+    if (method !== 'POST') {
+      json(res, 405, {error: '批量回报需要 POST'});
+      return true;
+    }
+    (async () => {
+      const text = await readBody(req, MAX_BATCH_BYTES);
+      const body = parseJson(text);
+      if (!body) throw Object.assign(new Error('请求体必须是 JSON'), {status: 400});
+      reloadState();
+      const authed = auth(body);
+      if (authed.error) throw Object.assign(new Error(authed.error), {status: authed.status});
+      const node = authed.node;
+      node.lastSeen = now();
+      applyTelemetry(node, body);
+      const items = Array.isArray(body.items) ? body.items.slice(0, 200) : null;
+      if (!items) throw Object.assign(new Error('items 必须是数组'), {status: 400});
+      const settled = loadSettled();
+      const results = [];
+      for (const item of items) {
+        results.push(processResultItem(state, settled, node, item && typeof item === 'object' ? item : {}, deps));
+      }
+      pumpNow();
+      saveState(state);
+      json(res, 200, {ok: true, results, serverTime: new Date().toISOString(), hubVersion: HUB_VERSION});
+    })().catch((error) => {
+      if (!res.headersSent) json(res, error.status || 500, {error: String(error.message || error)});
+    });
+    return true;
+  }
+
+  // -- 单条幂等回报 ---------------------------------------------------------
   if (p === '/api/nodes/result') {
     if (method !== 'POST') {
       json(res, 405, {error: '回报需要 POST'});
@@ -837,137 +1831,32 @@ function mountNodesApi({json, res, url, req, store, loadRoster}) {
       const text = await readBody(req, MAX_RESULT_BYTES);
       const body = parseJson(text);
       if (!body) throw Object.assign(new Error('请求体必须是 JSON'), {status: 400});
+      reloadState();
       const authed = auth(body);
       if (authed.error) throw Object.assign(new Error(authed.error), {status: authed.status});
       const node = authed.node;
       node.lastSeen = now();
       dirty = true;
-
-      const taskId = typeof body.taskId === 'string' ? body.taskId : '';
-      const task = state.tasks.find((t) => t.id === taskId);
-      if (!task) throw Object.assign(new Error('未知任务：' + taskId), {status: 404});
-
-      // 幂等：同一个 taskId 只落库一次。重复回报直接告诉节点"已经算过了"，
-      // 这样它可以从本地队列里删掉，不必再重试。
-      if (state.results[taskId]) {
-        task.status = 'done';
-        task.nodeId = state.results[taskId].nodeId;
-        task.matchId = state.results[taskId].matchId;
-        saveState(state);
-        json(res, 200, {ok: true, duplicate: true, matchId: state.results[taskId].matchId});
-        return;
-      }
-
-      // 节点明确报告失败：任务记 failed 并写明原因，不补一条假对局。
-      if (body.ok === false) {
-        task.status = 'failed';
-        task.finishedAt = now();
-        task.error = String(body.error || '节点报告失败').slice(0, 500);
-        task.attempts = Math.max(task.attempts || 0, MAX_ATTEMPTS);
-        node.inflight = Math.max(0, (node.inflight || 0) - 1);
-        node.tasksFailed = (node.tasksFailed || 0) + 1;
-        node.lastError = task.error;
-        saveState(state);
-        json(res, 200, {ok: true, recorded: 'failed', taskId});
-        return;
-      }
-
-      const result = body.result;
-      const problem = task.mode === 'ffa' ? validateFfaResult(result) : validateDuelResult(result);
-      if (problem) {
-        // 结果形状不对不是"比赛输了"，是节点坏了：记 failed，保留原因。
-        task.status = 'failed';
-        task.finishedAt = now();
-        task.error = '结果校验失败：' + problem;
-        task.attempts = Math.max(task.attempts || 0, MAX_ATTEMPTS);
-        node.inflight = Math.max(0, (node.inflight || 0) - 1);
-        node.tasksFailed = (node.tasksFailed || 0) + 1;
-        node.lastError = task.error;
-        saveState(state);
-        json(res, 200, {ok: false, recorded: 'failed', error: task.error});
-        return;
-      }
-
-      let matchId;
-      try {
-        matchId = recordMatch(store, task, result, node.id);
-      } catch (error) {
-        task.status = 'failed';
-        task.finishedAt = now();
-        task.error = '写库失败：' + String((error && error.message) || error);
-        node.inflight = Math.max(0, (node.inflight || 0) - 1);
-        node.tasksFailed = (node.tasksFailed || 0) + 1;
-        node.lastError = task.error;
-        saveState(state);
-        json(res, 200, {ok: false, recorded: 'failed', error: task.error});
-        return;
-      }
-
-      task.status = 'done';
-      task.finishedAt = now();
-      task.nodeId = node.id;
-      task.matchId = matchId;
-      task.leaseUntil = null;
-      task.result = {
-        result: String(result.result).slice(0, 200),
-        turns: Number.isInteger(result.turns) ? result.turns : null,
-        elapsedMs: Number.isFinite(result.elapsedMs) ? result.elapsedMs : null,
-      };
-      state.results[taskId] = {nodeId: node.id, matchId, at: now()};
-      node.inflight = Math.max(0, (node.inflight || 0) - 1);
-      node.tasksDone = (node.tasksDone || 0) + 1;
-      node.lastResult = {taskId, matchId, at: now(), mode: task.mode};
-      pump(state, store, loadRoster);
+      const settled = loadSettled();
+      const outcome = processResultItem(state, settled, node, body, deps);
+      pumpNow();
       saveState(state);
-      json(res, 200, {ok: true, duplicate: false, taskId, matchId});
+      json(res, 200, outcome);
     })().catch((error) => {
       if (!res.headersSent) json(res, error.status || 500, {error: String(error.message || error)});
     });
     return true;
   }
 
-  // -- 节点列表 -----------------------------------------------------------
-  if (p === '/api/nodes') {
+  // -- 集群总览 -------------------------------------------------------------
+  if (p === '/api/nodes/overview' || p === '/api/nodes') {
     if (method !== 'GET') {
       json(res, 405, {error: '节点列表只支持 GET'});
       return true;
     }
-    pump(state, store, loadRoster);
+    pumpNow();
     flush();
-    const nodes = Object.values(state.nodes).map(publicNode);
-    const count = (status) => state.tasks.filter((t) => t.status === status).length;
-    const recent = state.tasks
-      .filter((t) => t.status === 'done' || t.status === 'failed')
-      .sort((a, b) => (b.finishedAt || 0) - (a.finishedAt || 0))
-      .slice(0, 12)
-      .map((t) => ({
-        ...taskSummary(t),
-        result: t.result ? t.result.result : null,
-        turns: t.result ? t.result.turns : null,
-      }));
-    json(res, 200, {
-      ok: true,
-      nodes,
-      scheduler: {
-        enabled: true,
-        tracks: TRACKS,
-        target: TARGET_QUEUE,
-        leaseMs: LEASE_MS,
-        maxAttempts: MAX_ATTEMPTS,
-        registrationsLocked: Boolean(REGISTER_SECRET),
-      },
-      tasks: {
-        queued: count('queued'),
-        leased: count('leased'),
-        done: count('done'),
-        failed: count('failed'),
-        total: state.tasks.length,
-      },
-      recent,
-      note: nodes.length
-        ? '共 ' + nodes.length + ' 个节点，' + count('queued') + ' 个任务排队，' + count('done') + ' 个已算完'
-        : '还没有节点注册。到 node-kit/ 里跑 start.cmd（或 start.sh）即可接入。',
-    });
+    json(res, 200, buildOverview(state, deps, req));
     return true;
   }
 
@@ -977,12 +1866,12 @@ function mountNodesApi({json, res, url, req, store, loadRoster}) {
 
 // 挂载时启动一个低频定时器补队列：没有任何节点心跳时也要把任务排好，
 // 这样打开 /api/nodes 就能看到队列在动。unref 保证它不会拖住进程退出。
-function startTicker({store, loadRoster}) {
+function startTicker(deps) {
   const timer = setInterval(() => {
     try {
       const state = loadState();
       const changed = sweep(state);
-      const added = pump(state, store, loadRoster);
+      const added = pump(state, deps);
       if (changed || added) saveState(state);
     } catch (error) {
       console.error('[nodes] 排单失败：' + String((error && error.message) || error));
@@ -992,4 +1881,44 @@ function startTicker({store, loadRoster}) {
   return timer;
 }
 
-module.exports = {mountNodesApi, startTicker, startProbes, suit, loadState, sweep, pump, LEASE_MS};
+function rotationSnapshot(deps) {
+  const state = loadState();
+  const changed = sweep(state);
+  const added = pump(state, deps);
+  if (changed || added) saveState(state);
+  const counts = {
+    queued: state.tasks.filter((t) => t.status === 'queued').length,
+    leased: state.tasks.filter((t) => t.status === 'leased').length,
+    done: state.tasks.filter((t) => t.status === 'done').length,
+    failed: state.tasks.filter((t) => t.status === 'failed').length,
+  };
+  const scheduler = schedulerPublic(state);
+  return {
+    state: scheduler.enabled ? '自动排位运行中' : '自动排位已暂停',
+    message: scheduler.enabled
+      ? '6 赛道调度器运行中：排队 ' + counts.queued + '，在飞 ' + counts.leased + '，已完成 ' + counts.done + '。'
+      : '自动排位已暂停。已完成 ' + counts.done + ' 场节点对局。',
+    scheduler,
+    counts,
+    queue: state.tasks.filter((t) => t.status === 'queued').slice(0, 60).map(taskSummary),
+    leased: state.tasks.filter((t) => t.status === 'leased').slice(0, 60).map(taskSummary),
+  };
+}
+
+module.exports = {
+  mountNodesApi,
+  startTicker,
+  startProbes,
+  suit,
+  loadState,
+  loadSettled,
+  sweep,
+  pump,
+  rotationSnapshot,
+  canonicalTrack,
+  canonicalTrackList,
+  TRACK_DEFS,
+  CANONICAL_TRACKS,
+  HUB_VERSION,
+  LEASE_MS,
+};
