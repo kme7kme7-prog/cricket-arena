@@ -15,6 +15,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const {Worker} = require('node:worker_threads');
+const seasonRoster = require('../../../tools/season-roster.cjs');
 
 const GAME = path.join(__dirname, '..');
 const ROSTER_FILE = path.join(__dirname, 'roster.json');
@@ -37,11 +38,27 @@ let rosterCache = null;
 function loadRoster() {
   if (rosterCache) return rosterCache;
   const meta = JSON.parse(fs.readFileSync(ROSTER_FILE, 'utf8'));
-  rosterCache = meta.bots.map((b) => {
+  const practice = meta.bots.map((b) => {
     const file = path.join(GAME, b.file);
     const src = fs.readFileSync(file, 'utf8');
-    return {...b, abs: file, sha256: sha256(src), bytes: Buffer.byteLength(src)};
+    return {...b, abs: file, sha256: sha256(src), bytes: Buffer.byteLength(src), kind: 'practice'};
   });
+  // season-1 的迷宫稿采用同一份 ESM act(view, seat) 接口，可同时在
+  // maze-duel 与 maze-ffa 使用。这里把它合进平台选手库，演示/手动接口仍
+  // 能看见 9 个练习 bot；分布式排单是否包含它们由 rosterSources() 决定。
+  const season = seasonRoster.sourcesForTrack('maze-ffa').map((b) => ({
+    id: b.id,
+    file: path.relative(GAME, b.file).replace(/\\/g, '/'),
+    name: b.name,
+    title: 'v2.0 参赛选手',
+    style: 'season-1 verified export',
+    tier: '赛季 1',
+    kind: 'season-1',
+    abs: b.file,
+    sha256: b.sha256,
+    bytes: b.bytes,
+  }));
+  rosterCache = seasonRoster.mergeUnique(season, practice);
   return rosterCache;
 }
 
@@ -356,15 +373,20 @@ function createMazeArena({storeDir, autoSeed = true} = {}) {
   }
 
   // 分布式计算节点需要的源码包：不把本地绝对路径发给节点，只发 id、摘要与源码。
+  // 默认严格按用户赛季政策只发 season-1 六位新选手；NODE_INCLUDE_LEGACY_ROSTER=1
+  // 时才把 9 个内置练习 bot 一并放回自动排位池。文件本身始终保留，手动约战不受影响。
   function rosterSources() {
-    return loadRoster().map((b) => ({
-      id: b.id,
-      name: b.name,
-      api: 'maze',
-      sha256: b.sha256,
-      bytes: b.bytes,
-      code: fs.readFileSync(b.abs, 'utf8'),
-    }));
+    const activeOnly = !seasonRoster.includeLegacyRoster();
+    return loadRoster()
+      .filter((b) => !activeOnly || b.kind === 'season-1')
+      .map((b) => ({
+        id: b.id,
+        name: b.name,
+        api: 'maze',
+        sha256: b.sha256,
+        bytes: b.bytes,
+        code: fs.readFileSync(b.abs, 'utf8'),
+      }));
   }
 
   function standings(mode) {

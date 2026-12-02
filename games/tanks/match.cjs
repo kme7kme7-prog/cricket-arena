@@ -34,6 +34,7 @@ const BOTS_DIR = path.join(TANKS_DIR, 'bots');
 const ADAPTER_PATH = path.join(TANKS_DIR, 'adapter.cjs');
 
 const adapter = require('./adapter.cjs');
+const seasonRoster = require('../../tools/season-roster.cjs');
 
 const SEATS = 4;
 const SIDES = ['A', 'B', 'C', 'D'];
@@ -217,8 +218,7 @@ function loadTankRoster() {
   } catch {
     roster = null;
   }
-  const entries = roster && Array.isArray(roster.entries) ? roster.entries : null;
-  if (!entries) return out;
+  const entries = roster && Array.isArray(roster.entries) ? roster.entries : [];
 
   for (const e of entries) {
     const file = path.join(BOTS_DIR, e.id + '.js');
@@ -237,7 +237,16 @@ function loadTankRoster() {
       sha256: e.sha256 || sha256(bytes),
     });
   }
-  return out;
+
+  // 四人坦克是用户指定保留旧阵容的赛道：22 份 legacy bot 全部保留，再追加
+  // season-1 的 6 份 v2.0 参赛稿。season-roster 已经重新核过 sha256。
+  const season = seasonRoster.sourcesForTrack('tank-brawl').map((bot) => ({
+    ...bot,
+    model: 'v2.0 contestant',
+    effort: '',
+    kind: 'tank',
+  }));
+  return seasonRoster.mergeUnique(out, season);
 }
 
 // ---------------------------------------------------------------- play

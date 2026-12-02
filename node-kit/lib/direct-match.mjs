@@ -235,8 +235,42 @@ function toShow1View(observation, seat, maxTurns = 1800) {
   return view;
 }
 
-const duelViewFor = (observation, seat, source, maxTurns) =>
-  source && source.api === 'show1' ? toShow1View(observation, seat, maxTurns) : observation;
+function toNativeDuelView(observation, seat, maxTurns, rules) {
+  // authoring-v3 参赛协议在冻结内核的二维观察之外还承诺 visible_cells、
+  // owners、player/players/maxTurns。内核本身不输出这些字段（它只负责规则），
+  // 所以执行适配层按同一语义补齐：隐藏格 owner=-3，山地=-2，中立=-1。
+  if (observation.visible_cells && observation.owners && Number.isInteger(observation.player)) return observation;
+  const h = observation.armies.length;
+  const w = observation.armies[0].length;
+  const visibleRows = new Array(h);
+  const ownerRows = new Array(h);
+  for (let r = 0; r < h; r++) {
+    visibleRows[r] = new Array(w);
+    ownerRows[r] = new Array(w);
+    for (let c = 0; c < w; c++) {
+      const visible = !(observation.fog_cells[r][c] || observation.structures_in_fog[r][c]);
+      visibleRows[r][c] = visible;
+      ownerRows[r][c] = !visible ? -3
+        : observation.mountains[r][c] ? -2
+          : observation.owned_cells[r][c] ? seat
+            : observation.opponent_cells[r][c] ? 1 - seat
+              : -1;
+    }
+  }
+  return {
+    ...observation,
+    visible_cells: visibleRows,
+    owners: ownerRows,
+    player: seat,
+    players: 2,
+    maxTurns,
+    rules_version: 'cricket-arena/duel-' + rules + '-2.0.1',
+    rules: {generalTrade: false, fogRadius: 1, structureGrowthEvery: 2, landGrowthEvery: 50, diagonalMovement: false},
+  };
+}
+
+const duelViewFor = (observation, seat, source, maxTurns, rules) =>
+  source && source.api === 'show1' ? toShow1View(observation, seat, maxTurns) : toNativeDuelView(observation, seat, maxTurns, rules);
 
 function toDuelCoreAction(action) {
   if (action === null || action === undefined) return {ok: true, action: null, waited: true};
@@ -318,7 +352,7 @@ export function runDuelTask(task) {
     for (let seat = 0; seat < 2; seat++) {
       const reply = state.eliminated[seat]
         ? {ok: true, action: null}
-        : runners[seat].ask(duelViewFor(core.observe(state, seat), seat, seats[seat], maxTurns));
+        : runners[seat].ask(duelViewFor(core.observe(state, seat), seat, seats[seat], maxTurns, rules));
       if (!reply.ok) {
         runners[seat].fault(reply.error);
         actions.push(null);

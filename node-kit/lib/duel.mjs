@@ -98,8 +98,42 @@ function toShow1View(observation, seat, maxTurns = 1800) {
   return view;
 }
 
-const viewFor = (observation, seat, source) =>
-  source && source.api === 'show1' ? toShow1View(observation, seat) : observation;
+function toNativeDuelView(observation, seat, maxTurns, rules) {
+  // 与 direct-match.mjs 同一份适配语义：authoring-v3 参赛稿读取
+  // visible_cells / owners / player / players / maxTurns，冻结内核不输出
+  // 这些表现层字段，这里补齐而不改内核。隐藏格 owner=-3，山地=-2，中立=-1。
+  if (observation.visible_cells && observation.owners && Number.isInteger(observation.player)) return observation;
+  const h = observation.armies.length;
+  const w = observation.armies[0].length;
+  const visibleRows = new Array(h);
+  const ownerRows = new Array(h);
+  for (let r = 0; r < h; r++) {
+    visibleRows[r] = new Array(w);
+    ownerRows[r] = new Array(w);
+    for (let c = 0; c < w; c++) {
+      const visible = !(observation.fog_cells[r][c] || observation.structures_in_fog[r][c]);
+      visibleRows[r][c] = visible;
+      ownerRows[r][c] = !visible ? -3
+        : observation.mountains[r][c] ? -2
+          : observation.owned_cells[r][c] ? seat
+            : observation.opponent_cells[r][c] ? 1 - seat
+              : -1;
+    }
+  }
+  return {
+    ...observation,
+    visible_cells: visibleRows,
+    owners: ownerRows,
+    player: seat,
+    players: 2,
+    maxTurns,
+    rules_version: 'cricket-arena/duel-' + rules + '-2.0.1',
+    rules: {generalTrade: false, fogRadius: 1, structureGrowthEvery: 2, landGrowthEvery: 50, diagonalMovement: false},
+  };
+}
+
+const viewFor = (observation, seat, source, maxTurns, rules) =>
+  source && source.api === 'show1' ? toShow1View(observation, seat, maxTurns) : toNativeDuelView(observation, seat, maxTurns, rules);
 
 // ---------------------------------------------------------------- actions
 
@@ -188,7 +222,7 @@ export async function playDuelTask(task, {log = () => {}} = {}) {
         seats.map((source, seat) =>
           state.eliminated[seat]
             ? Promise.resolve({ok: true, action: null})
-            : runners[seat].ask(viewFor(core.observe(state, seat), seat, source))
+            : runners[seat].ask(viewFor(core.observe(state, seat), seat, source, maxTurns, rules))
         )
       );
 

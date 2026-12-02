@@ -31,6 +31,7 @@ const os = require('node:os');
 const crypto = require('node:crypto');
 const {pathToFileURL} = require('node:url');
 const seatProbe = require('./seat-probe.cjs');
+const seasonRoster = require('./season-roster.cjs');
 const {renameSyncRetry, writeFileAtomicSync} = require('./atomic-file.cjs');
 
 const ROOT = path.join(__dirname, '..');
@@ -461,7 +462,7 @@ function packSource(bot, api) {
   if (!code && bot.file && fs.existsSync(bot.file)) {
     try { code = fs.readFileSync(bot.file, 'utf8'); } catch { return null; }
   }
-  if (typeof code !== 'string' || !code.length || code.length > 65536) return null;
+  if (typeof code !== 'string' || !code.length || code.length > seasonRoster.MAX_SOURCE_BYTES) return null;
   return {
     id: bot.id,
     name: bot.name || bot.id,
@@ -474,32 +475,49 @@ function packSource(bot, api) {
 
 // 双人局的选手来源是 arena.cjs 的 loadRoster()：官方陪练 + 展示稿 + 参赛稿。
 // 这里只把它们摊成"可下发的源码包"。源码带 sha256，节点执行前会再核一遍。
-function duelSources(loadRoster) {
+function probeAllowed(kind, bot) {
+  const v = suit.get(kind + ':seat:' + bot.id);
+  return !v || v.ok !== false;
+}
+
+function seasonSources(track, api) {
+  return seasonRoster.sourcesForTrack(track)
+    .filter((bot) => probeAllowed(api === 'modern' ? 'ffa' : api === 'native' ? 'duel' : track, bot))
+    .map((bot) => packSource(bot, api))
+    .filter(Boolean);
+}
+
+function duelSources(loadRoster, track = 'duel-standard') {
+  const season = seasonSources(track, 'native');
+  // v2.0 排位默认只使用 season-1 六位已完成选手。旧陪练与经典展示稿仍在
+  // 磁盘和本地页面里，只有显式设 NODE_INCLUDE_LEGACY_ROSTER=1 才回到排单池。
+  if (!seasonRoster.includeLegacyRoster()) return season;
+
   let roster = [];
-  try { roster = loadRoster() || []; } catch { return []; }
-  const out = [];
+  try { roster = loadRoster() || []; } catch { roster = []; }
+  const legacy = [];
   for (const bot of roster) {
     // 探测已经明确判定不能打双人局的稿子，一律不下发。
     // 不滤掉它们就会得到"跑满 600 回合的假平局"，见 tools/seat-probe.cjs。
-    const v = suit.get('duel:seat:' + bot.id);
-    if (v && v.ok === false) continue;
+    if (!probeAllowed('duel', bot)) continue;
     const packed = packSource(bot, bot.kind === 'exhibition' ? 'show1' : 'native');
-    if (packed) out.push(packed);
+    if (packed) legacy.push(packed);
   }
-  return out;
+  return seasonRoster.mergeUnique(season, legacy);
 }
 
 // 四人局只能派真正读四人观察的稿子，名单来自 ffa-arena 的 loadFfaRoster()。
 function ffaSources() {
+  const season = seasonSources('ffa', 'modern');
+  if (!seasonRoster.includeLegacyRoster()) return season;
+
   let roster = [];
-  try { roster = require('./ffa-arena.cjs').loadFfaRoster() || []; } catch { return []; }
-  return roster
-    .filter((b) => {
-      const v = suit.get('ffa:seat:' + b.id);
-      return !v || v.ok !== false;
-    })
+  try { roster = require('./ffa-arena.cjs').loadFfaRoster() || []; } catch { roster = []; }
+  const legacy = roster
+    .filter((b) => probeAllowed('ffa', b))
     .map((b) => packSource(b, b.api === 'show1' ? 'show1' : 'modern'))
     .filter(Boolean);
+  return seasonRoster.mergeUnique(season, legacy);
 }
 
 function tankSources() {
@@ -512,18 +530,49 @@ function mazeApi(deps) {
   try { return typeof deps.maze === 'function' ? deps.maze() : null; } catch { return null; }
 }
 
-function mazeSources(deps) {
+function mazeSources(deps, track = 'maze-ffa') {
+  const season = seasonSources(track, 'maze');
+  if (!seasonRoster.includeLegacyRoster()) return season;
+
   const maze = mazeApi(deps);
-  if (!maze || typeof maze.rosterSources !== 'function') return [];
-  try { return maze.rosterSources() || []; } catch { return []; }
+  if (!maze || typeof maze.rosterSources !== 'function') return season;
+  let legacy = [];
+  try { legacy = maze.rosterSources() || []; } catch { legacy = []; }
+  return seasonRoster.mergeUnique(season, legacy);
 }
 
 function sourcesForTrack(track, deps) {
-  if (track === 'duel-standard' || track === 'duel-supply') return duelSources(deps.loadRoster);
+  if (track === 'duel-standard' || track === 'duel-supply') return duelSources(deps.loadRoster, track);
   if (track === 'ffa') return ffaSources();
   if (track === 'tank-brawl') return tankSources();
-  if (track === 'maze-duel' || track === 'maze-ffa') return mazeSources(deps);
+  if (track === 'maze-duel' || track === 'maze-ffa') return mazeSources(deps, track);
   return [];
+}
+
+// 赛季名单更换后，旧名单留下的 queued 任务不能继续占队列。这里只清理尚未
+// 租出的 queued 任务；已经 leased 的真实计算让它自然完成或过期，避免半途
+// 抹掉节点正在跑的一局。
+function pruneStaleQueuedTasks(state, deps) {
+  const active = new Map();
+  const idsFor = (track) => {
+    if (!active.has(track)) active.set(track, new Set(sourcesForTrack(track, deps).map((s) => s.id)));
+    return active.get(track);
+  };
+  const before = state.tasks.length;
+  state.tasks = state.tasks.filter((task) => {
+    if (!task || task.status !== 'queued') return true;
+    const track = canonicalTrack(task.track || task.mode);
+    if (!track) return true;
+    const seats = Array.isArray(task.seatIds) && task.seatIds.length
+      ? task.seatIds
+      : (Array.isArray(task.sources) ? task.sources.map((s) => s && s.id).filter(Boolean) : []);
+    if (!seats.length) return true;
+    const ids = idsFor(track);
+    return seats.every((id) => ids.has(id));
+  });
+  const pruned = before - state.tasks.length;
+  if (pruned) console.log('[nodes] 赛季名单已切换，清理 ' + pruned + ' 个旧阵容排队任务');
+  return pruned;
 }
 
 // 把探测跑起来。只用仓库自己已有的引擎跑短局，不落库、不计分。
@@ -1026,6 +1075,9 @@ function pump(state, deps = {}) {
   sweep(state);
   const scheduler = ensureScheduler(state);
   if (!scheduler.enabled || scheduler.targetQueue <= 0) return 0;
+  // 先剔除旧阵容的 queued 任务，再按当前赛季名单补齐；中心重启时队列会
+  // 立刻换成新六位选手，而不是把上一赛季的占位任务先发完。
+  pruneStaleQueuedTasks(state, deps);
   // 探测还没出结果时先不排：这一小段等待换来的是"队列里没有注定跑成
   // 假平局的稿子"。首次启动才有这段。
   if (probeState === 'running' && now() - probeStartedAt < PROBE_GATE_MS) return 0;
