@@ -66,7 +66,9 @@ function parseArgs(argv) {
   return out;
 }
 
-function normalizeTracks(value) {
+function normalizeTracks(value, {emptyMeansAll = true} = {}) {
+  if (value === undefined || value === null) return [...ALL_TRACKS];
+  const explicitEmptyArray = Array.isArray(value) && value.length === 0;
   const raw = Array.isArray(value) ? value : String(value || '').split(',');
   const out = [];
   for (const item of raw) {
@@ -75,7 +77,15 @@ function normalizeTracks(value) {
     const track = TRACK_ALIASES[key] || key;
     if (ALL_TRACKS.includes(track) && !out.includes(track)) out.push(track);
   }
-  return out.length ? out : [...ALL_TRACKS];
+  if (out.length) return out;
+  if (explicitEmptyArray && !emptyMeansAll) return [];
+  return emptyMeansAll ? [...ALL_TRACKS] : [];
+}
+
+function normalizeDesiredState(value) {
+  const key = String(value || 'running').trim().toLowerCase();
+  if (key === 'drain') return 'draining';
+  return ['running', 'paused', 'stopped', 'draining'].includes(key) ? key : 'running';
 }
 
 function readJsonSafe(file, fallback = null) {
@@ -148,7 +158,7 @@ function normalizeConfig(raw, file) {
     targetCpuLow: Number.isFinite(raw.targetCpuLow) ? raw.targetCpuLow : undefined,
     yieldProcesses: Array.isArray(raw.yieldProcesses) ? raw.yieldProcesses : [],
     quietHours: Array.isArray(raw.quietHours) ? raw.quietHours : [],
-    tracks: normalizeTracks(raw.tracks || env('CRICKET_NODE_TRACKS') || ALL_TRACKS),
+    tracks: normalizeTracks(raw.tracks || env('CRICKET_NODE_TRACKS') || ALL_TRACKS, {emptyMeansAll: false}),
     uiPort: Number.isInteger(raw.uiPort) ? raw.uiPort : 18810,
     stateFile: raw.stateFile ? path.resolve(HERE, raw.stateFile) : path.join(HERE, '.node-state.json'),
     queueFile: raw.queueFile ? path.resolve(HERE, raw.queueFile) : path.join(HERE, '.node-queue.json'),
@@ -283,6 +293,8 @@ export class CricketNodeAgent extends EventEmitter {
     this.localState = 'running'; // running / paused / stopped
     this.draining = false;
     this.remoteControl = {desiredState: 'running', concurrencyOverride: null, tracksOverride: null};
+    this.revoked = false;
+    this.revokedReason = null;
     this.enabledTracks = [...config.tracks];
     this.stopping = false;
     this.heartbeatTimer = null;
@@ -379,18 +391,19 @@ export class CricketNodeAgent extends EventEmitter {
   }
 
   nodeState() {
-    if (this.stopping || this.localState === 'stopped') return 'STOPPED';
-    if (this.draining || this.remoteControl.desiredState === 'drain') return 'DRAINING';
-    if (this.localState === 'paused' || this.remoteControl.desiredState === 'paused' || this.remoteControl.desiredState === 'stopped') return 'PAUSED';
+    if (this.revoked || this.stopping || this.localState === 'stopped') return 'STOPPED';
+    const desired = normalizeDesiredState(this.remoteControl.desiredState);
+    if (this.draining || desired === 'draining') return 'DRAINING';
+    if (this.localState === 'paused' || desired === 'paused' || desired === 'stopped') return 'PAUSED';
     if (this.flushing) return 'FLUSHING';
     if (!this.hubOnline) return this.everConnected ? 'STANDBY' : 'CONNECTING';
     return 'ONLINE';
   }
 
   acceptingWork() {
-    if (this.stopping || this.opts.dryRun) return false;
+    if (this.revoked || this.stopping || this.opts.dryRun) return false;
     if (this.localState !== 'running' || this.draining) return false;
-    if (['paused', 'stopped', 'drain'].includes(this.remoteControl.desiredState)) return false;
+    if (['paused', 'stopped', 'draining'].includes(normalizeDesiredState(this.remoteControl.desiredState))) return false;
     if (!this.hubOnline) return false;
     return this.governor.effectiveConcurrency > 0;
   }
@@ -412,6 +425,8 @@ export class CricketNodeAgent extends EventEmitter {
       localState: this.localState,
       draining: this.draining,
       remote: {...this.remoteControl},
+      revoked: this.revoked,
+      revokedReason: this.revokedReason,
       acceptingWork: this.acceptingWork(),
     };
   }
@@ -499,7 +514,7 @@ export class CricketNodeAgent extends EventEmitter {
   }
 
   async heartbeatCycle() {
-    if (this.stopping || this.heartbeatInFlight) return;
+    if (this.revoked || this.stopping || this.heartbeatInFlight) return;
     this.heartbeatInFlight = true;
     let nextDelay = this.heartbeatMs;
     const started = Date.now();
@@ -533,7 +548,14 @@ export class CricketNodeAgent extends EventEmitter {
       this.firstHeartbeatDone = true;
     } catch (error) {
       const detail = error instanceof HttpError ? error.message : String((error && error.message) || error);
-      if (error instanceof HttpError && error.status === 401) {
+      if (error instanceof HttpError && error.status === 403 && error.body && error.body.revoked === true) {
+        this.revoked = true;
+        this.revokedReason = detail;
+        this.hubOnline = false;
+        if (this.localState === 'running') this.localState = 'paused';
+        this.telemetry.note('CONTROL', '节点已被中心移除，自动重连已停止；本地点击“重新连接”会以新身份加入', {status: 'error', kind: 'CONTROL'});
+        this.log.error('节点已被中心移除，停止自动重连：' + detail);
+      } else if (error instanceof HttpError && error.status === 401) {
         this.log.warn('节点身份失效，重新注册：' + detail);
         this.resetIdentity();
         nextDelay = 1000;
@@ -552,7 +574,7 @@ export class CricketNodeAgent extends EventEmitter {
       this.emitUi('hub', {online: false, error: detail});
     } finally {
       this.heartbeatInFlight = false;
-      if (!this.stopping) this.scheduleHeartbeat(nextDelay);
+      if (!this.stopping && !this.revoked) this.scheduleHeartbeat(nextDelay);
       this.emitUi('state', this.publicState());
       this.maybeFinishOnce();
     }
@@ -560,7 +582,7 @@ export class CricketNodeAgent extends EventEmitter {
 
   handleHubControl(control) {
     if (!control || typeof control !== 'object') return;
-    if (typeof control.desiredState === 'string') this.remoteControl.desiredState = control.desiredState;
+    if (typeof control.desiredState === 'string') this.remoteControl.desiredState = normalizeDesiredState(control.desiredState);
     if (Number.isInteger(control.concurrencyOverride)) {
       this.remoteControl.concurrencyOverride = control.concurrencyOverride;
       this.governor.update({maxConcurrency: control.concurrencyOverride});
@@ -570,7 +592,10 @@ export class CricketNodeAgent extends EventEmitter {
     }
     if (Array.isArray(control.tracksOverride)) {
       this.remoteControl.tracksOverride = control.tracksOverride;
-      this.enabledTracks = normalizeTracks(control.tracksOverride);
+      this.enabledTracks = normalizeTracks(control.tracksOverride, {emptyMeansAll: false});
+    } else if (control.tracksOverride === null && this.remoteControl.tracksOverride !== null) {
+      this.remoteControl.tracksOverride = null;
+      this.enabledTracks = [...this.config.tracks];
     }
   }
 
@@ -706,8 +731,9 @@ export class CricketNodeAgent extends EventEmitter {
   }
 
   setPaused(paused) {
-    this.localState = paused ? 'paused' : 'running';
-    if (!paused && this.localState !== 'stopped') this.localState = 'running';
+    const wasStopped = this.localState === 'stopped';
+    if (paused) this.localState = 'paused';
+    else if (!wasStopped) this.localState = 'running';
     this.telemetry.note('CONTROL', paused ? '本地暂停接单' : '本地恢复接单', {kind: 'CONTROL'});
     this.syncPoolConcurrency();
     this.emitUi('state', this.publicState());
@@ -780,7 +806,7 @@ export class CricketNodeAgent extends EventEmitter {
       this.rawConfig.secret = this.config.secret;
     }
     if (body.tracks !== undefined) {
-      this.enabledTracks = normalizeTracks(body.tracks);
+      this.enabledTracks = normalizeTracks(body.tracks, {emptyMeansAll: false});
       this.config.tracks = [...this.enabledTracks];
       this.rawConfig.tracks = [...this.enabledTracks];
     }
@@ -809,8 +835,17 @@ export class CricketNodeAgent extends EventEmitter {
   }
 
   async reconnectNow() {
+    if (this.revoked) {
+      // 被中心 remove 后，唯一重新加入的方式是操作者明确点击重连；这时丢弃旧身份，
+      // 用新 nodeId 注册。普通网络波动不会触发这条路径。
+      this.revoked = false;
+      this.revokedReason = null;
+      if (this.localState === 'paused') this.localState = 'running';
+      this.resetIdentity();
+    }
     this.backoffMs = 1000;
     if (!this.heartbeatInFlight) this.scheduleHeartbeat(0);
+    this.emitUi('state', this.publicState());
     return {ok: true};
   }
 

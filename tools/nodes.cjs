@@ -31,6 +31,7 @@ const os = require('node:os');
 const crypto = require('node:crypto');
 const {pathToFileURL} = require('node:url');
 const seatProbe = require('./seat-probe.cjs');
+const {renameSyncRetry, writeFileAtomicSync} = require('./atomic-file.cjs');
 
 const ROOT = path.join(__dirname, '..');
 // 状态目录可以用 NODE_STATE_DIR 覆盖：自测时用独立目录，不去动生产那份。
@@ -57,10 +58,12 @@ const MAX_TASKS = 1200; // 状态文件里的任务上限
 const MAX_RESULT_BYTES = 24 << 20;
 const MAX_BATCH_BYTES = 32 << 20;
 const MAX_SETTLED = 50000;
+const MAX_REVOKED = 500;
 const HUB_VERSION = 'cluster-hub/2.1.0';
 
-// 双人局用起始包里已经发布的三张练习图（14/18/22），轮流使用。
-const DUEL_SEEDS = [12010, 12011, 12012];
+// 双人引擎对不在 maps.json 里的整数种子会走确定性 mapgen fallback，
+// 所以种子池不再局限于三张练习图；大池子避免确定性结果反复撞上 addMatch 去重。
+const DUEL_SEEDS = Array.from({length: 1000}, (_, i) => 12000 + i);
 // 回合上限取 1200 而不是竞技场自带的 600：节点是后台批量计算，多跑几百回合
 // 的代价很低；600 上限会把真实存在胜负的对局裁成平局。
 const DUEL_MAX_TURNS = 1200;
@@ -70,6 +73,7 @@ const MAZE_ROUNDS = 7;
 
 // 可选：把网站放到公网时设一个注册口令，否则任何人都能注册节点吃你的 CPU。
 const REGISTER_SECRET = process.env.CRICKET_NODE_SECRET || '';
+const ADMIN_SECRET = process.env.CRICKET_ADMIN_SECRET || '';
 
 // ---------------------------------------------------------------- tracks
 
@@ -131,6 +135,7 @@ function emptyState() {
     nodes: {},
     tasks: [],
     results: {},
+    revoked: {},
     scheduler: defaultScheduler(),
     counter: {
       seq: 0,
@@ -180,6 +185,20 @@ function migrateTask(task) {
   return task;
 }
 
+function migrateLegacyResults(state) {
+  const legacy = state.results && typeof state.results === 'object' && !Array.isArray(state.results)
+    ? Object.entries(state.results)
+    : [];
+  state.results = {};
+  if (!legacy.length) return false;
+  const settled = loadSettled();
+  for (const [taskId, row] of legacy) {
+    if (typeof taskId === 'string' && taskId && row && typeof row === 'object' && !settled[taskId]) settled[taskId] = row;
+  }
+  saveSettled(settled);
+  return true;
+}
+
 function loadState() {
   fs.mkdirSync(STATE_DIR, {recursive: true});
   if (!fs.existsSync(STATE_FILE)) return emptyState();
@@ -191,6 +210,7 @@ function loadState() {
       nodes: raw.nodes && typeof raw.nodes === 'object' ? raw.nodes : base.nodes,
       tasks: Array.isArray(raw.tasks) ? raw.tasks.map(migrateTask) : [],
       results: raw.results && typeof raw.results === 'object' ? raw.results : {},
+      revoked: raw.revoked && typeof raw.revoked === 'object' && !Array.isArray(raw.revoked) ? raw.revoked : {},
       scheduler: raw.scheduler,
       counter: {...base.counter, ...(raw.counter || {})},
     };
@@ -198,6 +218,11 @@ function loadState() {
     state.counter.rotations = state.counter.rotations && typeof state.counter.rotations === 'object' ? state.counter.rotations : {};
     state.counter.pairFlip = {...(state.counter.duelPair || {}), ...(state.counter.pairFlip || {})};
     ensureScheduler(state);
+    if (migrateLegacyResults(state)) {
+      try { saveState(state); } catch (error) {
+        console.error('[nodes] legacy results 迁移后状态写盘失败：' + String((error && error.message) || error));
+      }
+    }
     return state;
   } catch {
     // 状态文件坏了不能静默重置：把坏文件改名留证据，再起一份新的。
@@ -220,9 +245,7 @@ function saveState(state) {
   }
   const body = JSON.stringify(state, null, 2) + '\n';
   fs.mkdirSync(STATE_DIR, {recursive: true});
-  const tmp = STATE_FILE + '.next';
-  fs.writeFileSync(tmp, body, 'utf8');
-  fs.renameSync(tmp, STATE_FILE);
+  writeFileAtomicSync(STATE_FILE, body);
 }
 
 function loadSettled() {
@@ -233,7 +256,7 @@ function loadSettled() {
     return raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
   } catch {
     const aside = SETTLED_FILE + '.broken-' + Date.now();
-    try { fs.renameSync(SETTLED_FILE, aside); } catch {}
+    try { renameSyncRetry(SETTLED_FILE, aside); } catch {}
     return {};
   }
 }
@@ -248,9 +271,7 @@ function saveSettled(settled) {
   const out = {};
   for (const [taskId, row] of entries) out[taskId] = row;
   fs.mkdirSync(STATE_DIR, {recursive: true});
-  const tmp = SETTLED_FILE + '.next';
-  fs.writeFileSync(tmp, JSON.stringify(out, null, 2) + '\n', 'utf8');
-  fs.renameSync(tmp, SETTLED_FILE);
+  writeFileAtomicSync(SETTLED_FILE, JSON.stringify(out, null, 2) + '\n');
 }
 
 // ---------------------------------------------------------------- helpers
@@ -716,6 +737,7 @@ function trackStats(track, state, deps) {
     pairCounts,
     ratingsRows,
     ratingsById,
+    idByName,
     placement: entrants.filter((e) => e.total < (def.placement === 'duel' ? ensureScheduler(state).placementGames.duel : ensureScheduler(state).placementGames.ffa)).length,
   };
 }
@@ -742,8 +764,9 @@ function alreadyPlanned(state, track, seatIds, seed) {
 
 // 排位选人：先让没到定级线的选手补课；全员过线后，70% 走头部/分差小/交手少，
 // 30% 走最少场次兜底，避免低分选手饿死。
-function chooseLineup(track, stats, state) {
+function chooseLineup(track, stats, state, {lineupShift = 0} = {}) {
   const def = stats.def;
+  lineupShift = Number.isInteger(lineupShift) ? Math.max(0, lineupShift) : 0;
   const need = def.seats;
   const entrants = stats.entrants.filter((x, i, a) => a.findIndex((y) => y.id === x.id) === i);
   if (!entrants.length) return null;
@@ -763,26 +786,23 @@ function chooseLineup(track, stats, state) {
   let seedLineup = null;
   let closeMode = false;
   if (placement.length) {
-    seedLineup = [placement[0]];
+    seedLineup = [placement[lineupShift % placement.length]];
   } else {
     const lane = CANONICAL_TRACKS.indexOf(track) + state.counter.track + state.counter.seq;
     closeMode = lane % 10 < 7;
     if (closeMode && need === 2) {
       const top = [...entrants].sort((a, b) => rating(b) - rating(a) || total(a) - total(b)).slice(0, 6);
-      let best = null;
-      let bestScore = Infinity;
+      const scoredPairs = [];
       for (let i = 0; i < top.length; i++) {
         for (let j = i + 1; j < top.length; j++) {
           const a = top[i];
           const b = top[j];
           const score = h2h(a, b) * 1000 + Math.abs(rating(a) - rating(b)) + (total(a) + total(b)) * 0.05;
-          if (score < bestScore) {
-            bestScore = score;
-            best = [a, b];
-          }
+          scoredPairs.push({pair: [a, b], score});
         }
       }
-      if (best) seedLineup = best;
+      scoredPairs.sort((a, b) => a.score - b.score);
+      if (scoredPairs.length) seedLineup = scoredPairs[lineupShift % scoredPairs.length].pair;
     }
     if (!seedLineup) {
       let anchor;
@@ -791,9 +811,10 @@ function chooseLineup(track, stats, state) {
         anchor = [...top].sort((a, b) => {
           const score = (x) => top.filter((o) => o !== x).reduce((n, o) => n + h2h(x, o), 0) * 100 + total(x);
           return score(a) - score(b) || stableTie(a.id) - stableTie(b.id);
-        })[0];
+        })[lineupShift % top.length];
       } else {
-        anchor = [...entrants].sort((a, b) => total(a) - total(b) || (anchors.get(a.id) || 0) - (anchors.get(b.id) || 0) || stableTie(a.id) - stableTie(b.id))[0];
+        const ordered = [...entrants].sort((a, b) => total(a) - total(b) || (anchors.get(a.id) || 0) - (anchors.get(b.id) || 0) || stableTie(a.id) - stableTie(b.id));
+        anchor = ordered[lineupShift % ordered.length];
       }
       seedLineup = anchor ? [anchor] : null;
     }
@@ -842,14 +863,48 @@ function cleanSource(source) {
   };
 }
 
-function nextSeed(track, state) {
-  const seeds = state.counter.seeds;
-  const n = (seeds[track] || 0);
-  seeds[track] = n + 1;
+function seedAt(track, n) {
   if (track === 'duel-standard' || track === 'duel-supply') return DUEL_SEEDS[n % DUEL_SEEDS.length];
   if (track === 'ffa') return 11 + (n % 500);
   if (track === 'tank-brawl') return 2 + (n % 10000);
   return TRACK_DEFS[track].mode + '-' + (n + 1).toString(36);
+}
+
+function seedAttemptBudget(track) {
+  if (track === 'duel-standard' || track === 'duel-supply') return DUEL_SEEDS.length;
+  if (track === 'ffa') return 500;
+  if (track === 'tank-brawl') return 10000;
+  return 10000;
+}
+
+function comboSeenInMatches(stats, seatIds, seed) {
+  if (!stats || !Array.isArray(stats.matches)) return false;
+  const wanted = seatIds.join('|');
+  const names = stats.idByName || new Map();
+  return stats.matches.some((match) => {
+    if (String(match.seed) !== String(seed)) return false;
+    const ids = (match.seats || []).map((seat) => seatKey(seat, names)).filter(Boolean);
+    return ids.length === seatIds.length && ids.join('|') === wanted;
+  });
+}
+
+// 同一 (track/mode, seatIds, seed) 的确定性对局会被 addMatch 去重。排单前先查
+// 已落库对局与活跃队列，优先分配没见过的种子；穷尽时换 lineup，而不是无限补
+// 同一个会被静默去重的组合。
+function nextSeed(track, state, seatIds, stats) {
+  const seeds = state.counter.seeds;
+  const start = seeds[track] || 0;
+  const budget = seedAttemptBudget(track);
+  for (let step = 0; step < budget; step++) {
+    const n = start + step;
+    const seed = seedAt(track, n);
+    if (alreadyPlanned(state, track, seatIds, seed)) continue;
+    if (comboSeenInMatches(stats, seatIds, seed)) continue;
+    seeds[track] = n + 1;
+    return seed;
+  }
+  seeds[track] = start + budget;
+  return null;
 }
 
 function makeTaskMeta(task) {
@@ -872,49 +927,68 @@ function makeTaskMeta(task) {
 
 function makeTrackTask(track, state, deps) {
   const stats = trackStats(track, state, deps);
-  const lineup = chooseLineup(track, stats, state);
-  if (!lineup) return null;
-  const def = stats.def;
-  let order = lineup;
-  let rotation = 0;
+  const maxLineupAttempts = Math.max(1, Math.min(8, stats.entrants.length || 1));
+  for (let lineupShift = 0; lineupShift < maxLineupAttempts; lineupShift++) {
+    const lineup = chooseLineup(track, stats, state, {lineupShift});
+    if (!lineup) return null;
+    const def = stats.def;
+    let order = lineup;
+    let rotation = 0;
+    const rotationHad = Object.hasOwn(state.counter.rotations, track);
+    const rotationBefore = state.counter.rotations[track];
+    let flipKey = null;
+    let flipHad = false;
+    let flipBefore = 0;
 
-  if (def.seats === 4) {
-    rotation = (state.counter.rotations[track] || 0) % 24;
-    order = permutationFor(lineup, rotation);
-    state.counter.rotations[track] = (rotation + 1) % 24;
-  } else {
-    const key = pairKey(lineup[0].id, lineup[1].id);
-    const count = state.counter.pairFlip[key] || 0;
-    rotation = count % 2;
-    order = rotation ? [lineup[1], lineup[0]] : lineup;
-    state.counter.pairFlip[key] = count + 1;
+    if (def.seats === 4) {
+      rotation = (state.counter.rotations[track] || 0) % 24;
+      order = permutationFor(lineup, rotation);
+      state.counter.rotations[track] = (rotation + 1) % 24;
+    } else {
+      flipKey = pairKey(lineup[0].id, lineup[1].id);
+      flipHad = Object.hasOwn(state.counter.pairFlip, flipKey);
+      flipBefore = state.counter.pairFlip[flipKey] || 0;
+      rotation = flipBefore % 2;
+      order = rotation ? [lineup[1], lineup[0]] : lineup;
+      state.counter.pairFlip[flipKey] = flipBefore + 1;
+    }
+
+    const seatIds = order.map((x) => x.id);
+    const seed = nextSeed(track, state, seatIds, stats);
+    if (seed === null || alreadyPlanned(state, track, seatIds, seed)) {
+      if (def.seats === 4) {
+        if (rotationHad) state.counter.rotations[track] = rotationBefore;
+        else delete state.counter.rotations[track];
+      } else if (flipKey) {
+        if (flipHad) state.counter.pairFlip[flipKey] = flipBefore;
+        else delete state.counter.pairFlip[flipKey];
+      }
+      continue;
+    }
+    const seq = ++state.counter.seq;
+    const task = {
+      id: 't' + seq.toString(36) + '-' + track + '-' + String(seed).replace(/[^\w-]/g, ''),
+      track,
+      game: def.game,
+      mode: def.mode,
+      seed,
+      maxTurns: def.maxTurns,
+      rounds: def.rounds,
+      rotation,
+      seatIds,
+      seatNames: order.map((x) => x.name || x.id),
+      anchorId: lineup[0].id,
+      sources: order.map(cleanSource),
+      status: 'queued',
+      attempts: 0,
+      createdAt: now(),
+      leaseUntil: null,
+      leasedTo: null,
+    };
+    task.taskMeta = makeTaskMeta(task);
+    return task;
   }
-
-  const seed = nextSeed(track, state);
-  const seatIds = order.map((s) => s.id);
-  if (alreadyPlanned(state, track, seatIds, seed)) return null;
-  const seq = ++state.counter.seq;
-  const task = {
-    id: 't' + seq.toString(36) + '-' + track + '-' + String(seed).replace(/[^\w-]/g, ''),
-    track,
-    game: def.game,
-    mode: def.mode,
-    seed,
-    maxTurns: def.maxTurns,
-    rounds: def.rounds,
-    rotation,
-    seatIds,
-    seatNames: order.map((s) => s.name || s.id),
-    anchorId: lineup[0].id,
-    sources: order.map(cleanSource),
-    status: 'queued',
-    attempts: 0,
-    createdAt: now(),
-    leaseUntil: null,
-    leasedTo: null,
-  };
-  task.taskMeta = makeTaskMeta(task);
-  return task;
+  return null;
 }
 
 function enabledSchedulerTracks(scheduler) {
@@ -1117,30 +1191,48 @@ function validateResultForTrack(track, payload, meta) {
 
 function recordMatch(store, task, result, nodeId) {
   const match = {...result};
-  // addMatch 自己负责去重和"只保留最近少量完整帧"的回收。
+  const provisionalId = typeof store.matchIdFor === 'function' ? store.matchIdFor(match) : null;
+  const existing = provisionalId ? store.match(provisionalId) : null;
+  // 重复 ID 是同一确定性对局的迟到/重复回报；原先哪台机器算出来的 provenance 不能被覆盖。
   const matchId = store.addMatch(match);
+  const duplicate = Boolean(existing && existing.id === matchId);
   const stored = store.match(matchId);
   if (stored) {
-    stored.nodeId = nodeId; // 能查到是哪台机器算的
-    stored.taskId = task.id;
-    stored.track = task.track;
-    stored.mode = task.mode;
-    if (Number.isInteger(result.turns)) stored.turns = result.turns;
-    if (Number.isInteger(result.ticks)) stored.ticks = result.ticks;
-    if (Number.isInteger(result.ticks)) stored.turns = result.ticks;
-    if (result.mapId) stored.mapId = result.mapId;
-    if (result.sampled !== undefined) stored.sampled = Boolean(result.sampled);
-    if (result.stride !== undefined) stored.stride = result.stride;
-    if (Number.isFinite(result.msPerTurn)) stored.msPerTurn = result.msPerTurn;
-    if (Number.isFinite(result.msPerTick)) stored.msPerTick = result.msPerTick;
-    if (Number.isFinite(result.elapsedMs)) stored.elapsedMs = result.elapsedMs;
-    if (typeof result.stopReason === 'string') stored.stopReason = result.stopReason;
-    if (result.winner) stored.winner = result.winner;
-    if (Array.isArray(result.faults)) stored.faults = result.faults;
-    if (result.title) stored.title = result.title;
-    if (Array.isArray(result.events)) stored.events = result.events.slice(0, 400);
-    if (result.rotation !== undefined) stored.seatOrder = 'r' + result.rotation;
-    try { store.save('matches', 'matches.json'); } catch {}
+    let touched = false;
+    const fill = (key, value) => {
+      if (stored[key] === undefined && value !== undefined) {
+        stored[key] = value;
+        touched = true;
+      }
+    };
+    if (!duplicate) {
+      stored.nodeId = nodeId;
+      stored.taskId = task.id;
+      stored.track = task.track;
+      stored.mode = task.mode;
+      if (Number.isInteger(result.turns)) stored.turns = result.turns;
+      if (Number.isInteger(result.ticks)) stored.ticks = result.ticks;
+      if (Number.isInteger(result.ticks)) stored.turns = result.ticks;
+      if (result.mapId) stored.mapId = result.mapId;
+      if (result.sampled !== undefined) stored.sampled = Boolean(result.sampled);
+      if (result.stride !== undefined) stored.stride = result.stride;
+      if (Number.isFinite(result.msPerTurn)) stored.msPerTurn = result.msPerTurn;
+      if (Number.isFinite(result.msPerTick)) stored.msPerTick = result.msPerTick;
+      if (Number.isFinite(result.elapsedMs)) stored.elapsedMs = result.elapsedMs;
+      if (typeof result.stopReason === 'string') stored.stopReason = result.stopReason;
+      if (result.winner) stored.winner = result.winner;
+      if (Array.isArray(result.faults)) stored.faults = result.faults;
+      if (result.title) stored.title = result.title;
+      if (Array.isArray(result.events)) stored.events = result.events.slice(0, 400);
+      if (result.rotation !== undefined) stored.seatOrder = 'r' + result.rotation;
+      touched = true;
+    } else {
+      fill('nodeId', nodeId);
+      fill('taskId', task.id);
+      fill('track', task.track);
+      fill('mode', task.mode);
+    }
+    if (touched) try { store.save('matches', 'matches.json'); } catch {}
   }
   return matchId;
 }
@@ -1164,7 +1256,7 @@ function processResultItem(state, settled, node, item, deps) {
   const taskId = typeof item.taskId === 'string' ? item.taskId : '';
   if (!taskId) return {ok: false, error: '缺少 taskId'};
 
-  const prior = settled[taskId] || state.results[taskId];
+  const prior = settled[taskId];
   if (prior) {
     const task = state.tasks.find((t) => t.id === taskId);
     if (task && task.status !== 'done') {
@@ -1247,7 +1339,6 @@ function processResultItem(state, settled, node, item, deps) {
     };
   }
   const row = {nodeId: node.id, matchId, track, at: now()};
-  state.results[taskId] = row;
   settled[taskId] = row;
   saveSettled(settled);
   node.inflight = Math.max(0, (node.inflight || 0) - 1);
@@ -1440,6 +1531,59 @@ function buildOverview(state, deps, req) {
   };
 }
 
+// ---------------------------------------------------------------- admin/control safety
+
+function isLoopbackRequest(req) {
+  const ip = req && req.socket && req.socket.remoteAddress ? String(req.socket.remoteAddress) : '';
+  return ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
+}
+
+function secretEqual(given, expected) {
+  const a = Buffer.from(String(given || ''), 'utf8');
+  const b = Buffer.from(String(expected || ''), 'utf8');
+  return a.length === b.length && a.length > 0 && crypto.timingSafeEqual(a, b);
+}
+
+function controlError(message, status = 403, extra = null) {
+  return Object.assign(new Error(message), {status, extra: extra || {}});
+}
+
+// 显式 CRICKET_ADMIN_SECRET 最优先；否则设置节点注册口令时，非回环管理调用必须带同一口令。
+function requireAdmin(req, body) {
+  const expected = ADMIN_SECRET || (!isLoopbackRequest(req) ? REGISTER_SECRET : '');
+  if (!expected) return;
+  const header = String(req.headers.authorization || '');
+  const bearer = header.startsWith('Bearer ') ? header.slice(7) : '';
+  const given = bearer || String(req.headers['x-admin-secret'] || '') || String(body && body.secret || '');
+  if (!secretEqual(given, expected)) throw controlError('管理口令不正确或缺失', 403);
+}
+
+function sendError(res, error, jsonFn) {
+  const extra = error && error.extra && typeof error.extra === 'object' ? error.extra : {};
+  jsonFn(res, error.status || 500, {...extra, error: String((error && error.message) || error)});
+}
+
+function authFailure(authed) {
+  return Object.assign(new Error(authed.error), {status: authed.status, extra: authed.extra || {}});
+}
+
+function revokedEntry(state, nodeId) {
+  return state.revoked && nodeId && state.revoked[nodeId] ? state.revoked[nodeId] : null;
+}
+
+function revokedError() {
+  return controlError('节点已被中心移除，本地已停止自动重连', 403, {revoked: true});
+}
+
+function markRevoked(state, nodeId, reason) {
+  if (!state.revoked || typeof state.revoked !== 'object' || Array.isArray(state.revoked)) state.revoked = {};
+  state.revoked[nodeId] = {at: now(), reason: String(reason || 'removed_by_hub').slice(0, 160)};
+  const entries = Object.entries(state.revoked).sort((a, b) => (b[1].at || 0) - (a[1].at || 0)).slice(0, MAX_REVOKED);
+  const out = {};
+  for (const [id, row] of entries) out[id] = row;
+  state.revoked = out;
+}
+
 // ---------------------------------------------------------------- api
 
 function mountNodesApi(deps) {
@@ -1494,6 +1638,7 @@ function mountNodesApi(deps) {
 
       const existingId = typeof body.nodeId === 'string' ? body.nodeId : '';
       const existingToken = typeof body.token === 'string' ? body.token : '';
+      if (existingId && revokedEntry(state, existingId)) throw revokedError();
       const known = existingId ? state.nodes[existingId] : null;
       if (known && existingToken && known.tokenHash === sha256(existingToken)) {
         known.name = name;
@@ -1557,7 +1702,7 @@ function mountNodesApi(deps) {
         hubVersion: HUB_VERSION,
       });
     })().catch((error) => {
-      if (!res.headersSent) json(res, error.status || 500, {error: String(error.message || error)});
+      if (!res.headersSent) sendError(res, error, json);
     });
     return true;
   }
@@ -1571,6 +1716,7 @@ function mountNodesApi(deps) {
     (async () => {
       const text = await readBody(req, 1 << 20);
       const body = parseJson(text) || {};
+      requireAdmin(req, body);
       reloadState();
       const scheduler = ensureScheduler(state);
       if (typeof body.enabled === 'boolean') scheduler.enabled = body.enabled;
@@ -1608,7 +1754,7 @@ function mountNodesApi(deps) {
         },
       });
     })().catch((error) => {
-      if (!res.headersSent) json(res, error.status || 500, {error: String(error.message || error)});
+      if (!res.headersSent) sendError(res, error, json);
     });
     return true;
   }
@@ -1623,6 +1769,7 @@ function mountNodesApi(deps) {
       const text = await readBody(req, 1 << 20);
       const body = parseJson(text);
       if (!body) throw Object.assign(new Error('请求体必须是 JSON'), {status: 400});
+      requireAdmin(req, body);
       reloadState();
       const nodeId = String(body.nodeId || '');
       const node = state.nodes[nodeId];
@@ -1645,6 +1792,7 @@ function mountNodesApi(deps) {
             task.leaseUntil = null;
           }
         }
+        markRevoked(state, nodeId, 'removed_by_hub');
         delete state.nodes[nodeId];
         removed = true;
       } else {
@@ -1654,7 +1802,7 @@ function mountNodesApi(deps) {
       saveState(state);
       json(res, 200, {ok: true, removed, node: removed ? null : publicNode(node), control: removed ? null : controlOf(node, state)});
     })().catch((error) => {
-      if (!res.headersSent) json(res, error.status || 500, {error: String(error.message || error)});
+      if (!res.headersSent) sendError(res, error, json);
     });
     return true;
   }
@@ -1667,6 +1815,7 @@ function mountNodesApi(deps) {
     const token = bearer || bodyToken;
     const nodeId = (body && typeof body.nodeId === 'string' && body.nodeId) || '';
     if (!nodeId || !token) return {error: '缺少 nodeId 或 token', status: 401};
+    if (revokedEntry(state, nodeId)) return {error: '节点已被中心移除，本地已停止自动重连', status: 403, extra: {revoked: true}};
     const node = state.nodes[nodeId];
     if (!node) return {error: '未知节点，请重新注册', status: 401};
     const digest = sha256(token);
@@ -1688,7 +1837,7 @@ function mountNodesApi(deps) {
       if (!body) throw Object.assign(new Error('请求体必须是 JSON'), {status: 400});
       reloadState();
       const authed = auth(body);
-      if (authed.error) throw Object.assign(new Error(authed.error), {status: authed.status});
+      if (authed.error) throw authFailure(authed);
       const node = authed.node;
 
       node.lastSeen = now();
@@ -1784,7 +1933,7 @@ function mountNodesApi(deps) {
         hubVersion: HUB_VERSION,
       });
     })().catch((error) => {
-      if (!res.headersSent) json(res, error.status || 500, {error: String(error.message || error)});
+      if (!res.headersSent) sendError(res, error, json);
     });
     return true;
   }
@@ -1801,7 +1950,7 @@ function mountNodesApi(deps) {
       if (!body) throw Object.assign(new Error('请求体必须是 JSON'), {status: 400});
       reloadState();
       const authed = auth(body);
-      if (authed.error) throw Object.assign(new Error(authed.error), {status: authed.status});
+      if (authed.error) throw authFailure(authed);
       const node = authed.node;
       node.lastSeen = now();
       applyTelemetry(node, body);
@@ -1816,7 +1965,7 @@ function mountNodesApi(deps) {
       saveState(state);
       json(res, 200, {ok: true, results, serverTime: new Date().toISOString(), hubVersion: HUB_VERSION});
     })().catch((error) => {
-      if (!res.headersSent) json(res, error.status || 500, {error: String(error.message || error)});
+      if (!res.headersSent) sendError(res, error, json);
     });
     return true;
   }
@@ -1833,7 +1982,7 @@ function mountNodesApi(deps) {
       if (!body) throw Object.assign(new Error('请求体必须是 JSON'), {status: 400});
       reloadState();
       const authed = auth(body);
-      if (authed.error) throw Object.assign(new Error(authed.error), {status: authed.status});
+      if (authed.error) throw authFailure(authed);
       const node = authed.node;
       node.lastSeen = now();
       dirty = true;
@@ -1843,7 +1992,7 @@ function mountNodesApi(deps) {
       saveState(state);
       json(res, 200, outcome);
     })().catch((error) => {
-      if (!res.headersSent) json(res, error.status || 500, {error: String(error.message || error)});
+      if (!res.headersSent) sendError(res, error, json);
     });
     return true;
   }

@@ -124,7 +124,7 @@ button,input{font:inherit}
           <button class="btn btn-sm btn-accent" onclick="saveTrackConfig()">保存赛道配置</button>
           <button class="btn btn-sm" onclick="pumpNow()">立即补满队列</button>
           <button class="btn btn-sm btn-warn" onclick="clearFailed()">清理失败任务</button>
-          <span style="font-family:var(--mono);font-size:11px;color:var(--text-3)">权重决定多条赛道长期占用队列的比例；禁用赛道不会再生成新任务。</span>
+          <span style="font-family:var(--mono);font-size:11px;color:var(--text-3)">权重表示各赛道在活跃计算槽中的长期占用比例；禁用赛道不会再生成新任务。</span>
         </div>
         <div class="spec-table" id="trackTable"></div>
       </div>
@@ -195,7 +195,8 @@ function switchTab(name){document.querySelectorAll('.tab').forEach(t=>t.classLis
 function applyTheme(mode){document.documentElement.setAttribute('data-theme',mode);try{localStorage.setItem('cc_theme',mode)}catch{}}
 function toggleTheme(){applyTheme((document.documentElement.getAttribute('data-theme')||'dark')==='dark'?'light':'dark')}
 try{applyTheme(localStorage.getItem('cc_theme')||'dark')}catch{}
-async function postJson(url,body){const r=await fetch(url,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body||{})});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||('HTTP '+r.status));return j}
+function adminSecret(){try{return sessionStorage.getItem('cc_admin_secret')||''}catch{return ''}}
+async function postJson(url,body,{retry=true}={}){const headers={'content-type':'application/json'};const sec=adminSecret();if(sec)headers['x-admin-secret']=sec;const r=await fetch(url,{method:'POST',headers,body:JSON.stringify(body||{})});const j=await r.json().catch(()=>({}));if(r.status===403&&retry){const v=prompt('中心启用了管理口令，请输入 CRICKET_ADMIN_SECRET / 节点口令');if(v){try{sessionStorage.setItem('cc_admin_secret',v)}catch{};return postJson(url,body,{retry:false})}}if(!r.ok)throw new Error(j.error||('HTTP '+r.status));return j}
 function renderSpark(id,arr){const svg=document.getElementById(id);if(!svg)return;const w=108,h=28,n=arr.length;if(!n){svg.innerHTML='';return}const cs=getComputedStyle(document.documentElement);const stroke=cs.getPropertyValue('--spark').trim()||'#9aa3b5';const accent=cs.getPropertyValue('--accent').trim()||'#f05a28';const pts=arr.map((v,i)=>[(i/Math.max(1,n-1))*(w-4)+2,h-3-(Math.max(0,Math.min(100,v))/100)*(h-6)]);const poly=pts.map(p=>p[0].toFixed(1)+','+p[1].toFixed(1)).join(' ');const last=pts[pts.length-1];svg.innerHTML=`<line x1="2" y1="${h-3}" x2="${w-2}" y2="${h-3}" stroke="${stroke}" stroke-opacity="0.18" stroke-width="1"/><polyline points="${poly}" fill="none" stroke="${stroke}" stroke-width="1.5" stroke-linejoin="round"/><circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="2.5" fill="${accent}"/>`}
 function governor(n){const g=String(n.governorState||'').toUpperCase();if(g)return g;if(n.status!=='online')return 'OFFLINE';if(n.desiredState==='paused')return 'PAUSED';if(n.desiredState==='draining')return 'DRAIN';return n.localState?n.localState.toUpperCase():'ONLINE'}
 function govClass(g){g=String(g).toLowerCase();if(g.includes('yield'))return 'yielding';if(g.includes('standby'))return 'standby';if(g.includes('pause'))return 'paused';if(g.includes('online')||g.includes('running'))return 'online';return ''}

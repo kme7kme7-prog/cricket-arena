@@ -74,6 +74,7 @@ export class Outbox {
   }
 
   list() {
+    this.cleanStaleTmp();
     let names = [];
     try {
       names = fs.readdirSync(this.dir).filter((n) => n.endsWith('.json') && !n.includes('.tmp-'));
@@ -92,6 +93,21 @@ export class Outbox {
       }
     }
     return out.sort((a, b) => String(a.savedAt).localeCompare(String(b.savedAt)));
+  }
+
+  cleanStaleTmp(now = Date.now()) {
+    // save() 先写 .tmp-* 再 rename；进程在 rename 前崩溃会留下孤儿临时文件。
+    // 超过 5 分钟的 tmp 不可能再被原进程接管，启动/列举时清掉，避免无限积累。
+    try {
+      for (const name of fs.readdirSync(this.dir)) {
+        if (!name.includes('.tmp-')) continue;
+        const full = path.join(this.dir, name);
+        try {
+          const st = fs.statSync(full);
+          if (now - st.mtimeMs > 5 * 60 * 1000) fs.rmSync(full, {force: true});
+        } catch {}
+      }
+    } catch {}
   }
 
   count() {

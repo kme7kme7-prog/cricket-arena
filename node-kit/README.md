@@ -61,4 +61,8 @@ node agent.mjs --headless --ui-port 0 \
 
 ## 支持赛道
 
-`duel-standard`、`duel-supply`、`ffa`、`tank-brawl`、`maze-duel`、`maze-ffa`。引擎在 `engines/` 内并由 `engines-manifest.json` 记录 SHA-256；便携包运行时不依赖主仓。
+`duel-standard`、`duel-supply`、`ffa`、`tank-brawl`、`maze-duel`、`maze-ffa`。引擎在 `engines/` 内并由 `engines-manifest.json` 记录 SHA-256；便携包运行时不依赖主仓。FFA 分布式规则版本固定为 `cricket-arena/ffa-standard-1.0.0`，与中心 `tools/ffa-arena.cjs` 对齐。
+
+## 信任边界
+
+`lib/direct-match.mjs` 是**可信 bot 高速执行器 + 超时看门狗**，不是恶意代码安全沙箱。它面向中心已收录、操作者信任的 bot；`new Function`、sha256 校验和标识符检查服务于性能与防误用，不能替代真正的 VM/容器隔离。不要用它执行公众匿名上传的不可信代码。

@@ -345,13 +345,22 @@ function modeForPath(rel) {
   return 0o644;
 }
 
+function zipDataFor(file) {
+  const data = fs.readFileSync(file.full);
+  // Linux 启动脚本和 systemd unit 在 ZIP 内统一 LF；Windows 解压/传输过程不能把 CRLF 带进去。
+  if (/\.sh$/.test(file.rel) || /\.service(?:\.example)?$/.test(file.rel)) {
+    return Buffer.from(data.toString('utf8').replace(/\r\n?/g, '\n'), 'utf8');
+  }
+  return data;
+}
+
 export function buildPortableZip({outFile, config = null, rootPrefix = ''} = {}) {
   if (!outFile) throw new Error('buildPortableZip 缺 outFile');
   const entries = [];
   for (const file of collectNodeKitFiles()) {
     entries.push({
       name: rootPrefix + file.rel,
-      data: fs.readFileSync(file.full),
+      data: zipDataFor(file),
       mtime: file.stat.mtime,
       mode: modeForPath(file.rel),
     });

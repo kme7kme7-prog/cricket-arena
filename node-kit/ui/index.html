@@ -386,6 +386,7 @@ let doctorData = null;
 const ALL_TRACKS = ['duel-standard','duel-supply','ffa','tank-brawl','maze-duel','maze-ffa'];
 
 function esc(s) { return String(s ?? "").replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function jsarg(s) { return esc(JSON.stringify(String(s ?? ""))); }
 function toast(msg) {
   const el = document.getElementById("toast");
   el.textContent = msg; el.classList.add("show");
@@ -533,7 +534,7 @@ function renderSlots() {
     card.className = "job-row running";
     card.innerHTML = `
       <div class="job-top"><div class="job-meta"><span class="job-id">${esc(x.taskId)}</span><span class="st-pill st-running">running</span><span>${esc(x.track)}</span><span>slot ${x.workerId}</span><span>${Math.round((x.elapsedMs || 0)/1000)}s</span></div>
-      <button class="btn btn-sm btn-danger" onclick="abortTask('${esc(x.taskId)}')">中断</button></div>
+      <button class="btn btn-sm btn-danger" onclick="abortTask(${jsarg(x.taskId)})">中断</button></div>
       <div class="job-cmd">seed ${esc(x.seed)} · worker ${x.workerId} · started ${esc(x.startedAt ? new Date(x.startedAt).toLocaleTimeString() : '--')}</div>`;
     pane.appendChild(card);
   }
@@ -589,6 +590,7 @@ function renderAlert() {
   const text = document.getElementById("alertText");
   const msgs = [];
   let error = false;
+  if (stateData.control && stateData.control.revoked) { msgs.push('节点已被中心移除，自动重连已停止；点击右侧“重连”会以新身份加入'); error = true; }
   if (stateData.state === 'STANDBY' || stateData.state === 'CONNECTING') { msgs.push('中心离线/连接中：在飞对局继续，完成后写入 Outbox'); error = stateData.state === 'STANDBY'; }
   if ((stateData.outboxCount || 0) > 0) msgs.push(`Outbox 有 ${stateData.outboxCount} 条待补交结果`);
   if (stateData.governor && stateData.governor.governorState === 'YIELDING') msgs.push('正在避让外部负载：' + (stateData.governor.yieldReason || 'foreign CPU'));
@@ -616,17 +618,36 @@ function renderState() {
   fillConfigForm(false);
 }
 function fillGovernorForm(force = false) {
-  if (window._govFormFilled && !force) return;
-  window._govFormFilled = true;
   const g = stateData.governor || {};
-  document.getElementById('inPreset').value = g.preset || 'auto';
-  document.getElementById('inMode').value = g.resourceMode || 'auto';
-  document.getElementById('inPriority').value = g.priority || 'below_normal';
-  document.getElementById('inMax').value = g.maxConcurrency ?? 1;
-  document.getElementById('inYield').value = g.yieldConcurrency ?? 0;
-  document.getElementById('inForeign').value = g.thresholds?.foreignHighPct ?? 28;
-  document.getElementById('inYieldProcs').value = (g.yieldProcesses || []).join(',');
+  const setIdle = (id, value) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (force) delete el.dataset.dirty;
+    if (force || (document.activeElement !== el && el.dataset.dirty !== '1')) el.value = value;
+  };
+  if (!window._govInputBound) {
+    window._govInputBound = true;
+    const markDirty = (ev) => {
+      if (ev.target && ['inPreset','inMode','inPriority','inMax','inYield','inForeign','inYieldProcs'].includes(ev.target.id)) ev.target.dataset.dirty = '1';
+    };
+    document.addEventListener('input', markDirty);
+    document.addEventListener('change', markDirty);
+  }
+  setIdle('inPreset', g.preset || 'auto');
+  setIdle('inMode', g.resourceMode || 'auto');
+  setIdle('inPriority', g.priority || 'below_normal');
+  setIdle('inMax', g.maxConcurrency ?? 1);
+  setIdle('inYield', g.yieldConcurrency ?? 0);
+  setIdle('inForeign', g.thresholds?.foreignHighPct ?? 28);
+  setIdle('inYieldProcs', (g.yieldProcesses || []).join(','));
   const grid = document.getElementById('trackGrid');
+  if (!grid.dataset.bound) {
+    grid.dataset.bound = '1';
+    grid.addEventListener('change', () => { window._tracksDirty = true; });
+  }
+  const rebuildTracks = force || (!window._tracksDirty && !grid.contains(document.activeElement));
+  if (force) window._tracksDirty = false;
+  if (!rebuildTracks) return;
   grid.innerHTML = '';
   for (const track of ALL_TRACKS) {
     const id = 'trk_' + track.replace(/[^a-z0-9]/gi, '_');
@@ -702,6 +723,8 @@ async function applyGovernor() {
   };
   await post('/api/governor', body);
   await post('/api/config', {tracks});
+  window._tracksDirty = false;
+  for (const id of ['inPreset','inMode','inPriority','inMax','inYield','inForeign','inYieldProcs']) delete document.getElementById(id)?.dataset.dirty;
   toast('资源策略已应用并写入 config.json');
   fetchState();
 }

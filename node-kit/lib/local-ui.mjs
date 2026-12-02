@@ -160,6 +160,20 @@ export class LocalUiServer {
 
   async action(p, body) {
     const agent = this.agent;
+    if (p === '/api/control') {
+      const action = String(body.action || '');
+      if (action === 'pause') return agent.setPaused(true);
+      if (action === 'resume') return agent.setPaused(false);
+      if (action === 'drain') return agent.setDraining(Boolean(body.active !== false));
+      if (action === 'stop') return agent.emergencyStop(Boolean(body.active !== false));
+      if (action === 'flush') return agent.flushOutbox({manual: true});
+      if (action === 'reconnect') return agent.reconnectNow();
+      if (action === 'setConcurrency') return agent.updateGovernor({maxConcurrency: Number(body.value ?? body.maxConcurrency ?? body.concurrency)});
+      if (action === 'setTracks') return agent.updateConfig({tracks: Array.isArray(body.tracks) ? body.tracks : []}, {persist: true, reconnect: false});
+      if (action === 'setGovernor') return agent.updateGovernor(body.patch && typeof body.patch === 'object' ? body.patch : body);
+      if (action === 'abortTask') return {ok: agent.abortTask(String(body.taskId || ''))};
+      return {ok: false, error: 'unknown control action'};
+    }
     if (p === '/api/pause') return agent.setPaused(body.paused === undefined ? true : Boolean(body.paused));
     if (p === '/api/resume') return agent.setPaused(false);
     if (p === '/api/stop') return agent.emergencyStop(Boolean(body.active !== false));

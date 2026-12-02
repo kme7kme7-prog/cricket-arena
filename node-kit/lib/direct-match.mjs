@@ -3,6 +3,10 @@
 // 这里刻意不使用 vm.createContext，也不按席位再开 Worker：可信参赛代码在同一
 // worker 内以 new Function 编译，按 sha256 缓存工厂；每局、每席调用工厂生成
 // 全新闭包，避免模块级记忆串局。父级 fast-pool 用整条 worker 的硬看门狗兜底。
+//
+// 信任边界必须说清楚：这是 trusted-bot fast runner + timeout watchdog，不是抵御
+// 恶意/不可信代码的安全沙箱。token 检查与参数遮蔽只是防误用和减少意外全局访问；
+// 一旦允许公众上传任意代码，就必须换成真正的进程/容器/VM 隔离。
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -31,7 +35,25 @@ const ILLEGAL = ['require', 'process', 'globalThis', 'global', 'Buffer', 'module
   'fetch', 'setTimeout', 'setInterval', 'setImmediate', 'clearTimeout', 'clearInterval', 'console'];
 const silentConsole = Object.freeze({log() {}, error() {}, warn() {}, info() {}, debug() {}, trace() {}});
 
-const factoryCache = new Map(); // kind:sha256 -> compiled factory function
+const FACTORY_CACHE_LIMIT = 256;
+const factoryCache = new Map(); // kind:sha256 -> compiled factory function，LRU，最多 256 份
+
+function cachedFactory(key) {
+  if (!factoryCache.has(key)) return null;
+  const factory = factoryCache.get(key);
+  factoryCache.delete(key);
+  factoryCache.set(key, factory);
+  return factory;
+}
+
+function rememberFactory(key, factory) {
+  if (factoryCache.has(key)) factoryCache.delete(key);
+  factoryCache.set(key, factory);
+  while (factoryCache.size > FACTORY_CACHE_LIMIT) {
+    const oldest = factoryCache.keys().next().value;
+    factoryCache.delete(oldest);
+  }
+}
 
 function checkedSource(source, kind) {
   if (!source || typeof source.code !== 'string' || !source.code.trim()) {
@@ -74,15 +96,17 @@ function commonJsTail(label) {
 
 function generalFactory(key, code) {
   const cacheKey = 'generals:' + key;
-  if (factoryCache.has(cacheKey)) return factoryCache.get(cacheKey);
+  const cached = cachedFactory(cacheKey);
+  if (cached) return cached;
   const factory = compileCommonJsFactory('将军棋 bot ', code, commonJsTail('bot '));
-  factoryCache.set(cacheKey, factory);
+  rememberFactory(cacheKey, factory);
   return factory;
 }
 
 function tankFactory(key, code) {
   const cacheKey = 'tank:' + key;
-  if (factoryCache.has(cacheKey)) return factoryCache.get(cacheKey);
+  const cached = cachedFactory(cacheKey);
+  if (cached) return cached;
   const tail = `return {
     decide: typeof decide === 'function' ? decide
       : (module.exports && typeof module.exports.decide === 'function' ? module.exports.decide : null),
@@ -90,7 +114,7 @@ function tankFactory(key, code) {
     api: module.exports
   };`;
   const factory = compileCommonJsFactory('坦克 bot ', code, tail);
-  factoryCache.set(cacheKey, factory);
+  rememberFactory(cacheKey, factory);
   return factory;
 }
 
@@ -111,10 +135,11 @@ function transformMazeModule(code) {
 
 function mazeFactory(key, code) {
   const cacheKey = 'maze:' + key;
-  if (factoryCache.has(cacheKey)) return factoryCache.get(cacheKey);
+  const cached = cachedFactory(cacheKey);
+  if (cached) return cached;
   const transformed = transformMazeModule(code);
   const factory = compileCommonJsFactory('迷宫 bot ', transformed, commonJsTail('迷宫 bot '));
-  factoryCache.set(cacheKey, factory);
+  rememberFactory(cacheKey, factory);
   return factory;
 }
 

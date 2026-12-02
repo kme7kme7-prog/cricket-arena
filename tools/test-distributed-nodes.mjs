@@ -1,0 +1,723 @@
+#!/usr/bin/env node
+// Real-process distributed-nodes torture test.
+// Uses isolated ARENA_STORE / NODE_STATE_DIR / node state+outbox directories and
+// never writes to the production artifacts/arena tree.
+
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import net from 'node:net';
+import {spawn, execFile} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
+import {promisify} from 'node:util';
+
+const execFileP = promisify(execFile);
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(HERE, '..');
+const TRACKS = ['duel-standard', 'duel-supply', 'ffa', 'tank-brawl', 'maze-duel', 'maze-ffa'];
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const nowIso = () => new Date().toISOString();
+
+const args = new Set(process.argv.slice(2));
+const selected = (name) => args.size === 0 || args.has(name) || args.has('--' + name.toLowerCase());
+
+const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'cricket-dist-torture-'));
+const procs = new Set();
+const failures = [];
+const checks = [];
+const evidence = {tempRoot, startedAt: nowIso(), tests: {}};
+let shuttingDown = false;
+
+function ringPush(ring, chunk) {
+  ring.text += chunk;
+  if (ring.text.length > 24000) ring.text = ring.text.slice(-24000);
+}
+
+class Proc {
+  constructor(name, command, argv, opts = {}) {
+    this.name = name;
+    this.command = command;
+    this.argv = argv;
+    this.stdout = {text: ''};
+    this.stderr = {text: ''};
+    this.exit = null;
+    this.child = spawn(command, argv, {
+      cwd: opts.cwd || ROOT,
+      env: {...process.env, ...(opts.env || {})},
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+    });
+    this.child.stdout.on('data', (c) => ringPush(this.stdout, String(c)));
+    this.child.stderr.on('data', (c) => ringPush(this.stderr, String(c)));
+    this.child.once('exit', (code, signal) => { this.exit = {code, signal}; });
+    procs.add(this);
+  }
+  async stop({force = false, timeoutMs = 2500} = {}) {
+    if (!this.child || this.exit) return;
+    if (force) {
+      if (process.platform === 'win32') {
+        try { await execFileP('taskkill.exe', ['/T', '/F', '/PID', String(this.child.pid)], {timeout: 3000}); } catch {}
+      } else {
+        try { this.child.kill('SIGKILL'); } catch {}
+      }
+    } else {
+      try { this.child.kill('SIGTERM'); } catch {}
+    }
+    const deadline = Date.now() + timeoutMs;
+    while (!this.exit && Date.now() < deadline) await sleep(50);
+    if (!this.exit) {
+      if (process.platform === 'win32') {
+        try { await execFileP('taskkill.exe', ['/T', '/F', '/PID', String(this.child.pid)], {timeout: 3000}); } catch {}
+      } else {
+        try { this.child.kill('SIGKILL'); } catch {}
+      }
+    }
+    const hardDeadline = Date.now() + 1500;
+    while (!this.exit && Date.now() < hardDeadline) await sleep(50);
+    procs.delete(this);
+  }
+  logs() {
+    return {stdout: this.stdout.text.slice(-5000), stderr: this.stderr.text.slice(-5000), exit: this.exit};
+  }
+}
+
+async function cleanup() {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  for (const proc of [...procs].reverse()) await proc.stop({force: true}).catch(() => {});
+  try { fs.rmSync(tempRoot, {recursive: true, force: true}); } catch {}
+}
+process.on('SIGINT', async () => { await cleanup(); process.exit(130); });
+process.on('SIGTERM', async () => { await cleanup(); process.exit(143); });
+
+function check(cond, id, message, details = undefined) {
+  const row = {id, ok: Boolean(cond), message, ...(details === undefined ? {} : {details})};
+  checks.push(row);
+  if (!cond) failures.push(row);
+  console.log((cond ? 'PASS ' : 'FAIL ') + id + ' - ' + message + (details === undefined ? '' : ' :: ' + safeJson(details)));
+  return cond;
+}
+function safeJson(x) {
+  try { return JSON.stringify(x); } catch { return String(x); }
+}
+function assertOrThrow(cond, message) {
+  if (!cond) throw new Error(message);
+}
+async function freePort() {
+  const server = net.createServer();
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  const port = server.address().port;
+  await new Promise((resolve) => server.close(resolve));
+  return port;
+}
+async function request(method, url, body, {timeoutMs = 10000} = {}) {
+  const response = await fetch(url, {
+    method,
+    headers: body === undefined ? {} : {'content-type': 'application/json; charset=utf-8'},
+    body: body === undefined ? undefined : JSON.stringify(body),
+    signal: AbortSignal.timeout(timeoutMs),
+    redirect: 'error',
+  });
+  const text = await response.text();
+  let json = null;
+  try { json = text ? JSON.parse(text) : null; } catch {}
+  return {status: response.status, ok: response.ok, json, text};
+}
+const getJson = (url, opts) => request('GET', url, undefined, opts);
+const postJson = (url, body, opts) => request('POST', url, body, opts);
+
+async function waitFor(label, fn, {timeoutMs = 30000, intervalMs = 100, quiet = false} = {}) {
+  const deadline = Date.now() + timeoutMs;
+  let last;
+  let lastError;
+  while (Date.now() < deadline) {
+    try {
+      last = await fn();
+      if (last) return last;
+    } catch (error) {
+      lastError = error;
+    }
+    await sleep(intervalMs);
+  }
+  const suffix = lastError ? '；最后错误 ' + String(lastError.message || lastError) : (last !== undefined ? '；最后值 ' + safeJson(last) : '');
+  if (!quiet) console.log('TIMEOUT waiting for ' + label + suffix);
+  throw new Error('等待超时：' + label + suffix);
+}
+
+function readJson(file) {
+  return JSON.parse(fs.readFileSync(file, 'utf8'));
+}
+function writeJsonAtomic(file, value) {
+  fs.mkdirSync(path.dirname(file), {recursive: true});
+  const tmp = file + '.tmp-' + process.pid;
+  fs.writeFileSync(tmp, JSON.stringify(value, null, 2) + '\n', 'utf8');
+  fs.renameSync(tmp, file);
+}
+
+async function startHub(label, {secret = '', queueTarget = 18, port: fixedPort = 0, dir: fixedDir = ''} = {}) {
+  const port = fixedPort || await freePort();
+  const dir = fixedDir || path.join(tempRoot, label);
+  const storeDir = path.join(dir, 'arena-store');
+  const nodeStateDir = path.join(dir, 'nodes-state');
+  fs.mkdirSync(storeDir, {recursive: true});
+  fs.mkdirSync(nodeStateDir, {recursive: true});
+  const env = {
+    PORT: String(port),
+    HOST: '127.0.0.1',
+    ARENA_STORE: storeDir,
+    NODE_STATE_DIR: nodeStateDir,
+    NODE_SKIP_PROBES: '1',
+    MAZE_AUTOSEED: '0',
+    NODE_QUEUE_TARGET: String(queueTarget),
+  };
+  if (secret) env.CRICKET_NODE_SECRET = secret;
+  const proc = new Proc(label, process.execPath, [path.join(ROOT, 'tools', 'arena.cjs')], {env});
+  const base = 'http://127.0.0.1:' + port;
+  await waitFor(label + ' hub /api/nodes/overview', async () => {
+    const r = await getJson(base + '/api/nodes/overview', {timeoutMs: 1000}).catch(() => null);
+    return r && r.status === 200 && r.json && r.json.ok ? r.json : null;
+  }, {timeoutMs: 15000, intervalMs: 150});
+  return {label, port, base, dir, storeDir, nodeStateDir, stateFile: path.join(nodeStateDir, 'state.json'), settledFile: path.join(nodeStateDir, 'settled.json'), proc, secret};
+}
+async function stopHub(hub) {
+  if (!hub) return;
+  await hub.proc.stop({force: true});
+}
+function hubState(hub) {
+  return readJson(hub.stateFile);
+}
+async function configureScheduler(hub, {targetQueue = 16, enabledTracks = TRACKS, pumpNow = true} = {}) {
+  const tracks = {};
+  for (const track of TRACKS) tracks[track] = {enabled: enabledTracks.includes(track), weight: track === 'tank-brawl' ? 2 : 1};
+  const r = await postJson(hub.base + '/api/nodes/scheduler', {targetQueue, tracks, pumpNow}, {timeoutMs: 10000});
+  assertOrThrow(r.status === 200 && r.json && r.json.ok, 'scheduler configure failed: ' + r.text.slice(0, 300));
+  return r.json;
+}
+async function overview(hub) {
+  const r = await getJson(hub.base + '/api/nodes/overview', {timeoutMs: 5000});
+  assertOrThrow(r.status === 200 && r.json && r.json.ok, 'overview failed: ' + r.text.slice(0, 200));
+  return r.json;
+}
+
+function writeWorkerConfig(dir, hub, name, uiPort, {concurrency = 2, secret = '', tracks = TRACKS} = {}) {
+  fs.mkdirSync(dir, {recursive: true});
+  const cfg = {
+    coordinator: hub.base,
+    name,
+    secret,
+    preset: 'auto',
+    resourceMode: 'fixed',
+    mode: 'fixed',
+    priority: 'low',
+    maxConcurrency: concurrency,
+    minConcurrency: 0,
+    yieldConcurrency: 0,
+    tracks,
+    uiPort,
+    stateFile: path.join(dir, '.node-state.json'),
+    queueFile: path.join(dir, '.node-queue.json'),
+    logFile: path.join(dir, 'node.log'),
+    outboxDir: path.join(dir, 'outbox'),
+  };
+  const file = path.join(dir, 'config.json');
+  writeJsonAtomic(file, cfg);
+  return {file, cfg, dir};
+}
+async function startWorker(label, hub, name, {concurrency = 2, secret = '', ui = true, tracks = TRACKS, cwd = path.join(ROOT, 'node-kit'), configFile = null} = {}) {
+  const uiPort = ui ? await freePort() : 0;
+  const dir = path.join(tempRoot, label);
+  let made;
+  if (configFile) {
+    const existing = readJson(configFile);
+    existing.uiPort = uiPort;
+    writeJsonAtomic(configFile, existing);
+    made = {file: configFile, dir, cfg: existing};
+  } else {
+    made = writeWorkerConfig(dir, hub, name, uiPort, {concurrency, secret, tracks});
+  }
+  const agentPath = path.join(cwd, 'agent.mjs');
+  const argv = [agentPath];
+  if (ui) argv.push('--ui', '--ui-port', String(uiPort));
+  else argv.push('--headless', '--ui-port', '0');
+  argv.push('--config', made.file);
+  const proc = new Proc(label, process.execPath, argv, {cwd});
+  const api = uiPort ? 'http://127.0.0.1:' + uiPort : null;
+  const cfg = made.cfg || readJson(made.file);
+  return {label, proc, configFile: made.file, dir: made.dir, api, uiPort, name, outboxDir: cfg.outboxDir || path.join(made.dir, 'outbox'), stateFile: cfg.stateFile || path.join(made.dir, '.node-state.json')};
+}
+async function waitWorkerOnline(worker, timeoutMs = 15000) {
+  assertOrThrow(worker.api, 'worker has no local UI API');
+  return waitFor(worker.label + ' online', async () => {
+    const r = await getJson(worker.api + '/api/state', {timeoutMs: 1000}).catch(() => null);
+    if (!r || r.status !== 200) return null;
+    return ['ONLINE', 'FLUSHING'].includes(r.json.state) || (r.json.hub && r.json.hub.online) ? r.json : null;
+  }, {timeoutMs, intervalMs: 150});
+}
+async function workerState(worker) {
+  const r = await getJson(worker.api + '/api/state', {timeoutMs: 2000});
+  assertOrThrow(r.status === 200, 'worker state HTTP ' + r.status);
+  return r.json;
+}
+function outboxEntries(dir) {
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir).filter((x) => x.endsWith('.json')).sort().map((name) => {
+    const file = path.join(dir, name);
+    return {name, file, record: readJson(file)};
+  });
+}
+async function stopWorker(worker, force = false) {
+  if (worker) await worker.proc.stop({force, timeoutMs: force ? 2500 : 5000});
+}
+function trackPlayedMap(ov) {
+  const out = {};
+  for (const track of TRACKS) out[track] = ov.tracks && ov.tracks[track] && Number.isFinite(ov.tracks[track].played) ? ov.tracks[track].played : 0;
+  return out;
+}
+async function extractZip(zip, dest) {
+  fs.mkdirSync(dest, {recursive: true});
+  try {
+    await execFileP('tar', ['-xf', zip, '-C', dest], {timeout: 20000});
+  } catch (tarError) {
+    await execFileP('unzip', ['-q', zip, '-d', dest], {timeout: 20000});
+  }
+}
+async function runTest(name, fn) {
+  console.log('\n=== ' + name + ' ===');
+  const started = Date.now();
+  try {
+    const out = await fn();
+    evidence.tests[name] = {ok: true, elapsedMs: Date.now() - started, ...(out || {})};
+    console.log('=== ' + name + ' done in ' + (Date.now() - started) + 'ms ===');
+  } catch (error) {
+    const detail = String((error && error.stack) || error);
+    evidence.tests[name] = {ok: false, elapsedMs: Date.now() - started, error: detail};
+    check(false, name + '.fatal', 'test threw', detail.split('\n').slice(0, 5).join(' | '));
+    console.log('=== ' + name + ' failed in ' + (Date.now() - started) + 'ms ===');
+  }
+}
+
+async function T1() {
+  const secret = 'torture-secret';
+  const hub = await startHub('t1-hub', {secret, queueTarget: 24});
+  const out = {hubBase: hub.base};
+  try {
+    const wrong = await postJson(hub.base + '/api/nodes/register', {name: 'wrong-secret', concurrency: 1, secret: 'wrong'});
+    check(wrong.status === 403, 'T1.secret.wrong', 'wrong CRICKET_NODE_SECRET is rejected with 403', {status: wrong.status, body: wrong.json});
+    const right = await postJson(hub.base + '/api/nodes/register', {name: 'manual-secret-probe', concurrency: 1, secret});
+    check(right.status === 200 && right.json && right.json.ok, 'T1.secret.right', 'correct CRICKET_NODE_SECRET registers with 200', {status: right.status});
+    check(right.json && right.json.control && ['desiredState', 'concurrencyOverride', 'tracksOverride', 'schedulerEnabled'].every((k) => Object.hasOwn(right.json.control, k)), 'T1.control.schema', 'register response control object has the four contract fields', right.json && right.json.control);
+
+    await configureScheduler(hub, {targetQueue: 24, enabledTracks: TRACKS, pumpNow: true});
+    const w1 = await startWorker('t1-worker-a', hub, 't1-worker-a', {concurrency: 4, secret});
+    const w2 = await startWorker('t1-worker-b', hub, 't1-worker-b', {concurrency: 4, secret});
+    try {
+      await waitWorkerOnline(w1);
+      await waitWorkerOnline(w2);
+      const finalOv = await waitFor('all six tracks record at least one match', async () => {
+        const ov = await overview(hub);
+        const played = trackPlayedMap(ov);
+        return TRACKS.every((tr) => played[tr] >= 1) ? ov : null;
+      }, {timeoutMs: 120000, intervalMs: 500});
+      out.played = trackPlayedMap(finalOv);
+      check(true, 'T1.allTracks', 'all six tracks recorded at least one real match', out.played);
+
+      const node = (finalOv.nodes || []).find((n) => n.name === 't1-worker-a') || (finalOv.nodes || [])[0];
+      const telemetryKeys = ['cpuPct', 'selfCpuPct', 'foreignCpuPct', 'memUsedMb', 'memTotalMb', 'governorState', 'resourceMode', 'priority', 'effectiveConcurrency', 'maxConcurrency', 'yieldReason', 'localState', 'outboxCount', 'activeTasks', 'supportedTracks', 'enabledTracks', 'radminIp', 'matchesPerMin', 'avgMatchMs', 'preset'];
+      const missing = telemetryKeys.filter((key) => !Object.hasOwn(node || {}, key));
+      check(node && missing.length === 0, 'T1.telemetry.fields', 'hub overview exposes every v2.1 telemetry field', {node: node && node.name, missing});
+
+      const endpoints = {};
+      const eloS = await getJson(hub.base + '/api/elo?rules=standard');
+      const eloP = await getJson(hub.base + '/api/elo?rules=supply');
+      const ffa = await getJson(hub.base + '/api/ffa');
+      const tanks = await getJson(hub.base + '/api/tanks/brawl/state');
+      const mazeD = await getJson(hub.base + '/api/maze/duel/state');
+      const mazeF = await getJson(hub.base + '/api/maze/ffa/state');
+      endpoints.eloStandard = {status: eloS.status, standings: eloS.json && eloS.json.standings ? eloS.json.standings.length : 0};
+      endpoints.eloSupply = {status: eloP.status, standings: eloP.json && eloP.json.standings ? eloP.json.standings.length : 0};
+      endpoints.ffa = {status: ffa.status, standings: ffa.json && ffa.json.standings ? ffa.json.standings.length : 0, recorded: ffa.json && ffa.json.recorded};
+      endpoints.tankBrawl = {status: tanks.status, standings: tanks.json && tanks.json.standings ? tanks.json.standings.length : 0};
+      endpoints.mazeDuel = {status: mazeD.status, matches: mazeD.json && mazeD.json.totals ? mazeD.json.totals.matches : 0};
+      endpoints.mazeFfa = {status: mazeF.status, matches: mazeF.json && mazeF.json.totals ? mazeF.json.totals.matches : 0};
+      out.endpoints = endpoints;
+      check(eloS.status === 200 && endpoints.eloStandard.standings > 0, 'T1.leaderboard.duelStandard', 'duel-standard leaderboard has standings', endpoints.eloStandard);
+      check(eloP.status === 200 && endpoints.eloSupply.standings > 0, 'T1.leaderboard.duelSupply', 'duel-supply leaderboard has standings', endpoints.eloSupply);
+      check(ffa.status === 200 && endpoints.ffa.standings > 0, 'T1.leaderboard.ffa', 'ffa leaderboard has standings', endpoints.ffa);
+      check(tanks.status === 200 && endpoints.tankBrawl.standings > 0, 'T1.leaderboard.tankBrawl', 'tank-brawl leaderboard has standings', endpoints.tankBrawl);
+      check(mazeD.status === 200 && endpoints.mazeDuel.matches > 0, 'T1.leaderboard.mazeDuel', 'maze-duel state has recorded matches', endpoints.mazeDuel);
+      check(mazeF.status === 200 && endpoints.mazeFfa.matches > 0, 'T1.leaderboard.mazeFfa', 'maze-ffa state has recorded matches', endpoints.mazeFfa);
+
+      const recent = finalOv.recent || [];
+      const replayChecks = {};
+      for (const track of TRACKS) {
+        const row = recent.find((x) => x.track === track && x.matchId);
+        if (!row) {
+          replayChecks[track] = {status: 0, error: 'no recent matchId'};
+          check(false, 'T1.replay.' + track, track + ' has a retrievable replay', replayChecks[track]);
+          continue;
+        }
+        const ep = track === 'ffa' ? '/api/ffa/replay?id=' : track === 'tank-brawl' ? '/api/tanks/brawl/replay?id=' : track.startsWith('maze') ? '/api/maze/replay?id=' : '/api/elo/replay?id=';
+        const rr = await getJson(hub.base + ep + encodeURIComponent(row.matchId), {timeoutMs: 10000});
+        const body = rr.json || {};
+        const playable = rr.status === 200 && (Array.isArray(body.frames) ? body.frames.length > 0 : Boolean(body.replay));
+        replayChecks[track] = {status: rr.status, matchId: row.matchId, playable, keys: body && typeof body === 'object' ? Object.keys(body).slice(0, 10) : []};
+        check(playable, 'T1.replay.' + track, track + ' replay endpoint returns playable replay', replayChecks[track]);
+      }
+      out.replays = replayChecks;
+    } finally {
+      await stopWorker(w1, true);
+      await stopWorker(w2, true);
+    }
+  } finally {
+    out.hubLog = hub.proc.logs();
+    await stopHub(hub);
+  }
+  return out;
+}
+
+async function T2() {
+  const hub = await startHub('t2-hub', {queueTarget: 0});
+  const out = {};
+  let wa = null;
+  let wb = null;
+  try {
+    await configureScheduler(hub, {targetQueue: 4, enabledTracks: ['maze-ffa'], pumpNow: true});
+    // The first readiness overview necessarily ran before this test could narrow
+    // the scheduler. Clear those initial all-track queued rows and pump again;
+    // this is test-state surgery in the isolated temp state file, not a mock.
+    const initial = hubState(hub);
+    initial.tasks = initial.tasks.filter((t) => t.status !== 'queued');
+    writeJsonAtomic(hub.stateFile, initial);
+    await postJson(hub.base + '/api/nodes/scheduler', {pumpNow: true});
+    wa = await startWorker('t2-worker-a', hub, 't2-worker-a', {concurrency: 1});
+    await waitWorkerOnline(wa);
+    const active = await waitFor('worker A starts a real maze-ffa task', async () => {
+      const st = await workerState(wa).catch(() => null);
+      return st && Array.isArray(st.activeTasks) && st.activeTasks.length ? st.activeTasks[0] : null;
+    }, {timeoutMs: 15000, intervalMs: 10});
+    out.leasedTask = {id: active.taskId, track: active.track, elapsedMsAtKill: active.elapsedMs, workerId: active.workerId};
+    await stopWorker(wa, true);
+    wa = null;
+
+    const st0 = hubState(hub);
+    const victim = st0.tasks.find((t) => t.id === active.taskId);
+    const victimBrief = victim && {id: victim.id, track: victim.track, status: victim.status, attempts: victim.attempts, leasedTo: victim.leasedTo, error: victim.error || null};
+    assertOrThrow(victim && victim.status === 'leased', 'victim task did not remain leased after hard kill: ' + safeJson(victimBrief));
+    victim.leaseUntil = Date.now() - 1000;
+    writeJsonAtomic(hub.stateFile, st0);
+    out.forceExpiredLease = {taskId: victim.id, leaseUntil: victim.leaseUntil};
+
+    wb = await startWorker('t2-worker-b', hub, 't2-worker-b', {concurrency: 1});
+    const doneState = await waitFor('worker B completes failover task', async () => {
+      const st = hubState(hub);
+      const t = st.tasks.find((x) => x.id === active.taskId);
+      return t && t.status === 'done' ? st : null;
+    }, {timeoutMs: 30000, intervalMs: 250});
+    const task = doneState.tasks.find((x) => x.id === active.taskId);
+    out.finalTask = {id: task.id, status: task.status, attempts: task.attempts, nodeId: task.nodeId, matchId: task.matchId, error: task.error || null};
+    check(task.status === 'done' && task.matchId, 'T2.failover.done', 'killed worker lease is reissued and completed by second worker', out.finalTask);
+    check((doneState.tasks || []).filter((t) => t.id === active.taskId && t.status === 'failed').length === 0, 'T2.failover.notFailed', 'failover task is not marked failed/lost', out.finalTask);
+    let parsed = null;
+    try { parsed = hubState(hub); } catch {}
+    check(Boolean(parsed && Array.isArray(parsed.tasks)), 'T2.state.valid', 'hub state.json remains valid after crash failover', {tasks: parsed && parsed.tasks.length});
+    const maze = await getJson(hub.base + '/api/maze/ffa/state');
+    check(maze.status === 200 && maze.json && maze.json.totals && maze.json.totals.matches > 0, 'T2.leaderboard', 'failover match is visible in maze-ffa leaderboard state', {status: maze.status, matches: maze.json && maze.json.totals && maze.json.totals.matches});
+  } finally {
+    await stopWorker(wa, true);
+    await stopWorker(wb, true);
+    out.workerA = wa && wa.proc.logs();
+    out.workerB = wb && wb.proc.logs();
+    out.hubLog = hub.proc.logs();
+    await stopHub(hub);
+  }
+  return out;
+}
+
+async function T3() {
+  const hub = await startHub('t3-hub', {queueTarget: 16});
+  const out = {};
+  let worker = null;
+  let worker2 = null;
+  let hub2 = null;
+  try {
+    await configureScheduler(hub, {targetQueue: 16, enabledTracks: TRACKS, pumpNow: true});
+    worker = await startWorker('t3-worker', hub, 't3-worker', {concurrency: 5});
+    await waitWorkerOnline(worker);
+    const leased = await waitFor('at least two tasks leased before hub crash', async () => {
+      if (!fs.existsSync(hub.stateFile)) return null;
+      const st = hubState(hub);
+      const rows = st.tasks.filter((t) => t.status === 'leased');
+      return rows.length >= 2 ? rows : null;
+    }, {timeoutMs: 15000, intervalMs: 30});
+    out.leasedBeforeCrash = leased.map((t) => t.id);
+    await stopHub(hub);
+
+    const withOutbox = await waitFor('worker finishes inflight work into outbox after hub crash', async () => {
+      const entries = outboxEntries(worker.outboxDir);
+      return entries.length ? entries : null;
+    }, {timeoutMs: 25000, intervalMs: 150});
+    out.outboxBeforeRestart = withOutbox.map((x) => ({name: x.name, taskId: x.record.taskId, ok: x.record.payload && x.record.payload.ok, hasMeta: Boolean(x.record.payload && x.record.payload.taskMeta), replayed: x.record.payload && x.record.payload.replayed}));
+    check(withOutbox.every((x) => x.record.payload && x.record.payload.taskMeta && x.record.payload.replayed === true), 'T3.outbox.schema', 'spooled results contain taskMeta and replayed:true', out.outboxBeforeRestart);
+    const standby = await waitFor('worker enters STANDBY while hub is down', async () => {
+      const st = await workerState(worker).catch(() => null);
+      return st && st.state === 'STANDBY' ? st : null;
+    }, {timeoutMs: 30000, intervalMs: 250});
+    check(standby.state === 'STANDBY', 'T3.standby', 'worker transitions to STANDBY during hub outage', {state: standby.state, hub: standby.hub});
+
+    const beforeIds = withOutbox.map((x) => x.record.taskId);
+    const payloadCopies = new Map(withOutbox.map((x) => [x.record.taskId, x.record.payload]));
+    const settledBefore = fs.existsSync(hub.settledFile) ? readJson(hub.settledFile) : {};
+    out.settledBeforeRestart = beforeIds.filter((id) => settledBefore[id]);
+    check(out.settledBeforeRestart.length === 0, 'T3.outbox.notSettledBefore', 'spooled tasks were not already settled before restart', out.settledBeforeRestart);
+
+    await stopWorker(worker, true);
+    worker = null;
+    const staleTmp = path.join(tempRoot, 't3-worker', 'outbox', 'orphan.json.tmp-stale');
+    fs.writeFileSync(staleTmp, '{partial');
+    const oldTime = new Date(Date.now() - 6 * 60 * 1000);
+    fs.utimesSync(staleTmp, oldTime, oldTime);
+    const configFile = path.join(tempRoot, 't3-worker', 'config.json');
+    worker2 = await startWorker('t3-worker-restart', hub, 't3-worker', {configFile});
+    await sleep(2500);
+    check(!fs.existsSync(staleTmp), 'T3.outbox.staleTmpCleanup', 'worker startup/listing removes stale .tmp-* outbox files older than five minutes', {staleTmp: path.basename(staleTmp)});
+    const entriesAfterRestart = outboxEntries(path.join(tempRoot, 't3-worker', 'outbox'));
+    const restartIds = entriesAfterRestart.map((x) => x.record.taskId);
+    const missingAfterWorkerRestart = beforeIds.filter((id) => !restartIds.includes(id));
+    check(missingAfterWorkerRestart.length === 0, 'T3.outbox.survivesWorkerRestart', 'outbox files survive worker restart while hub is still down', {before: withOutbox.length, after: entriesAfterRestart.length, missing: missingAfterWorkerRestart});
+
+    // Restart the hub on the exact same port with the exact same persistent
+    // ARENA_STORE/NODE_STATE_DIR. This is the realistic outage-recovery case.
+    hub2 = await startHub('t3-hub-restarted', {queueTarget: 16, port: hub.port, dir: hub.dir});
+
+    await waitFor('worker reconnects and flushes outbox', async () => {
+      const entries = outboxEntries(path.join(tempRoot, 't3-worker', 'outbox'));
+      return entries.length === 0 ? true : null;
+    }, {timeoutMs: 60000, intervalMs: 400});
+    check(true, 'T3.flush.emptyOutbox', 'worker reconnects, enters flush path, and empties outbox', {flushed: beforeIds.length});
+    const settledAfter = readJson(hub.settledFile);
+    const expectedFlushIds = [...new Set([...beforeIds, ...restartIds])];
+    const missing = expectedFlushIds.filter((id) => !settledAfter[id]);
+    check(missing.length === 0, 'T3.flush.settled', 'every spooled taskId is now in settled.json', {missing, uploaded: expectedFlushIds.length});
+
+    let duplicateProbe = null;
+    const identity = readJson(path.join(tempRoot, 't3-worker', '.node-state.json'));
+    const first = beforeIds[0];
+    const payload = {...payloadCopies.get(first), nodeId: identity.nodeId, token: identity.token};
+    const dup = await postJson(hub.base + '/api/nodes/result', payload, {timeoutMs: 20000});
+    duplicateProbe = {status: dup.status, body: dup.json};
+    check(dup.status === 200 && dup.json && dup.json.duplicate === true, 'T3.flush.idempotentDuplicate', 'replaying an already flushed payload returns duplicate:true', duplicateProbe);
+    const batchDup = await postJson(hub.base + '/api/nodes/results/batch', {nodeId: identity.nodeId, token: identity.token, items: [payloadCopies.get(first)]}, {timeoutMs: 20000});
+    const batchRow = batchDup.json && Array.isArray(batchDup.json.results) ? batchDup.json.results[0] : null;
+    out.batchDuplicateProbe = {status: batchDup.status, row: batchRow};
+    check(batchDup.status === 200 && batchRow && batchRow.duplicate === true, 'T3.batch.duplicateRow', 'results/batch returns per-row duplicate:true for an already settled taskMeta payload', out.batchDuplicateProbe);
+    const ov = await overview(hub);
+    out.recentAfterFlush = (ov.recent || []).filter((x) => beforeIds.includes(x.taskId)).map((x) => ({taskId: x.taskId, track: x.track, matchId: x.matchId}));
+    check(out.recentAfterFlush.length > 0, 'T3.flush.leaderboardVisible', 'flushed matches are visible in hub recent-settlement overview', out.recentAfterFlush);
+    out.duplicateProbe = duplicateProbe;
+    out.hubRestartLog = hub2.proc.logs();
+  } finally {
+    await stopWorker(worker, true);
+    await stopWorker(worker2, true);
+    out.workerLog = worker && worker.proc.logs();
+    out.workerRestartLog = worker2 && worker2.proc.logs();
+    out.hubLog = hub.proc.logs();
+    await stopHub(hub2);
+    await stopHub(hub);
+  }
+  return out;
+}
+
+async function T4() {
+  const hub = await startHub('t4-hub', {queueTarget: 6});
+  const out = {};
+  let worker = null;
+  try {
+    await configureScheduler(hub, {targetQueue: 6, enabledTracks: TRACKS, pumpNow: true});
+    worker = await startWorker('t4-worker', hub, 't4-worker', {concurrency: 1});
+    await waitWorkerOnline(worker);
+    const controlProbe = await postJson(worker.api + '/api/control', {action: 'pause'});
+    out.localControlProbe = {status: controlProbe.status, body: controlProbe.json || controlProbe.text.slice(0, 120)};
+    check(controlProbe.status === 200 && controlProbe.json && controlProbe.json.ok === true, 'T4.localControl.endpoint', 'worker exposes a working POST /api/control local control endpoint', out.localControlProbe);
+    await postJson(worker.api + '/api/control', {action: 'resume'});
+
+    const ov0 = await overview(hub);
+    const node = (ov0.nodes || []).find((n) => n.name === 't4-worker');
+    assertOrThrow(node, 'worker node missing from overview');
+    const nodeId = node.id;
+    out.nodeId = nodeId;
+
+    await postJson(hub.base + '/api/nodes/control', {nodeId, action: 'pause'});
+    let st = await waitFor('hub pause reaches worker', async () => {
+      const x = await workerState(worker);
+      return x.control && x.control.remote && x.control.remote.desiredState === 'paused' ? x : null;
+    }, {timeoutMs: 10000, intervalMs: 200});
+    check(st.acceptingWork === false, 'T4.hub.pause', 'hub pause stops worker accepting work', {state: st.state, remote: st.control.remote, acceptingWork: st.acceptingWork});
+
+    await postJson(hub.base + '/api/nodes/control', {nodeId, action: 'resume'});
+    st = await waitFor('hub resume reaches worker', async () => {
+      const x = await workerState(worker);
+      return x.control && x.control.remote && x.control.remote.desiredState === 'running' ? x : null;
+    }, {timeoutMs: 10000, intervalMs: 200});
+    check(st.acceptingWork === true, 'T4.hub.resume', 'hub resume restores worker accepting work when local state is running', {state: st.state, acceptingWork: st.acceptingWork});
+
+    await postJson(hub.base + '/api/nodes/control', {nodeId, action: 'drain'});
+    st = await waitFor('hub drain reaches worker', async () => {
+      const x = await workerState(worker);
+      return x.control && x.control.remote && x.control.remote.desiredState === 'draining' ? x : null;
+    }, {timeoutMs: 10000, intervalMs: 200});
+    check(st.acceptingWork === false && st.state === 'DRAINING', 'T4.hub.drain', 'hub drain stops new leases but leaves inflight work to finish', {state: st.state, remote: st.control.remote, acceptingWork: st.acceptingWork});
+
+    await postJson(hub.base + '/api/nodes/control', {nodeId, action: 'resume'});
+    await waitFor('hub resume after drain', async () => {
+      const x = await workerState(worker);
+      return x.control && x.control.remote && x.control.remote.desiredState === 'running' ? x : null;
+    }, {timeoutMs: 10000, intervalMs: 200});
+
+    await postJson(hub.base + '/api/nodes/control', {nodeId, action: 'setConfig', concurrencyOverride: 0});
+    st = await waitFor('concurrencyOverride 0 reaches worker', async () => {
+      const x = await workerState(worker);
+      return x.control && x.control.remote && x.control.remote.concurrencyOverride === 0 ? x : null;
+    }, {timeoutMs: 10000, intervalMs: 200});
+    check(st.pool && st.pool.desiredConcurrency === 0, 'T4.setConfig.concurrency0', 'hub concurrencyOverride=0 clamps worker pool to zero', {desired: st.pool && st.pool.desiredConcurrency, remote: st.control.remote});
+
+    await postJson(hub.base + '/api/nodes/control', {nodeId, action: 'setConfig', concurrencyOverride: null, tracksOverride: ['duel-standard']});
+    st = await waitFor('tracksOverride reaches worker', async () => {
+      const x = await workerState(worker);
+      return x.enabledTracks && x.enabledTracks.length === 1 && x.enabledTracks[0] === 'duel-standard' ? x : null;
+    }, {timeoutMs: 10000, intervalMs: 200});
+    check(true, 'T4.setConfig.tracksOne', 'hub tracksOverride can narrow worker to duel-standard', {enabledTracks: st.enabledTracks});
+
+    await postJson(hub.base + '/api/nodes/control', {nodeId, action: 'setConfig', tracksOverride: []});
+    st = await waitFor('empty tracksOverride reaches worker', async () => {
+      const x = await workerState(worker);
+      return x.control && x.control.remote && Array.isArray(x.control.remote.tracksOverride) && x.control.remote.tracksOverride.length === 0 ? x : null;
+    }, {timeoutMs: 10000, intervalMs: 200});
+    check(st.enabledTracks.length === 0, 'T4.setConfig.tracksEmpty', 'empty tracksOverride disables all tracks instead of re-enabling every track', {enabledTracks: st.enabledTracks, remote: st.control.remote});
+
+    await postJson(hub.base + '/api/nodes/control', {nodeId, action: 'setConfig', tracksOverride: null});
+    await postJson(worker.api + '/api/pause', {paused: true});
+    await postJson(hub.base + '/api/nodes/control', {nodeId, action: 'resume'});
+    await sleep(3600);
+    st = await workerState(worker);
+    check(st.localState === 'paused' && st.acceptingWork === false, 'T4.localPause.precedence', 'hub resume does not override local PAUSED', {localState: st.localState, acceptingWork: st.acceptingWork, remote: st.control.remote});
+
+    await postJson(worker.api + '/api/resume', {});
+    await postJson(worker.api + '/api/stop', {active: true});
+    await postJson(hub.base + '/api/nodes/control', {nodeId, action: 'resume'});
+    await sleep(3600);
+    st = await workerState(worker);
+    check(st.localState === 'stopped' && st.acceptingWork === false, 'T4.localStop.precedence', 'hub resume does not override local STOPPED', {localState: st.localState, acceptingWork: st.acceptingWork, remote: st.control.remote});
+    await postJson(worker.api + '/api/stop', {active: false});
+
+    const rm = await postJson(hub.base + '/api/nodes/control', {nodeId, action: 'remove'});
+    check(rm.status === 200 && rm.json && rm.json.ok && rm.json.removed === true, 'T4.remove.api', 'hub remove endpoint removes node registration', {status: rm.status, body: rm.json && {removed: rm.json.removed}});
+    await sleep(4200);
+    const ovAfterRemove = await overview(hub);
+    const rejoined = (ovAfterRemove.nodes || []).find((n) => n.name === 't4-worker');
+    out.rejoinAfterRemove = rejoined ? {id: rejoined.id, status: rejoined.status} : null;
+    check(!rejoined, 'T4.remove.staysRemoved', 'a live worker does not silently rejoin after explicit hub remove', out.rejoinAfterRemove);
+    st = await waitFor('revoked tombstone reaches worker', async () => {
+      const x = await workerState(worker).catch(() => null);
+      return x && x.control && x.control.revoked === true ? x : null;
+    }, {timeoutMs: 10000, intervalMs: 250});
+    check(st.state === 'STOPPED' && st.acceptingWork === false, 'T4.remove.workerStopped', 'revoked worker enters STOPPED and stops automatic rejoin', {state: st.state, localState: st.localState, revoked: st.control.revoked});
+    await postJson(worker.api + '/api/control', {action: 'reconnect'});
+    const rejoinedIntentional = await waitFor('manual reconnect joins with a fresh identity', async () => {
+      const ov = await overview(hub);
+      const n = (ov.nodes || []).find((x) => x.name === 't4-worker');
+      return n && n.id !== nodeId ? n : null;
+    }, {timeoutMs: 12000, intervalMs: 300});
+    check(Boolean(rejoinedIntentional), 'T4.remove.manualReconnectNewIdentity', 'manual local reconnect clears revoked identity and intentionally rejoins with a fresh nodeId', {oldNodeId: nodeId, newNodeId: rejoinedIntentional.id});
+  } finally {
+    await stopWorker(worker, true);
+    out.workerLog = worker && worker.proc.logs();
+    out.hubLog = hub.proc.logs();
+    await stopHub(hub);
+  }
+  return out;
+}
+
+async function T5() {
+  const hub = await startHub('t5-hub', {queueTarget: 24});
+  const out = {};
+  const workers = [];
+  try {
+    await configureScheduler(hub, {targetQueue: 24, enabledTracks: TRACKS, pumpNow: true});
+    const zips = [
+      {zip: path.join(ROOT, 'artifacts', 'CricketNode_Portable.zip'), label: 'portable'},
+      {zip: path.join(ROOT, 'artifacts', 'fleet', 'CricketNode_i7-12500h.zip'), label: 'i7'},
+    ];
+    for (const row of zips) {
+      row.dir = path.join(tempRoot, 'zip-' + row.label);
+      await extractZip(row.zip, row.dir);
+      const cfgFile = path.join(row.dir, 'config.json');
+      const cfg = readJson(cfgFile);
+      cfg.coordinator = hub.base;
+      cfg.secret = '';
+      cfg.resourceMode = 'fixed';
+      cfg.mode = 'fixed';
+      cfg.maxConcurrency = 2;
+      cfg.uiPort = 0;
+      writeJsonAtomic(cfgFile, cfg);
+      row.config = cfg;
+      const sh = fs.readFileSync(path.join(row.dir, 'start-headless.sh'));
+      row.startHeadlessCRLF = sh.includes(Buffer.from('\r\n'));
+      const ps1 = fs.readFileSync(path.join(row.dir, 'tray_launcher.ps1'));
+      row.ps1HasUtf8Bom = ps1.length >= 3 && ps1[0] === 0xef && ps1[1] === 0xbb && ps1[2] === 0xbf;
+      check(!row.startHeadlessCRLF, 'T5.' + row.label + '.linuxLineEndings', 'start-headless.sh inside portable ZIP uses LF, not CRLF', {crlf: row.startHeadlessCRLF});
+      check(row.ps1HasUtf8Bom, 'T5.' + row.label + '.ps1Bom', 'tray_launcher.ps1 inside portable ZIP has UTF-8 BOM for PowerShell 5.1 Chinese strings', {bom: row.ps1HasUtf8Bom});
+      const proc = new Proc('t5-' + row.label, process.execPath, [path.join(row.dir, 'agent.mjs'), '--headless', '--ui-port', '0'], {cwd: row.dir});
+      workers.push({...row, proc});
+    }
+
+    const ov = await waitFor('both unpacked portable workers register and complete work', async () => {
+      const cur = await overview(hub);
+      const portable = (cur.nodes || []).find((n) => n.name === 'portable-node');
+      const i7 = (cur.nodes || []).find((n) => n.name === 'i7-12500h-laptop');
+      return portable && i7 && (portable.tasksDone > 0 || portable.tasksFailed > 0) && (i7.tasksDone > 0 || i7.tasksFailed > 0) ? cur : null;
+    }, {timeoutMs: 90000, intervalMs: 500});
+    out.nodes = (ov.nodes || []).filter((n) => ['portable-node', 'i7-12500h-laptop'].includes(n.name)).map((n) => ({name: n.name, tasksDone: n.tasksDone, tasksFailed: n.tasksFailed, status: n.status}));
+    for (const row of workers) {
+      const logs = row.proc.logs();
+      row.logTail = logs;
+      const missingFile = /Cannot find module|ENOENT|Missing agent|engines-manifest|无法找到|系统找不到/i.test(logs.stdout + '\n' + logs.stderr);
+      check(!missingFile, 'T5.' + row.label + '.noMissingFiles', row.label + ' unpacked ZIP runs headless without missing-file/parent-import errors', {exit: logs.exit, stderr: logs.stderr.slice(-500)});
+    }
+    const doneCount = out.nodes.reduce((n, x) => n + (x.tasksDone || 0), 0);
+    check(doneCount >= 2, 'T5.realMatchesUpload', 'both out-of-repo portable nodes execute and upload real matches', out.nodes);
+  } finally {
+    for (const w of workers) await w.proc.stop({force: true}).catch(() => {});
+    out.workerZips = workers.map((w) => ({label: w.label, dir: w.dir, logTail: w.proc.logs()}));
+    out.hubLog = hub.proc.logs();
+    await stopHub(hub);
+  }
+  return out;
+}
+
+async function main() {
+  console.log('cricket distributed-nodes torture test');
+  console.log('tempRoot=' + tempRoot);
+  if (selected('T1')) await runTest('T1', T1);
+  if (selected('T2')) await runTest('T2', T2);
+  if (selected('T3')) await runTest('T3', T3);
+  if (selected('T4')) await runTest('T4', T4);
+  if (selected('T5')) await runTest('T5', T5);
+
+  evidence.finishedAt = nowIso();
+  evidence.passCount = checks.filter((x) => x.ok).length;
+  evidence.failCount = failures.length;
+  evidence.failures = failures.map((x) => ({id: x.id, message: x.message, details: x.details}));
+  evidence.checks = checks;
+  console.log('\n=== TORTURE SUMMARY ===');
+  console.log(JSON.stringify({pass: evidence.passCount, fail: evidence.failCount, failures: evidence.failures, tests: Object.fromEntries(Object.entries(evidence.tests).map(([k, v]) => [k, {ok: v.ok, elapsedMs: v.elapsedMs, error: v.error}]))}, null, 2));
+  await cleanup();
+  process.exitCode = failures.length ? 1 : 0;
+}
+main().catch(async (error) => {
+  console.error('fatal test harness error:', error && error.stack || error);
+  await cleanup();
+  process.exitCode = 2;
+});

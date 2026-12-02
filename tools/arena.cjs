@@ -47,6 +47,7 @@ const mountStateApi = require('./state-api.cjs');
 const ffaArena = require('./ffa-arena.cjs');
 const nodesApi = require('./nodes.cjs');
 const gamesApi = require('./games-api.cjs');
+const {writeFileAtomicSync} = require('./atomic-file.cjs');
 
 const ROOT = path.join(__dirname, '..');
 const WEB = path.join(ROOT, 'web');
@@ -964,14 +965,18 @@ class ArenaStore {
         this.pruneFrames(4, 10);
         text = JSON.stringify(this[key]);
       }
-      fs.writeFileSync(this.file(name), text, 'utf8');
+      writeFileAtomicSync(this.file(name), text);
       return;
     }
-    fs.writeFileSync(this.file(name), JSON.stringify(this[key], null, 2) + '\n', 'utf8');
+    writeFileAtomicSync(this.file(name), JSON.stringify(this[key], null, 2) + '\n');
+  }
+
+  matchIdFor(match) {
+    return sha256(JSON.stringify([match.rules, match.seed, match.seats, match.frames.length])).slice(0, 16);
   }
 
   addMatch(match, {rated = true} = {}) {
-    const id = sha256(JSON.stringify([match.rules, match.seed, match.seats, match.frames.length])).slice(0, 16);
+    const id = this.matchIdFor(match);
     if (this.matches.some((m) => m.id === id)) return id;
     // Keep the last 16 generals matches and 20 tank matches in full; older ones
     // keep only the summary so matches.json stays compact and fast to save.
