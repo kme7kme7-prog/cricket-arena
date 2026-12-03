@@ -704,7 +704,15 @@ async function T2() {
     await stopWorker(wa, true);
     wa = null;
 
-    const st0 = hubState(hub);
+    // 中心持久化现在是 800ms 上限的合并写。硬杀 worker 不等于硬杀 hub，
+    // 所以租约本身仍在 hub 内存里；这里等它落到测试正在手术的 state.json，
+    // 而不是把异步持久化误当成租约丢失。
+    const st0 = await waitFor('hard-killed worker lease reaches hub state.json', async () => {
+      let st = null;
+      try { st = hubState(hub); } catch { return null; }
+      const row = st && Array.isArray(st.tasks) ? st.tasks.find((t) => t.id === active.taskId) : null;
+      return row && row.status === 'leased' ? st : null;
+    }, {timeoutMs: 3000, intervalMs: 25});
     const victim = st0.tasks.find((t) => t.id === active.taskId);
     const victimBrief = victim && {id: victim.id, track: victim.track, status: victim.status, attempts: victim.attempts, leasedTo: victim.leasedTo, error: victim.error || null};
     assertOrThrow(victim && victim.status === 'leased', 'victim task did not remain leased after hard kill: ' + safeJson(victimBrief));
@@ -1196,6 +1204,91 @@ async function T8() {
   return out;
 }
 
+
+async function T9() {
+  const dir = path.join(tempRoot, 't9-hub');
+  const nodeStateDir = path.join(dir, 'nodes-state');
+  fs.mkdirSync(nodeStateDir, {recursive: true});
+  const stateFile = path.join(nodeStateDir, 'state.json');
+  const heavyCode = 'x'.repeat(48 * 1024);
+  const tasks = [];
+  for (let i = 0; i < 60; i++) {
+    const seatIds = ['regression-a-' + i, 'regression-b-' + i];
+    const hashes = seatIds.map((x, j) => (String(i * 2 + j + 1).padStart(64, '0')).slice(-64));
+    const sources = seatIds.map((id, j) => ({id, name: id, api: 'native', sha256: hashes[j], bytes: heavyCode.length, code: heavyCode}));
+    tasks.push({
+      id: 't9-heavy-' + i,
+      track: 'duel-standard', game: 'generals', mode: 'standard', seed: 20000 + i,
+      maxTurns: 1200, seatIds, seatNames: seatIds, sourceHashes: hashes, anchorId: seatIds[0], rotation: 0,
+      sources,
+      status: 'done', attempts: 1, createdAt: Date.now() - 600000 + i, leasedAt: Date.now() - 590000 + i,
+      finishedAt: Date.now() - 580000 + i, nodeId: 'n-t9', matchId: 't9match' + String(i).padStart(8, '0'),
+      result: {result: 'regression fixture', turns: 10, elapsedMs: 1}, leasedTo: null, leaseUntil: null,
+    });
+  }
+  writeJsonAtomic(stateFile, {
+    version: 2, nodes: {}, tasks, results: {}, revoked: {},
+    scheduler: {enabled: true, targetQueue: 0},
+    counter: {seq: tasks.length, track: 0, duelSeed: 0, ffaSeed: 0, duelPair: {}, ffaRotation: 0, seeds: {}, rotations: {}, pairFlip: {}},
+  });
+  const originalBytes = fs.statSync(stateFile).size;
+
+  const hub = await startHub('t9-hub', {queueTarget: 0, dir});
+  const out = {originalBytes};
+  try {
+    const slimRaw = await waitFor('migrated state.json is rewritten without sources', async () => {
+      if (!fs.existsSync(stateFile)) return null;
+      const raw = fs.readFileSync(stateFile, 'utf8');
+      return raw.includes('"sources":') ? null : raw;
+    }, {timeoutMs: 8000, intervalMs: 100});
+    const slimBytes = Buffer.byteLength(slimRaw, 'utf8');
+    const parsed = JSON.parse(slimRaw);
+    out.slim = {
+      bytes: slimBytes,
+      tasks: Array.isArray(parsed.tasks) ? parsed.tasks.length : -1,
+      explicitSourceFields: (parsed.tasks || []).filter((t) => Object.prototype.hasOwnProperty.call(t, 'sources')).length,
+      reductionX: Math.round((originalBytes / Math.max(1, slimBytes)) * 10) / 10,
+    };
+    check(out.slim.tasks === 60 && out.slim.explicitSourceFields === 0, 'T9.state.noSources', '60 settled legacy tasks migrate with zero persisted sources fields', out.slim);
+    check(slimBytes < 200 * 1024, 'T9.state.under200k', 'state.json with 60 settled tasks stays below 200 KiB', out.slim);
+    check(!slimRaw.includes('\n  "tasks"'), 'T9.state.compactJson', 'state.json is compact JSON rather than pretty-printed', {bytes: slimBytes});
+
+    const zr = await fetch(hub.base + '/_cluster/download/CricketNode_i7-12700h.zip');
+    const zip = Buffer.from(await zr.arrayBuffer());
+    out.zip = {status: zr.status, bytes: zip.length, magic: zip.subarray(0, 4).toString('hex'), contentType: zr.headers.get('content-type')};
+    check(zr.status === 200 && zip.length > 100000 && zip.subarray(0, 4).equals(Buffer.from([0x50, 0x4b, 0x03, 0x04])), 'T9.download.zipBytes', 'fleet ZIP endpoint streams valid ZIP bytes', out.zip);
+
+    const pr = await fetch(hub.base + '/_cluster/update.ps1?preset=i7-12700h');
+    const script = await pr.text();
+    out.updater = {
+      status: pr.status,
+      bytes: Buffer.byteLength(script, 'utf8'),
+      hasOrigin: script.includes('http://127.0.0.1:' + hub.port),
+      hasProxyBypass: script.includes('$request.Proxy = $null'),
+      hasShutdown: script.includes('127.0.0.1:18810/api/shutdown') && script.includes('tray_launcher'),
+      hasKeepConfig: script.includes('param([switch]$KeepConfig)') && script.includes('if ($KeepConfig -and $oldConfigBackup)'),
+      preservesOutbox: script.includes('outbox') && script.includes('.node-state.json'),
+      startsUi: script.includes('start_node_ui.bat'),
+    };
+    check(pr.status === 200 && out.updater.hasOrigin && out.updater.hasProxyBypass && out.updater.hasShutdown && out.updater.hasKeepConfig && out.updater.preservesOutbox && out.updater.startsUi, 'T9.updater.content', 'PowerShell updater is host-aware, proxy-safe, shutdown-aware, config-aware, state-preserving, and self-starting', out.updater);
+    if (process.platform === 'win32') {
+      const psFile = path.join(tempRoot, 't9-update.ps1');
+      fs.writeFileSync(psFile, script, 'utf8');
+      const quoted = psFile.replace(/'/g, "''");
+      const command = "$errs=$null; [void][System.Management.Automation.PSParser]::Tokenize([System.IO.File]::ReadAllText('" + quoted + "'), [ref]$errs); if ($errs.Count) { exit 1 }";
+      let parseOk = false;
+      let parseError = '';
+      try { await execFileP('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', command], {timeout: 10000}); parseOk = true; }
+      catch (error) { parseError = String((error && error.message) || error).slice(0, 500); }
+      check(parseOk, 'T9.updater.parse', 'PowerShell parser accepts updater script with zero syntax errors', {parseError});
+    }
+  } finally {
+    out.hubLog = hub.proc.logs();
+    await stopHub(hub);
+  }
+  return out;
+}
+
 async function main() {
   console.log('cricket distributed-nodes torture test');
   console.log('tempRoot=' + tempRoot);
@@ -1208,6 +1301,7 @@ async function main() {
   if (selected('T6')) await runTest('T6', T6);
   if (selected('T7')) await runTest('T7', T7);
   if (selected('T8')) await runTest('T8', T8);
+  if (selected('T9')) await runTest('T9', T9);
 
   evidence.finishedAt = nowIso();
   evidence.passCount = checks.filter((x) => x.ok).length;

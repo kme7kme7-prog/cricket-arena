@@ -55,7 +55,11 @@ const LEASE_MS = 180000; // 一个任务被领走后 3 分钟内必须回报，�
 const MAX_LEASE_TOTAL_MS = 2 * 60 * 60 * 1000;
 const MAX_ATTEMPTS = 3; // 同一任务最多被领走三次，之后判 failed
 const DEFAULT_TARGET_QUEUE = Number(process.env.NODE_QUEUE_TARGET || 32); // 预排多少任务
-const MAX_TASKS = 1200; // 状态文件里的任务上限
+const MAX_TASKS = 1200; // 内存里的任务上限
+// state.json 只保留最近一段已结算任务用于总览/对账；完整对局事实在 matches.json
+// 与 settled.json。480 条足以覆盖近期排单上下文，且能把 1,200 条满帽状态下的
+// 磁盘任务表压到半 MB 以下。queued/leased 永不因为这条上限被丢掉。
+const MAX_PERSISTED_TASKS = 480;
 const MAX_RESULT_BYTES = 24 << 20;
 const MAX_BATCH_BYTES = 32 << 20;
 const MAX_SETTLED = 50000;
@@ -176,14 +180,43 @@ function ensureScheduler(state) {
   return state.scheduler;
 }
 
+const TASK_PERSIST_FIELDS = [
+  'id', 'track', 'game', 'mode', 'seed', 'maxTurns', 'rounds', 'seatIds', 'seatNames',
+  'sourceHashes', 'anchorId', 'rotation', 'status', 'attempts', 'createdAt', 'leasedTo',
+  'leaseUntil', 'leasedAt', 'finishedAt', 'nodeId', 'matchId', 'result', 'error',
+];
+
+// state.json 只保留派单/对账所需的轻量元数据。bot 源码只在派发瞬间从当前赛季
+// 名单水合，绝不进持久化任务表；否则 1,200 个任务会把 state.json 放大到近百 MB。
 function migrateTask(task) {
   if (!task || typeof task !== 'object') return task;
-  task.track = canonicalTrack(task.track || task.mode) || task.track || task.mode;
-  if (!task.seatNames && Array.isArray(task.sources)) {
-    task.seatNames = task.sources.map((s) => s.name || s.id);
+  const meta = task.taskMeta && typeof task.taskMeta === 'object' ? task.taskMeta : {};
+  const sources = Array.isArray(task.sources) ? task.sources : [];
+  const seatIds = Array.isArray(task.seatIds) && task.seatIds.length
+    ? task.seatIds.map((x) => String(x))
+    : Array.isArray(meta.seats) && meta.seats.length
+      ? meta.seats.map((x) => String(x))
+      : sources.map((s) => s && s.id).filter(Boolean).map((x) => String(x));
+  const seatNames = Array.isArray(task.seatNames) && task.seatNames.length
+    ? task.seatNames.map((x) => String(x))
+    : Array.isArray(meta.seatNames) && meta.seatNames.length
+      ? meta.seatNames.map((x) => String(x))
+      : sources.map((s) => s && (s.name || s.id)).filter(Boolean).map((x) => String(x));
+  const sourceHashes = Array.isArray(task.sourceHashes) && task.sourceHashes.length
+    ? task.sourceHashes.map((x) => String(x))
+    : Array.isArray(meta.sourceHashes) && meta.sourceHashes.length
+      ? meta.sourceHashes.map((x) => String(x))
+      : sources.map((s) => s && s.sha256).filter(Boolean).map((x) => String(x));
+
+  const slim = {};
+  for (const key of TASK_PERSIST_FIELDS) {
+    if (task[key] !== undefined) slim[key] = task[key];
   }
-  if (!task.taskMeta) task.taskMeta = makeTaskMeta(task);
-  return task;
+  slim.track = canonicalTrack(task.track || task.mode) || task.track || task.mode;
+  if (seatIds.length) slim.seatIds = seatIds;
+  if (seatNames.length) slim.seatNames = seatNames;
+  if (sourceHashes.length) slim.sourceHashes = sourceHashes;
+  return slim;
 }
 
 function migrateLegacyResults(state) {
@@ -200,6 +233,8 @@ function migrateLegacyResults(state) {
   return true;
 }
 
+// 导出给测试与工具的是“立即从磁盘重读”的语义。服务请求路径不调用它，
+// 而走下面的共享内存缓存；这样 NODE_STATE_DIR 隔离与外部测试手术都不受影响。
 function loadState() {
   fs.mkdirSync(STATE_DIR, {recursive: true});
   if (!fs.existsSync(STATE_FILE)) return emptyState();
@@ -236,6 +271,28 @@ function loadState() {
   }
 }
 
+function tasksForPersistence(state) {
+  const tasks = Array.isArray(state.tasks) ? state.tasks : [];
+  if (tasks.length <= MAX_PERSISTED_TASKS) return tasks;
+  const active = tasks.filter((t) => t && (t.status === 'queued' || t.status === 'leased'));
+  const finished = tasks.filter((t) => t && t.status !== 'queued' && t.status !== 'leased');
+  const keepFinished = Math.max(0, MAX_PERSISTED_TASKS - active.length);
+  const keep = new Set([...finished.slice(Math.max(0, finished.length - keepFinished)), ...active]);
+  return tasks.filter((task) => keep.has(task));
+}
+
+function serializableState(state) {
+  return {
+    version: 2,
+    nodes: state.nodes && typeof state.nodes === 'object' ? state.nodes : {},
+    tasks: tasksForPersistence(state).map(migrateTask),
+    results: {},
+    revoked: state.revoked && typeof state.revoked === 'object' && !Array.isArray(state.revoked) ? state.revoked : {},
+    scheduler: ensureScheduler(state),
+    counter: state.counter || emptyState().counter,
+  };
+}
+
 function saveState(state) {
   // 任务表封顶：先丢最老的已结算任务，未结算的一个都不丢。
   if (state.tasks.length > MAX_TASKS) {
@@ -244,9 +301,11 @@ function saveState(state) {
     const keep = Math.max(0, MAX_TASKS - pending.length);
     state.tasks = [...settled.slice(Math.max(0, settled.length - keep)), ...pending];
   }
-  const body = JSON.stringify(state, null, 2) + '\n';
+  const written = serializableState(state);
+  const body = JSON.stringify(written) + '\n';
   fs.mkdirSync(STATE_DIR, {recursive: true});
   writeFileAtomicSync(STATE_FILE, body);
+  return written;
 }
 
 function loadSettled() {
@@ -272,8 +331,276 @@ function saveSettled(settled) {
   const out = {};
   for (const [taskId, row] of entries) out[taskId] = row;
   fs.mkdirSync(STATE_DIR, {recursive: true});
-  writeFileAtomicSync(SETTLED_FILE, JSON.stringify(out, null, 2) + '\n');
+  writeFileAtomicSync(SETTLED_FILE, JSON.stringify(out) + '\n');
+  return out;
 }
+
+// ---------------------------------------------------------------- shared persistence
+
+// 热点请求只改内存。落盘由 800ms 上限的合并定时器做：首轮变更在几毫秒后先落
+// 一次（避免崩溃窗口），同一窗口内的后续变更合并到下一次写。写文件仍在定时器
+// 里做原子 rename，HTTP 请求路径不再同步 parse/stringify 近百 MB JSON。
+const STATE_SAVE_DEBOUNCE_MS = 800;
+const STATE_SAVE_FIRST_DELAY_MS = 10;
+
+function fileSignature(file) {
+  try {
+    const st = fs.statSync(file);
+    return {mtimeMs: st.mtimeMs, size: st.size};
+  } catch {
+    return null;
+  }
+}
+
+function sameFileSignature(a, b) {
+  if (a === undefined || b === undefined) return false;
+  if (a === null || b === null) return a === b;
+  return a.mtimeMs === b.mtimeMs && a.size === b.size;
+}
+
+function clonePersistenceData(value) {
+  return value === undefined ? undefined : JSON.parse(JSON.stringify(value));
+}
+
+function stableJson(value) {
+  if (Array.isArray(value)) return '[' + value.map(stableJson).join(',') + ']';
+  if (value && typeof value === 'object') {
+    return '{' + Object.keys(value).sort().map((key) => JSON.stringify(key) + ':' + stableJson(value[key])).join(',') + '}';
+  }
+  return JSON.stringify(value);
+}
+
+function sameJson(a, b) {
+  return stableJson(a) === stableJson(b);
+}
+
+function mergeConflictedTask(memoryTask, diskTask, baseTask) {
+  const out = {};
+  const keys = new Set([...Object.keys(memoryTask || {}), ...Object.keys(diskTask || {})]);
+  for (const key of keys) {
+    const mem = memoryTask ? memoryTask[key] : undefined;
+    const disk = diskTask ? diskTask[key] : undefined;
+    const base = baseTask ? baseTask[key] : undefined;
+    if (sameJson(mem, disk)) {
+      if (mem !== undefined) out[key] = mem;
+    } else if (sameJson(mem, base)) {
+      if (disk !== undefined) out[key] = disk;
+    } else if (sameJson(disk, base)) {
+      if (mem !== undefined) out[key] = mem;
+    } else if (key === 'leaseUntil' && Number.isFinite(mem) && Number.isFinite(disk)) {
+      // 测试会把 leaseUntil 手术到过去来强制 failover；心跳也可能同时续租。
+      // 取较早时间是最保守合并：不会让真实过期租约被续租更新永久掩盖。
+      out[key] = Math.min(mem, disk);
+    } else {
+      // 其它真正冲突时，内存里的实时执行事实（done/result/nodeId 等）优先。
+      if (mem !== undefined) out[key] = mem;
+    }
+  }
+  return out;
+}
+
+function mergeExternalTasks(memoryTasks, baseTasks, diskTasks) {
+  const baseById = new Map((baseTasks || []).filter((t) => t && t.id).map((t) => [t.id, t]));
+  const diskById = new Map((diskTasks || []).filter((t) => t && t.id).map((t) => [t.id, t]));
+  const memoryById = new Map((memoryTasks || []).filter((t) => t && t.id).map((t) => [t.id, t]));
+  const out = [];
+  for (const mem of memoryTasks || []) {
+    if (!mem || !mem.id) continue;
+    const base = baseById.get(mem.id) || null;
+    const disk = diskById.get(mem.id) || null;
+    if (!disk) {
+      // 外部删除只在内存还等于磁盘基线时生效；之后新租出/已结算/新生成的
+      // 任务不能因为测试基于稍旧文件做过滤而被误删。
+      if (base && sameJson(mem, base)) continue;
+      out.push(mem);
+      continue;
+    }
+    if (!base) {
+      out.push(mem);
+      continue;
+    }
+    const diskChanged = !sameJson(disk, base);
+    const memChanged = !sameJson(mem, base);
+    if (!diskChanged) out.push(mem);
+    else if (!memChanged) out.push(disk);
+    else out.push(mergeConflictedTask(mem, disk, base));
+  }
+  // 外部新增的条目接受；内存主动删除（base 有、memory 无）的条目不复活。
+  for (const disk of diskTasks || []) {
+    if (!disk || !disk.id || memoryById.has(disk.id) || baseById.has(disk.id)) continue;
+    out.push(disk);
+  }
+  return out;
+}
+
+// state.json 的外部手术（回归测试直接改 leaseUntil / 删除 queued）不能覆盖
+// 内存里尚未落盘的调度器、节点和执行事实。这里是按任务逐字段的三路合并。
+function mergeExternalState(memory, base, disk) {
+  const merged = {
+    ...disk,
+    nodes: memory.nodes && typeof memory.nodes === 'object' ? memory.nodes : disk.nodes,
+    scheduler: memory.scheduler || disk.scheduler,
+    counter: memory.counter || disk.counter,
+    revoked: memory.revoked || disk.revoked,
+    results: {},
+  };
+  merged.tasks = mergeExternalTasks(memory.tasks || [], base.tasks || [], disk.tasks || []);
+  return merged;
+}
+
+function makePersistenceCache(file, load, save, label, mergeExternal = null) {
+  return {file, load, save, label, mergeExternal, data: null, baseData: undefined, diskSig: undefined, dirty: false, timer: null, lastWriteAt: 0};
+}
+
+function schedulePersistenceSave(cache) {
+  if (!cache.data || cache.timer) return;
+  cache.dirty = true;
+  const elapsed = Date.now() - (cache.lastWriteAt || 0);
+  const delay = elapsed >= STATE_SAVE_DEBOUNCE_MS
+    ? STATE_SAVE_FIRST_DELAY_MS
+    : Math.max(STATE_SAVE_FIRST_DELAY_MS, STATE_SAVE_DEBOUNCE_MS - elapsed + 2);
+  cache.timer = setTimeout(() => persistPersistenceCache(cache), delay);
+  if (typeof cache.timer.unref === 'function') cache.timer.unref();
+}
+
+function refreshPersistenceCache(cache) {
+  if (!cache.data) {
+    cache.data = cache.load();
+    cache.baseData = clonePersistenceData(cache.data);
+    cache.diskSig = fileSignature(cache.file);
+    // 首次加载统一重写成紧凑、无 sources 的新格式；生产那份 95MB state.json
+    // 因此在下一次服务启动后几十毫秒内收缩，而不需要人工迁移。
+    cache.dirty = true;
+    schedulePersistenceSave(cache);
+    return cache.data;
+  }
+  const sig = fileSignature(cache.file);
+  if (!sameFileSignature(sig, cache.diskSig)) {
+    // 测试会直接手术 state.json（T2/T8）。stat 的代价固定且极小，远比每次
+    // JSON.parse 大状态便宜；检测到外部改写时采用磁盘版本并取消过期定时写。
+    if (cache.timer) {
+      clearTimeout(cache.timer);
+      cache.timer = null;
+    }
+    const diskData = cache.load();
+    cache.data = cache.dirty && cache.baseData && cache.mergeExternal
+      ? cache.mergeExternal(cache.data, cache.baseData, diskData)
+      : diskData;
+    cache.baseData = clonePersistenceData(diskData);
+    cache.diskSig = sig;
+    cache.dirty = true;
+    schedulePersistenceSave(cache);
+  }
+  return cache.data;
+}
+
+function persistPersistenceCache(cache) {
+  if (cache.timer) {
+    clearTimeout(cache.timer);
+    cache.timer = null;
+  }
+  if (!cache.data || !cache.dirty) return;
+  const sig = fileSignature(cache.file);
+  if (!sameFileSignature(sig, cache.diskSig)) {
+    // 外部写在定时器等待期间抢先进来：不让旧内存快照覆盖它。正常生产没有
+    // 这条路径；它主要为分布式回归测试里的显式 state.json 手术兜底。
+    try {
+      const diskData = cache.load();
+      cache.data = cache.dirty && cache.baseData && cache.mergeExternal
+        ? cache.mergeExternal(cache.data, cache.baseData, diskData)
+        : diskData;
+      cache.baseData = clonePersistenceData(diskData);
+      cache.diskSig = sig;
+      cache.dirty = true;
+    } catch (error) {
+      console.error('[nodes] ' + cache.label + ' 外部版本读取失败：' + String((error && error.message) || error));
+    }
+    schedulePersistenceSave(cache);
+    return;
+  }
+  try {
+    const written = cache.save(cache.data);
+    cache.baseData = clonePersistenceData(written || cache.data);
+    cache.diskSig = fileSignature(cache.file);
+    cache.dirty = false;
+    cache.lastWriteAt = Date.now();
+  } catch (error) {
+    console.error('[nodes] ' + cache.label + ' 写盘失败：' + String((error && error.message) || error));
+    cache.timer = setTimeout(() => persistPersistenceCache(cache), 1000);
+    if (typeof cache.timer.unref === 'function') cache.timer.unref();
+  }
+}
+
+function flushPersistenceCache(cache) {
+  for (let pass = 0; pass < 2; pass++) {
+    if (!cache.data || !cache.dirty) break;
+    persistPersistenceCache(cache);
+  }
+}
+
+const stateCache = makePersistenceCache(STATE_FILE, loadState, saveState, 'state.json', mergeExternalState);
+const settledCache = makePersistenceCache(SETTLED_FILE, loadSettled, saveSettled, 'settled.json');
+
+function sharedState() {
+  return refreshPersistenceCache(stateCache);
+}
+
+function sharedSettled() {
+  return refreshPersistenceCache(settledCache);
+}
+
+function scheduleSaveState() {
+  schedulePersistenceSave(stateCache);
+}
+
+function scheduleSaveSettled() {
+  schedulePersistenceSave(settledCache);
+}
+
+function flushAll() {
+  flushPersistenceCache(stateCache);
+  flushPersistenceCache(settledCache);
+}
+
+function resetPersistenceCaches() {
+  for (const cache of [stateCache, settledCache]) {
+    if (cache.timer) clearTimeout(cache.timer);
+    cache.timer = null;
+    cache.data = null;
+    cache.baseData = undefined;
+    cache.diskSig = undefined;
+    cache.dirty = false;
+    cache.lastWriteAt = 0;
+  }
+}
+
+// nodes.cjs 与 arena.cjs 共用同一个全局 shutdown flush 注册表。收到信号时
+// 先把所有注册过的内存状态原子写盘，再按常规码退出。
+function registerPersistenceFlusher(label, fn) {
+  const KEY = '__cricketArenaPersistenceFlushers';
+  let registry = globalThis[KEY];
+  if (!registry) {
+    registry = {fns: new Set(), installed: false};
+    globalThis[KEY] = registry;
+  }
+  registry.fns.add({label, fn});
+  if (!registry.installed) {
+    registry.installed = true;
+    const flush = () => {
+      for (const row of registry.fns) {
+        try { row.fn(); } catch (error) {
+          console.error('[persistence] ' + row.label + ' flush failed: ' + String((error && error.message) || error));
+        }
+      }
+    };
+    process.once('SIGINT', () => { flush(); process.exit(130); });
+    process.once('SIGTERM', () => { flush(); process.exit(143); });
+    process.on('beforeExit', flush);
+    process.on('exit', flush);
+  }
+}
+
+registerPersistenceFlusher('nodes', flushAll);
 
 // ---------------------------------------------------------------- helpers
 
@@ -549,13 +876,37 @@ function sourcesForTrack(track, deps) {
   return [];
 }
 
+// 热点路径共享 8 秒名单缓存。每个 source 本身很小（几十 KB 上限），但每个
+// 心跳都重新扫六条赛道、重读全部 bot 文件会把事件循环浪费在重复磁盘 IO 上。
+const TRACK_ROSTER_CACHE_MS = 8000;
+const trackRosterCache = new Map();
+
+function sourcesForTrackCached(track, deps, {fresh = false} = {}) {
+  const at = now();
+  const hit = trackRosterCache.get(track);
+  if (!fresh && hit && at - hit.at < TRACK_ROSTER_CACHE_MS) return hit.sources;
+  const sources = sourcesForTrack(track, deps);
+  trackRosterCache.set(track, {
+    at,
+    sources,
+    byId: new Map(sources.map((source) => [source.id, source])),
+  });
+  return sources;
+}
+
+function rosterByIdForTrack(track, deps, opts) {
+  sourcesForTrackCached(track, deps, opts);
+  const hit = trackRosterCache.get(track);
+  return hit ? hit.byId : new Map();
+}
+
 // 赛季名单更换后，旧名单留下的 queued 任务不能继续占队列。这里只清理尚未
 // 租出的 queued 任务；已经 leased 的真实计算让它自然完成或过期，避免半途
 // 抹掉节点正在跑的一局。
 function pruneStaleQueuedTasks(state, deps) {
   const active = new Map();
   const idsFor = (track) => {
-    if (!active.has(track)) active.set(track, new Set(sourcesForTrack(track, deps).map((s) => s.id)));
+    if (!active.has(track)) active.set(track, new Set(sourcesForTrackCached(track, deps).map((s) => s.id)));
     return active.get(track);
   };
   const before = state.tasks.length;
@@ -717,7 +1068,7 @@ function ratingRowsForTrack(track, matches, deps) {
 // queued/leased 也计入，否则同一次 pump 会反复挑同一对人。
 function trackStats(track, state, deps) {
   const def = TRACK_DEFS[track];
-  const sources = sourcesForTrack(track, deps);
+  const sources = sourcesForTrackCached(track, deps);
   const idByName = new Map(sources.map((s) => [s.name, s.id]));
   let matches = [];
   if (def.game === 'maze') {
@@ -959,6 +1310,9 @@ function nextSeed(track, state, seatIds, stats) {
 function makeTaskMeta(task) {
   const seats = Array.isArray(task.seatIds) ? task.seatIds : [];
   const sources = Array.isArray(task.sources) ? task.sources : [];
+  const sourceHashes = Array.isArray(task.sourceHashes) && task.sourceHashes.length === seats.length
+    ? task.sourceHashes
+    : sources.map((s) => s.sha256);
   return {
     taskId: task.id,
     track: task.track,
@@ -970,7 +1324,7 @@ function makeTaskMeta(task) {
     rotation: task.rotation || 0,
     seats,
     seatNames: Array.isArray(task.seatNames) && task.seatNames.length ? task.seatNames : sources.map((s) => s.name || s.id),
-    sourceHashes: sources.map((s) => s.sha256),
+    sourceHashes,
   };
 }
 
@@ -1027,14 +1381,13 @@ function makeTrackTask(track, state, deps) {
       seatIds,
       seatNames: order.map((x) => x.name || x.id),
       anchorId: lineup[0].id,
-      sources: order.map(cleanSource),
+      sourceHashes: order.map((x) => x.sha256),
       status: 'queued',
       attempts: 0,
       createdAt: now(),
       leaseUntil: null,
       leasedTo: null,
     };
-    task.taskMeta = makeTaskMeta(task);
     return task;
   }
   return null;
@@ -1302,7 +1655,10 @@ function recordMatch(store, task, result, nodeId) {
       fill('track', task.track);
       fill('mode', task.mode);
     }
-    if (touched) try { store.save('matches', 'matches.json'); } catch {}
+    if (touched) try {
+      if (typeof store.scheduleSave === 'function') store.scheduleSave('matches', 'matches.json');
+      else store.save('matches', 'matches.json');
+    } catch {}
   }
   return matchId;
 }
@@ -1346,10 +1702,7 @@ function processResultItem(state, settled, node, item, deps) {
     if (meta && !sameTaskMeta(meta, item.taskMeta)) return {ok: false, taskId, error: 'taskMeta 与原任务不一致'};
     if (!meta) meta = item.taskMeta;
   }
-  if (!meta && task) {
-    task.taskMeta = makeTaskMeta(task);
-    meta = task.taskMeta;
-  }
+  if (!meta && task) meta = makeTaskMeta(task);
   if (!meta) {
     return {ok: false, taskId, error: '中心没有该任务记录；离线补交必须随附完整 taskMeta'};
   }
@@ -1410,7 +1763,7 @@ function processResultItem(state, settled, node, item, deps) {
   }
   const row = {nodeId: node.id, matchId, track, at: now()};
   settled[taskId] = row;
-  saveSettled(settled);
+  scheduleSaveSettled();
   node.inflight = Math.max(0, (node.inflight || 0) - 1);
   node.tasksDone = (node.tasksDone || 0) + 1;
   node.lastResult = {taskId, matchId, track, at: now(), mode: def.mode};
@@ -1473,7 +1826,30 @@ function nodeAllowsTrack(node, track) {
   return supported.includes(track) && enabled.includes(track) && (!override || override.includes(track));
 }
 
-function taskPayload(task) {
+function hydrateTaskSources(task, deps) {
+  const seatIds = Array.isArray(task.seatIds) ? task.seatIds : [];
+  if (!seatIds.length) return null;
+  let byId = rosterByIdForTrack(task.track, deps);
+  if (seatIds.some((id) => !byId.has(id))) {
+    // 名单文件可能刚刚更换而 8 秒缓存还没到期；缺失时立刻强制刷新一次，
+    // 真缺失才按旧阵容任务清理。
+    byId = rosterByIdForTrack(task.track, deps, {fresh: true});
+  }
+  const sources = [];
+  for (const id of seatIds) {
+    const source = byId.get(id);
+    if (!source) return null;
+    sources.push(cleanSource(source));
+  }
+  return sources;
+}
+
+// state 里只存 seatIds/sourceHashes；源码只在真正租出这一拍水合进响应体。
+// 这样排队的 1,200 个任务不占 state.json，节点收到的执行载荷则保持不变。
+function taskPayload(task, deps) {
+  const sources = hydrateTaskSources(task, deps);
+  if (!sources) return null;
+  task.sourceHashes = sources.map((s) => s.sha256);
   return {
     taskId: task.id,
     track: task.track,
@@ -1486,8 +1862,8 @@ function taskPayload(task) {
     seats: task.seatIds,
     seatNames: task.seatNames,
     leaseMs: LEASE_MS,
-    sources: task.sources,
-    taskMeta: task.taskMeta || makeTaskMeta(task),
+    sources,
+    taskMeta: makeTaskMeta(task),
   };
 }
 
@@ -1514,7 +1890,7 @@ function schedulerPublic(state) {
 }
 
 function buildOverview(state, deps, req) {
-  const settled = loadSettled();
+  const settled = sharedSettled();
   const nodes = Object.values(state.nodes).map(publicNode).sort((a, b) => String(a.name).localeCompare(String(b.name)));
   const count = (status) => state.tasks.filter((t) => t.status === status).length;
   const tracks = {};
@@ -1662,20 +2038,21 @@ function mountNodesApi(deps) {
   if (!p.startsWith('/api/nodes')) return false;
   const method = (req && req.method) || 'GET';
 
-  let state = loadState();
+  let state = sharedState();
   let dirty = sweep(state);
-  // POST 处理器都要先 await 请求体。请求体读完立刻重新加载状态，之后不再
-  // await：这样每个写操作在 JS 事件循环里都是一段完整临界区。否则两个节点
-  // 同时心跳时会各自拿着请求进入前的旧 state 副本，互相覆盖租约。
+  // POST 处理器都要先 await 请求体。请求体读完后重新触碰共享缓存（只做
+  // stat，不再 parse 大 JSON）；之后不再 await，因此每个写操作在 JS 事件
+  // 循环里仍是一段完整临界区，不可能互相覆盖租约。
   const reloadState = () => {
-    state = loadState();
+    state = sharedState();
     dirty = sweep(state);
   };
+  const persistState = () => {
+    scheduleSaveState();
+    dirty = false;
+  };
   const flush = () => {
-    if (dirty) {
-      saveState(state);
-      dirty = false;
-    }
+    if (dirty) persistState();
   };
   const pumpNow = () => {
     const added = pump(state, deps);
@@ -1721,7 +2098,7 @@ function mountNodesApi(deps) {
         known.reconnects = (known.reconnects || 0) + 1;
         dirty = true;
         pumpNow();
-        saveState(state);
+        persistState();
         json(res, 200, {
           ok: true,
           nodeId: known.id,
@@ -1757,7 +2134,7 @@ function mountNodesApi(deps) {
       };
       applyTelemetry(state.nodes[nodeId], body);
       pumpNow();
-      saveState(state);
+      persistState();
       json(res, 200, {
         ok: true,
         nodeId,
@@ -1811,7 +2188,11 @@ function mountNodesApi(deps) {
       }
       dirty = true;
       const added = body.pumpNow ? pumpNow() : 0;
-      saveState(state);
+      persistState();
+      // 调度器/清队列是低频管理操作；调用方（包括回归测试）会在响应后立刻
+      // 读取或手术 state.json。这里同步补齐本次写，热点 heartbeat/result 仍然
+      // 只走合并落盘，不在请求里 stringify。
+      flushPersistenceCache(stateCache);
       json(res, 200, {
         ok: true,
         scheduler: schedulerPublic(state),
@@ -1869,7 +2250,7 @@ function mountNodesApi(deps) {
         throw Object.assign(new Error('未知控制动作：' + action), {status: 400});
       }
       dirty = true;
-      saveState(state);
+      persistState();
       json(res, 200, {ok: true, removed, node: removed ? null : publicNode(node), control: removed ? null : controlOf(node, state)});
     })().catch((error) => {
       if (!res.headersSent) sendError(res, error, json);
@@ -1974,18 +2355,28 @@ function mountNodesApi(deps) {
       if (!blockReason) {
         const queued = state.tasks.filter((t) => t.status === 'queued' && nodeAllowsTrack(node, t.track));
         for (const task of queued.slice(0, availableSlots)) {
+          const payload = taskPayload(task, deps);
+          if (!payload) {
+            task.status = 'failed';
+            task.finishedAt = now();
+            task.error = '任务席位已不在当前赛季名单，未派发';
+            task.leaseUntil = null;
+            task.leasedTo = null;
+            dirty = true;
+            continue;
+          }
           task.status = 'leased';
           task.leasedTo = node.id;
           task.attempts = (task.attempts || 0) + 1;
           task.leaseUntil = now() + LEASE_MS;
           if (!task.leasedAt) task.leasedAt = now();
           dirty = true;
-          tasks.push(taskPayload(task));
+          tasks.push(payload);
         }
         node.inflight += tasks.length;
         node.availableSlots = Math.max(0, availableSlots - tasks.length);
       }
-      saveState(state);
+      persistState();
       json(res, 200, {
         ok: true,
         tasks,
@@ -2026,13 +2417,13 @@ function mountNodesApi(deps) {
       applyTelemetry(node, body);
       const items = Array.isArray(body.items) ? body.items.slice(0, 200) : null;
       if (!items) throw Object.assign(new Error('items 必须是数组'), {status: 400});
-      const settled = loadSettled();
+      const settled = sharedSettled();
       const results = [];
       for (const item of items) {
         results.push(processResultItem(state, settled, node, item && typeof item === 'object' ? item : {}, deps));
       }
       pumpNow();
-      saveState(state);
+      persistState();
       json(res, 200, {ok: true, results, serverTime: new Date().toISOString(), hubVersion: HUB_VERSION});
     })().catch((error) => {
       if (!res.headersSent) sendError(res, error, json);
@@ -2056,10 +2447,10 @@ function mountNodesApi(deps) {
       const node = authed.node;
       node.lastSeen = now();
       dirty = true;
-      const settled = loadSettled();
+      const settled = sharedSettled();
       const outcome = processResultItem(state, settled, node, body, deps);
       pumpNow();
-      saveState(state);
+      persistState();
       json(res, 200, outcome);
     })().catch((error) => {
       if (!res.headersSent) sendError(res, error, json);
@@ -2088,10 +2479,10 @@ function mountNodesApi(deps) {
 function startTicker(deps) {
   const timer = setInterval(() => {
     try {
-      const state = loadState();
+      const state = sharedState();
       const changed = sweep(state);
       const added = pump(state, deps);
-      if (changed || added) saveState(state);
+      if (changed || added) scheduleSaveState();
     } catch (error) {
       console.error('[nodes] 排单失败：' + String((error && error.message) || error));
     }
@@ -2101,10 +2492,10 @@ function startTicker(deps) {
 }
 
 function rotationSnapshot(deps) {
-  const state = loadState();
+  const state = sharedState();
   const changed = sweep(state);
   const added = pump(state, deps);
-  if (changed || added) saveState(state);
+  if (changed || added) scheduleSaveState();
   const counts = {
     queued: state.tasks.filter((t) => t.status === 'queued').length,
     leased: state.tasks.filter((t) => t.status === 'leased').length,
@@ -2131,6 +2522,8 @@ module.exports = {
   suit,
   loadState,
   loadSettled,
+  flushAll,
+  resetPersistenceCaches,
   sweep,
   pump,
   rotationSnapshot,
