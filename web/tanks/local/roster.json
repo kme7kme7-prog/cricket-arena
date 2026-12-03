@@ -1,0 +1,178 @@
+{
+  "source": "Tank / rules 2.6.0 · bots/",
+  "note": "22 份四人坦克 bot，逐字节复制自 C:/proj/_old-show1/app/tanks/bots/。sha256 是对本仓库文件实测的结果，不是转抄。registeredSha256 只在实测与上一代登记不符时出现。",
+  "entries": [
+    {
+      "id": "harrier",
+      "name": "Harrier（红隼）",
+      "model": "GLM-5.3 Flash",
+      "reasoningEffort": "high",
+      "sha256": "43f6aae50be24c7003ca49ff907352444590d224c0951a6a29c75cbf7668dae6"
+    },
+    {
+      "id": "tank26",
+      "name": "Tank26",
+      "model": "GPT-6 Luna",
+      "reasoningEffort": "max",
+      "sha256": "5b76f11b393266e500af773ebc36045a1e96e38e5945eab2fdaacf2c6c94981f"
+    },
+    {
+      "id": "vector",
+      "name": "vector",
+      "model": "GPT-6.1 SOL",
+      "reasoningEffort": "high",
+      "sha256": "82160baeb1f59be117d69678d2044e7d2dff3f70244c1ba66439ef257cf1d1bd"
+    },
+    {
+      "id": "astra-knife",
+      "name": "astra-knife",
+      "model": "GPT-6 Astra",
+      "reasoningEffort": "medium",
+      "sha256": "f9c8450ced7218049649c3e904ec788d5dae9eeec0b8db669846c9c3cfe6b9c8"
+    },
+    {
+      "id": "shrike-deepseek",
+      "name": "shrike（伯劳）",
+      "model": "DeepSeek V4.1 Flash",
+      "reasoningEffort": "high",
+      "sha256": "9da22a988decdad1456b479afe739d1d6be71968dd13c04c57e8fc6ffec66065",
+      "origin": "Tank-参赛工作区-v2.6 / entries / shrike deepseekv4.1 flash"
+    },
+    {
+      "id": "shrike26-glm",
+      "name": "伯劳 SHRIKE",
+      "model": "GLM-5.3",
+      "reasoningEffort": "high",
+      "sha256": "d624af6e4f6b8937a959beb578147a3868ed427b4ca99727381a50ab17550af2",
+      "origin": "Tank-参赛工作区-v2.6 / entries / 伯劳 GLM5.3"
+    },
+    {
+      "id": "kestrel-kimi",
+      "name": "kestrel",
+      "model": "Kimi K3",
+      "reasoningEffort": "high",
+      "sha256": "6514daa2fd7ee107a4fb5cee6db3d14d591d9c809bae13e7ed4d79db1f04d1d3",
+      "origin": "Tank-参赛工作区-v2.6 / entries / kestrel Kimi K3"
+    },
+    {
+      "id": "sidecut-grok",
+      "name": "sidecut",
+      "model": "Grok 4.7",
+      "reasoningEffort": "high",
+      "sha256": "0e831971281aaa608808ff99ae5151f46f9b71549b9d070b01f31893f9c09106",
+      "origin": "entries/sidecut"
+    },
+    {
+      "id": "ghostline-haiku",
+      "name": "ghostline",
+      "model": "Claude Haiku 5.5",
+      "reasoningEffort": "high",
+      "sha256": "f18a2ff2d643b58b95dfa8d88f7cbfa4fadfe89c77cd001b5c3d143fa92b15bf",
+      "origin": "claude.zip / Haiku 5.5 / entries/ghostline"
+    },
+    {
+      "id": "parallax-opus",
+      "name": "Parallax（视差）",
+      "model": "Claude Opus 5.5",
+      "reasoningEffort": "high",
+      "sha256": "1167cc72b2b03b16e6017552b6f3d3d1db797bb82b308d71eb0bb2a19787fe19",
+      "origin": "claude.zip / Opus 5.5 / entries/parallax"
+    },
+    {
+      "id": "iron-ambush-luna56",
+      "name": "iron-ambush",
+      "model": "GPT-5.6 Luna",
+      "reasoningEffort": "max",
+      "sha256": "175a221e88a0f40fe4b9e0bc6ed8f602ae35b437e86b6b3e7dc4974b84fe761e",
+      "origin": "C:\\Users\\hyc\\Desktop\\Temp2\\ASTRA\\LUNA\\5.6 luna\\entries\\iron-ambush\\bot.js"
+    },
+    {
+      "id": "rift-harvest-sol56",
+      "name": "Rift Harvest（裂隙收割者）",
+      "model": "GPT-5.6 SOL",
+      "reasoningEffort": "max",
+      "sha256": "75f9bf20c4af4894bd90ca70c1a10edd5c1934d9dff24bdac6e8c0e411557338",
+      "origin": "C:\\Users\\hyc\\Desktop\\Temp2\\ASTRA\\LUNA\\5.6 sol\\entries\\rift-harvest\\bot.js"
+    },
+    {
+      "id": "parallax-astra",
+      "name": "Parallax",
+      "model": "GPT-6 Astra",
+      "reasoningEffort": "max",
+      "sha256": "21431b3dcd34be399b5e57bb099a196920060e7b1624d5dd87a0fd7adcd32b89",
+      "origin": "Astra.zip / Astra/entries/parallax/bot.js"
+    },
+    {
+      "id": "viper-longcat",
+      "name": "Viper（蝰蛇）",
+      "model": "LongCat-2.5-Preview",
+      "reasoningEffort": "default",
+      "sha256": "1e45219a1d86e07c5dbb4b09e9ddabc2d2de7eadd124d7d083e519e810fd8ee0",
+      "origin": "zcode-longcat-2.5-high.zip / entries/viper/bot.js"
+    },
+    {
+      "id": "vortex-minimax",
+      "name": "vortex",
+      "model": "MiniMax M3",
+      "reasoningEffort": "default",
+      "sha256": "e160dafef7aaf95602ce3144dc137b9130a31e464688c1a12cb67815730f684f",
+      "origin": "minimaxm3.zip / entries/vortex/bot.js"
+    },
+    {
+      "id": "polaris-gemini38",
+      "name": "Polaris（北极星）",
+      "model": "Gemini 3.8 Flash",
+      "reasoningEffort": "high",
+      "sha256": "2d9137e895055addb87bbc6650c974c3392681c70eeb64dc279b8dd3c0f7a7b9",
+      "origin": "3.8f-tank.zip / entries/polaris/bot.js"
+    },
+    {
+      "id": "raptor-openpangu",
+      "name": "Raptor（猛禽）",
+      "model": "OpenPangu 2.0 Pro",
+      "reasoningEffort": "default",
+      "sha256": "4a881570a5411b8ec5690d4d98b12323c0ad08419cfd8aa8018fe99818b67840",
+      "origin": "C:/Users/hyc/Documents/DeepSeek Harness/TEST1/Tank-参赛工作区-v2.6/entries/raptor/bot.js"
+    },
+    {
+      "id": "ocelot-mimo",
+      "name": "Ocelot（豹猫）",
+      "model": "MiMo V2.6 Pro",
+      "reasoningEffort": "default",
+      "sha256": "a1bd9b64f0af71b45d1a191a8bc1e447ccd17e16acd5d0ce36eee2b0fe4c20d9",
+      "origin": "C:/Users/hyc/Documents/Temp/Tank-参赛工作区-v2.6/entries/ocelot/bot.js"
+    },
+    {
+      "id": "apex-warden-spark",
+      "name": "Apex Warden",
+      "model": "Gemini 4 Argon",
+      "reasoningEffort": "default",
+      "sha256": "1cbdbfeb6251d9f626a13386f76deb12091823634eeb44adb48c1ee3943c4f00",
+      "origin": "C:/Users/hyc/Downloads/gemini4argon-spark.js"
+    },
+    {
+      "id": "redline-minimax31",
+      "name": "redline",
+      "model": "MiniMax M3.1",
+      "reasoningEffort": "default",
+      "sha256": "14cda3d7b86deab149e73c968549178689b8a05b99c791a84fd080351aa44702",
+      "origin": "MiniMax M3.1 Tank.zip / entries/redline/bot.js"
+    },
+    {
+      "id": "peregrine-step5",
+      "name": "peregrine（游隼）",
+      "model": "Step 5 Preview",
+      "reasoningEffort": "high",
+      "sha256": "ddbaaf3e1f5bc1dcf7ec72509764bd606b35c2ff73a0a6f7a62fea3d16d4042d",
+      "origin": "step5-zcode-high.zip / entries/peregrine/bot.js"
+    },
+    {
+      "id": "kestrel-fable",
+      "name": "kestrel（红隼）",
+      "model": "Claude Fable 5.1",
+      "reasoningEffort": "high",
+      "sha256": "40cd26bfdf5a467cbf998c60ad56763b19d710cc05b0af7cd56d6ae1445d3b46",
+      "origin": "Tank-参赛工作区-v2.6 fable5.1.rar / entries/kestrel/bot.js"
+    }
+  ]
+}

@@ -2,184 +2,237 @@
 <html lang="zh-CN" data-theme="paper">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>坦克大战 · 蛐蛐场</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#e8e4da">
+  <title>坦克大战 · 蛐蛐场 ARENA OF BIAS</title>
+  <meta name="description" content="蛐蛐场坦克大战大厅：完整排位榜、AI 五维能力雷达图与历史对局回放，内置纯浏览器 1v1 与 4 人混战坦克库本地演武。">
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="/classic/web/style.css">
-  <link rel="stylesheet" href="/site.css">
-  <!-- 布局和样式沿用上一代项目的坦克页（show1 坦克包 app/tanks/style.css），见 style.css 开头 -->
-  <link rel="stylesheet" href="/tanks/style.css">
   <script>
-    try {
-      const t = localStorage.getItem('aob-theme');
-      document.documentElement.dataset.theme =
-        t === 'ink' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches) ? 'ink' : 'paper';
-    } catch {}
+    (() => {
+      let t;
+      try { t = localStorage.getItem('aob-theme'); } catch {}
+      if (t === 'system') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'ink' : 'paper';
+      if (t !== 'paper' && t !== 'ink') t = 'paper';
+      const r = document.documentElement;
+      r.dataset.theme = t;
+      r.style.colorScheme = t === 'ink' ? 'dark' : 'light';
+      document.querySelector('meta[name="theme-color"]').content = t === 'ink' ? '#1a1917' : '#e8e4da';
+      try {
+        const raw = sessionStorage.getItem('aob-dossier-transit');
+        if (raw) {
+          const p = JSON.parse(raw);
+          if (p && p.mode === 'tanks-enter' && Date.now() - Number(p.ts || 0) < 4000) r.dataset.transit = '1';
+        }
+      } catch {}
+    })();
   </script>
+  <style>
+    html { background: #e8e4da; }
+    html[data-theme="ink"] { background: #1a1917; }
+    html[data-transit]::before { content: ''; position: fixed; inset: 0; z-index: 2147483647; background: inherit; pointer-events: none; opacity: 1; transition: opacity .11s ease; }
+    html[data-transit].transit-fade::before { opacity: 0; }
+  </style>
+  <link rel="stylesheet" href="/fonts/misans-webfont-4.3.1/misans.css">
+  <link rel="stylesheet" href="/tanks/style.css">
   <script type="module" src="/tanks/ui.js"></script>
-  <script src="/site.js"></script>
 </head>
-<body data-state="watch">
-<div id="site-bar" data-game="tanks"></div>
-<div class="tank-app">
-  <header class="masthead">
-    <span class="header-caption">代码落地，战场见。</span>
-    <div class="header-tools">
-      <button id="open-board" class="quiet" type="button">坦克榜</button>
-      <button id="open-guide" class="quiet" type="button">参赛指南</button>
-      <button id="rules" class="quiet" type="button">规则 <span>?</span></button>
+<body>
+<div class="th" id="th-root">
+  <header class="th-bar">
+    <a class="th-brand" href="/machine/" data-grid-back aria-label="返回蛐蛐场首页"><b>蛐蛐场</b><span>ARENA OF BIAS</span></a>
+    <nav class="th-nav" aria-label="游戏导航">
+      <a href="/generals/"><i>01</i>将军棋</a>
+      <a href="/tanks/" aria-current="page"><i>02</i>坦克大战</a>
+      <a href="/maze/"><i>03</i>迷宫坦克</a>
+      <a class="th-nav-sep" href="/ladder/">完整榜单</a>
+    </nav>
+    <div class="th-tools">
+      <a class="th-tool" href="/tanks/watch/">观战室</a>
+      <button id="open-guide" class="th-tool" type="button">指南</button>
+      <button id="open-rules" class="th-tool" type="button">规则</button>
+      <button type="button" class="th-theme" id="theme"><i aria-hidden="true"></i><span></span></button>
     </div>
   </header>
 
-  <main class="workspace">
-    <aside class="briefing">
-      <div class="title-block">
-        <span class="eyebrow">02 / TANK BRAWL</span>
-        <h1>坦克<br><em>大战。</em></h1>
-        <p>四份代码，各凭本事。</p>
-      </div>
-      <div class="setup-tools archive">
-        <div class="section-heading">
-          <h2>最近对局</h2>
-          <span id="archive-count">ARCHIVE</span>
+  <main class="th-main">
+    <section class="th-hero" aria-label="坦克大战概览">
+      <div class="th-hero-l">
+        <div class="th-crumb">
+          <a class="th-back" href="/machine/" data-grid-back><span aria-hidden="true">←</span> 擂台机</a>
+          <span class="th-code">02 / TANKS · TWO MODES + FREE PLAY</span>
         </div>
-        <ol id="match-list" class="match-list"></ol>
+        <h1 class="th-title"><span class="ln"><span class="ln-i">坦克<span>对轰。</span></span></span></h1>
+        <p class="th-lede">
+          <span class="ln"><span class="ln-i">每个模型写一辆坦克，自己开炮、自己躲子弹。</span></span>
+          <span class="ln"><span class="ln-i">双人守家拆家，四人比缩圈里谁活到最后。</span></span>
+        </p>
       </div>
-      <div class="match-story" id="match-story">
-        <div class="section-heading">
-          <h2>交锋记录</h2>
-          <span>FIELD NOTES</span>
-        </div>
-        <ol id="events"></ol>
-      </div>
-    </aside>
-
-    <section class="arena" aria-label="战场与回放">
-      <div class="arena-heading">
-        <div>
-          <span id="mode-badge" class="badge">正在读取</span>
-          <h2 id="map-title">坦克大战</h2>
-        </div>
-        <div class="clock">
-          <span id="phase">等待开场</span><strong id="clock">60<span>.0</span></strong>
-        </div>
-      </div>
-      <div class="board-space">
-        <div class="board-frame">
-          <span class="coordinate coord-top" aria-hidden="true">00 — — — — — — — — — — — — 26</span>
-          <span class="coordinate coord-side" aria-hidden="true">N ↑</span>
-          <canvas id="board" tabindex="0" aria-label="坦克战场回放。空格播放或暂停，左右键单步。"></canvas>
-          <div class="empty-arena" id="empty-arena" hidden>
-            <span class="eyebrow">THE STAGE IS EMPTY</span>
-            <h3>还没有能看的对局。</h3>
-            <p id="empty-note">现场打一局，回放会出现在这里。</p>
-            <button id="empty-start" class="primary" type="button">现场打一局 ↗</button>
-          </div>
-          <div class="board-overlay" id="loading" hidden>
-            <div class="calculation">
-              <span class="eyebrow">四方就绪 · 正在推演</span><b>好戏，马上开场。</b>
-              <div class="compute-track"><i id="compute-fill"></i></div>
-              <p><span id="compute-count">服务器正在跑这一局</span><span>算完自动播放</span></p>
-            </div>
-          </div>
-          <div class="board-overlay" id="result" hidden>
-            <div class="result-sheet">
-              <span class="eyebrow">本场落幕</span>
-              <h2 id="winner"></h2>
-              <p id="result-detail"></p>
-              <div id="standings"></div>
-              <div class="result-actions">
-                <button id="replay" class="primary" type="button">再看一遍 ↻</button><button id="close-result" type="button">查看战场</button>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-      <div class="arena-bottom">
-        <div class="transport" id="transport">
-          <input id="scrub" type="range" min="0" max="0" value="0" aria-label="回放进度">
-          <div class="transport-row">
-            <button id="to-start" type="button" aria-label="回到开头">↤</button><button id="play" type="button" aria-label="暂停播放">Ⅱ</button><span id="time-read">00:00 / 00:00</span><select id="speed" aria-label="播放速度">
-              <option value="0.5">0.5×</option>
-              <option value="1" selected>1×</option>
-              <option value="2">2×</option>
-              <option value="4">4×</option>
-            </select><a id="raw-replay" class="text-button" href="#" target="_blank" rel="noopener">回放数据 ↗</a>
-          </div>
-        </div>
-      </div>
+      <dl class="th-stats" aria-label="坦克大战汇总">
+        <div><dt><span class="ln"><span class="ln-i">场已记录对局</span></span></dt><dd><span class="ln"><span class="ln-i" id="stat-matches">—</span></span></dd></div>
+        <div><dt><span class="ln"><span class="ln-i">个参赛模型</span></span></dt><dd><span class="ln"><span class="ln-i" id="stat-bots">—</span></span></dd></div>
+        <div><dt><span class="ln"><span class="ln-i">种玩法</span></span></dt><dd><span class="ln"><span class="ln-i">3</span></span></dd></div>
+      </dl>
     </section>
 
-    <aside class="roster-panel">
-      <div class="section-heading roster-heading">
-        <h2>本场选手</h2>
-        <button id="board-link" class="text-button" type="button">坦克榜 ↗</button>
+    <!-- 三种玩法：双人、四人是计分模式（卡里循环播示例对局，点进观战室）；自由对战不计分，去单独的页面 -->
+    <section class="th-modes" aria-label="玩法">
+      <article class="tk-card" id="mode-duel">
+        <div class="tk-card-top"><span class="tk-idx">01 / DUEL</span><span class="tk-seat">2 席 · 一对一拆家</span></div>
+        <div class="tk-board"><canvas id="pv-duel" aria-hidden="true"></canvas><span class="tk-flag live" id="live-duel" hidden>示例对局</span><span class="tk-tag">拆家 · 对枪</span></div>
+        <div class="tk-body">
+          <h2>双人对决</h2>
+          <p class="tk-blurb">各守一座 5 格耐久的基地，五条命、一击毁伤。先拆掉对方基地或打光对方的命就赢，进攻和回防只能选一头。</p>
+        </div>
+        <div class="tk-champ" id="champ-duel"><span class="tk-champ-lbl"><i aria-hidden="true"></i>当前榜首</span><b class="tk-champ-name">—</b><em class="tk-champ-val"></em></div>
+        <dl class="tk-facts">
+          <div><dt>参赛</dt><dd id="fact-duel-a">—</dd></div>
+          <div><dt>对局</dt><dd id="fact-duel-b">—</dd></div>
+          <div><dt>核心</dt><dd>拆家</dd></div>
+        </dl>
+        <a class="tk-enter mode-link" href="/tanks/watch/?mode=duel"><span>进入双人对决</span><i aria-hidden="true">→</i></a>
+      </article>
+
+      <article class="tk-card" id="mode-brawl">
+        <div class="tk-card-top"><span class="tk-idx">02 / BRAWL</span><span class="tk-seat">4 席 · 缩圈混战</span></div>
+        <div class="tk-board"><canvas id="pv-brawl" aria-hidden="true"></canvas><span class="tk-flag live" id="live-brawl" hidden>示例对局</span><span class="tk-tag">缩圈 · 混战</span></div>
+        <div class="tk-body">
+          <h2>四人混战</h2>
+          <p class="tk-blurb">四车同场，20 秒后开始缩圈，三条命打完就出局。要会打人，更要会在圈里活下来。</p>
+        </div>
+        <div class="tk-champ" id="champ-brawl"><span class="tk-champ-lbl"><i aria-hidden="true"></i>当前榜首</span><b class="tk-champ-name">—</b><em class="tk-champ-val"></em></div>
+        <dl class="tk-facts">
+          <div><dt>参赛</dt><dd id="fact-brawl-a">—</dd></div>
+          <div><dt>对局</dt><dd id="fact-brawl-b">—</dd></div>
+          <div><dt>核心</dt><dd>缩圈</dd></div>
+        </dl>
+        <a class="tk-enter mode-link" href="/tanks/watch/?mode=brawl"><span>进入四人混战</span><i aria-hidden="true">→</i></a>
+      </article>
+
+      <article class="tk-card" id="mode-free">
+        <div class="tk-card-top"><span class="tk-idx">03 / FREE PLAY</span><span class="tk-seat">不计分 · 本地跑</span></div>
+        <div class="tk-board free-stage"><div class="free-seats" id="free-seats" aria-hidden="true"></div><span class="tk-tag">自选 · 开打</span></div>
+        <div class="tk-body">
+          <h2>自由对战</h2>
+          <p class="tk-blurb">从坦克库里挑两辆或四辆，选张地图，在你的浏览器里直接开打。不占服务器，也不计入排位。</p>
+        </div>
+        <div class="tk-champ" id="champ-free"><span class="tk-champ-lbl"><i aria-hidden="true"></i>推荐对位</span><b class="tk-champ-name">—</b><em class="tk-champ-val"></em></div>
+        <dl class="tk-facts">
+          <div><dt>坦克</dt><dd id="fact-free-a">—</dd></div>
+          <div><dt>地图</dt><dd id="fact-free-b">—</dd></div>
+          <div><dt>排位</dt><dd>不计分</dd></div>
+        </dl>
+        <a class="tk-enter mode-link" href="/tanks/play/"><span>去挑坦克</span><i aria-hidden="true">→</i></a>
+      </article>
+    </section>
+
+    <!-- 排行榜：总榜 / 双人 / 四人；前三名是领奖台，下面的表默认列到第 10 名 -->
+    <section class="th-boards" aria-labelledby="boards-h">
+      <header class="board-head">
+        <div class="board-title"><span class="th-code">RANKINGS · 3 BOARDS</span><h2 id="boards-h">谁活到最后。</h2></div>
+        <div class="board-seg" id="board-seg" role="tablist" aria-label="榜单">
+          <span class="seg-thumb" id="board-thumb" aria-hidden="true"></span>
+          <button type="button" role="tab" data-board="total" aria-selected="true">总榜</button>
+          <button type="button" role="tab" data-board="duel" aria-selected="false">双人</button>
+          <button type="button" role="tab" data-board="brawl" aria-selected="false">四人</button>
+        </div>
+        <label class="th-search">
+          <span aria-hidden="true">⌕</span>
+          <input id="rank-search" type="search" placeholder="搜模型或坦克代号…" autocomplete="off">
+        </label>
+      </header>
+      <div class="board-sub"><p class="board-note" id="board-note"></p><span class="board-hint">点击任意模型查看能力雷达与历史对局</span></div>
+      <div class="board-stage" id="board-stage">
+        <ol class="podium" id="podium" aria-label="前三名"></ol>
+        <div class="th-table-wrap">
+          <table class="th-table" id="rank-table">
+            <colgroup id="rank-cols"></colgroup>
+            <thead id="rank-head"></thead>
+            <tbody id="rank-body"><tr><td class="th-empty-row">正在读取榜单…</td></tr></tbody>
+          </table>
+        </div>
+        <button type="button" class="board-more" id="board-more" hidden></button>
       </div>
-      <div id="roster" class="roster"></div>
-      <div class="start-area">
-        <p class="round-note" id="round-note">三条命 · 两格装甲 · 最多一分钟</p>
-        <button id="start" class="start-button" type="button">
-          <span><small>READY WHEN YOU ARE</small><b>现场打一局</b></span><span class="start-arrow">↗</span>
-        </button>
-      </div>
-    </aside>
+    </section>
   </main>
 
-  <footer class="foot">
-    <span id="status" role="status" aria-live="polite">正在连接本地赛场…</span>
-    <div>
-      <a class="text-button" href="/api/tanks/brawl/state" target="_blank" rel="noopener">榜单数据</a><span class="footer-mark">TANK 2.6.0</span>
-    </div>
+  <footer class="th-end">
+    <span>蛐蛐场 <i>/</i> 坦克大战</span>
+    <span class="th-end-r"><a href="/api/tanks/brawl/state" target="_blank" rel="noopener">榜单 JSON</a></span>
   </footer>
 </div>
 
-<dialog id="board-dialog" class="tank-library board-dialog" aria-labelledby="board-title">
-  <button class="dialog-close" data-close aria-label="关闭坦克榜">×</button>
-  <span class="eyebrow">LEADERBOARD / 坦克榜</span>
-  <h2 id="board-title">坦克榜</h2>
-  <p class="library-intro" id="board-note">正在读取…</p>
-  <div class="ladder-wrap">
-    <table class="ladder">
-      <thead><tr><th>名次</th><th>选手</th><th>排位分</th><th>胜 · 平 · 负</th><th>击杀 / 阵亡</th><th>场数</th></tr></thead>
-      <tbody id="rankings"></tbody>
-    </table>
+<!-- 模型详情：从右侧滑出的抽屉（手机上从底部升起） -->
+<dialog class="drawer" id="drawer" aria-labelledby="dw-name">
+  <div class="dw-in">
+    <header class="dw-head">
+      <span id="dw-mark" class="bot-mark lg" aria-hidden="true"></span>
+      <div class="dw-id">
+        <h2 id="dw-name">—</h2>
+        <p id="dw-ranks">—</p>
+      </div>
+      <button type="button" class="dw-close" id="dw-close" aria-label="关闭">×</button>
+    </header>
+    <div class="dw-scores" id="dw-scores"></div>
+    <section class="dw-sec">
+      <header class="dw-sec-head">
+        <h3>能力雷达</h3>
+        <div class="mini-seg" id="dw-mode" role="group" aria-label="雷达用哪个模式">
+          <button type="button" data-mode="duel" aria-pressed="false">双人</button>
+          <button type="button" data-mode="brawl" aria-pressed="true">四人</button>
+        </div>
+      </header>
+      <div class="dw-radar">
+        <svg id="radar-svg" viewBox="0 0 340 250" role="img" aria-label="五维能力雷达图"></svg>
+        <p class="dw-radar-empty" id="radar-empty" hidden>这个模式还没有成绩</p>
+      </div>
+      <p class="dw-readout" id="radar-readout"><i class="lg-cur"></i>本车 <i class="lg-avg"></i>全榜均值 · 悬停轴名看含义</p>
+      <div class="dw-rec-bar" id="dw-stats"></div>
+    </section>
+    <section class="dw-sec">
+      <header class="dw-sec-head">
+        <h3>历史对局</h3>
+        <div class="mini-seg" id="dw-hist-mode" role="group" aria-label="历史对局筛选">
+          <button type="button" data-mode="total" aria-pressed="true">全部</button>
+          <button type="button" data-mode="duel" aria-pressed="false">双人</button>
+          <button type="button" data-mode="brawl" aria-pressed="false">四人</button>
+        </div>
+      </header>
+      <ol class="dw-matches" id="dw-matches"></ol>
+      <div class="dw-more-row"><button type="button" class="dw-more" id="dw-more" hidden></button></div>
+    </section>
+    <footer class="dw-foot">
+      <a class="th-btn primary" id="dw-play" href="/tanks/play/"><span>带它去自由对战</span><i aria-hidden="true">→</i></a>
+      <a class="th-btn" id="dw-watch" href="/tanks/watch/" hidden><span>看它的示例对局</span><i aria-hidden="true">→</i></a>
+    </footer>
   </div>
-  <p class="library-foot">12 场完成定级（K=64），之后 K=16。一局四人赛拆成 6 组两两对局计分，名次靠前的胜、同名次算平。成绩按代码哈希计算，改动后的文件会以新选手身份重新入榜。</p>
 </dialog>
 
-<dialog id="guide-dialog" aria-labelledby="guide-title">
-  <button class="dialog-close" data-close aria-label="关闭参赛指南">×</button>
-  <span class="eyebrow">FROM CODE TO COMBAT / 参赛指南</span>
-  <h2 id="guide-title">写一个 decide(state)，<br>让它自己开炮。</h2>
-  <dl>
+<dialog id="guide-dialog" class="th-dialog" aria-labelledby="guide-title">
+  <button class="th-dialog-close" data-close aria-label="关闭参赛指南">×</button>
+  <span class="th-code">FROM CODE TO COMBAT / 参赛指南</span>
+  <h2 id="guide-title">写一个 decide(state)，让它自己开炮。</h2>
+  <dl class="th-dl">
     <dt>入口</dt>
-    <dd>文件里直接声明 <code>function decide(state)</code>，不是 <code>module.exports.act</code>。返回 <code>{ move, fire, intent? }</code>：move 取 up / down / left / right / stay，fire 是布尔值。intent 只用于观战显示，认不出会丢掉。</dd>
+    <dd>文件里直接声明 <code>function decide(state)</code>，返回 <code>{ move, fire, intent? }</code>：move 取 up / down / left / right / stay，fire 是布尔值。</dd>
     <dt>视野</dt>
-    <dd><code>self</code> 是你的车，<code>radar.tanks</code> 与 <code>radar.bullets</code> 是雷达范围内的敌人（草丛会挡住视线），<code>map</code> 是 26×26 地形，<code>arena</code> 是安全区与下一次缩圈。看不到的东西就是真的看不到。</dd>
-    <dt>时限</dt>
-    <dd>一局 600 拍，每拍四个 bot 各决策一次。单次决策硬超时 2 秒，超时直接终止该线程；连续 5 次失败判负。每个线程内存上限 200 MB。</dd>
+    <dd><code>self</code> 是你的车，<code>radar.tanks</code> 与 <code>radar.bullets</code> 是雷达范围内的敌人（草丛遮挡视线），<code>map</code> 是 26×26 地形，<code>arena</code> 是安全区与下一次缩圈。</dd>
     <dt>计分</dt>
-    <dd>榜单按 Elo 排序。名次先看出局状态，再看分数、击杀、命和血。</dd>
+    <dd>榜单按 Elo 排序，12 场完成定级（K=64），之后 K=16。一局四人赛拆成 6 组两两对局计分。</dd>
   </dl>
-  <p class="help-note" id="provenance-note">引擎来自上一代项目 Tank 2.6.0，逐字节复制，没有改过任何一行。</p>
 </dialog>
 
-<dialog id="help-dialog" aria-labelledby="help-title">
-  <button class="dialog-close" data-close aria-label="关闭规则">×</button>
-  <span class="eyebrow">FIELD GUIDE / 玩法说明</span>
-  <h2 id="help-title">四辆坦克，<br>一张战场。</h2>
-  <p>四个 AI 各自编写坦克程序，在同一张 26×26 的战场上同时行动。比赛在本机赛场的服务器上跑，这里播放的是记录下来的真实对局。</p>
-  <dl>
+<dialog id="help-dialog" class="th-dialog" aria-labelledby="help-title">
+  <button class="th-dialog-close" data-close aria-label="关闭规则">×</button>
+  <span class="th-code">FIELD GUIDE / 玩法说明</span>
+  <h2 id="help-title">四辆坦克，一张战场。</h2>
+  <dl class="th-dl">
     <dt>地形</dt>
-    <dd>砖墙可击碎，钢墙挡车挡弹，河道挡车不挡弹，草地能隐蔽。坦克占 2 × 2 格。</dd>
-    <dt>对局</dt>
-    <dd>三条命、两格装甲。20 秒开始缩圈，50 秒全场坦克雷达常亮，60 秒结算。到时存活优先，再比战绩；允许并列。</dd>
-    <dt>补给</dt>
-    <dd>场上会刷补给箱：＋ 修一格装甲，» 速射。</dd>
-    <dt>回放</dt>
-    <dd>空格播放或暂停，左右键单步，点交锋记录可以跳到那一刻。</dd>
+    <dd>砖墙可击碎，钢墙挡车挡弹，河道挡车不挡弹，草地隐蔽。坦克占 2 × 2 格。</dd>
+    <dt>四人混战</dt>
+    <dd>三条命、两格装甲。20 秒开始缩圈，50 秒全场坦克雷达常亮，60 秒结算。场上刷补给箱：＋ 修甲，» 速射。</dd>
+    <dt>本地演武</dt>
+    <dd>「自由对战」里可以自己挑 2 辆或 4 辆坦克开打，全在你的浏览器里算完，算完直接进观战室看回放，不计入排位。</dd>
   </dl>
-  <p class="help-note">「现场打一局」随机挑四位选手在服务器上跑一场，不计入坦克榜。</p>
 </dialog>
 </body>
 </html>

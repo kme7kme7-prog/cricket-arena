@@ -51,6 +51,8 @@ export class Stage {
     this.tankFx = [];        // per seat: recoil, odometer, spawn
     this.floaters = [];      // floating text
     this.shake = 0;
+    this.killPulse = 0;
+    this.killSpot = null;
     this.time = 0;
     this.reveal = 1;         // round-start map reveal 0..1
     this.view = { scale: 1, ox: 0, oy: 0, w: 0, h: 0 };
@@ -66,6 +68,8 @@ export class Stage {
     this.trails.clear();
     this.floaters.length = 0;
     this.shake = 0;
+    this.killPulse = 0;
+    this.killSpot = null;
     this.snapshot(state);
     for (const t of state.tanks) this.tankFx[t.seat] = { recoil: 0, odo: 0, spawn: 1, smoke: 0 };
     // rebuild wrecks of tanks already dead in this round
@@ -101,11 +105,19 @@ export class Stage {
       for (const [id, p] of this.prevShots) {
         const s = now.get(id);
         if (!s) {
-          // gone without a kill or a fizzle event (life ran out): quiet puff
-          if (!special.has(id) && (p.kind !== 'piece' || Math.random() < 0.3)) this.puff(p.x, p.y, p.owner);
+          // 导弹寿命耗尽也在空中炸开；普通子弹自然消散时轻散火星
+          if (!special.has(id)) {
+            if (p.kind === 'missile') this.explode(p.x, p.y, p.owner, 0.45);
+            else if (p.kind !== 'piece' || Math.random() < 0.3) this.puff(p.x, p.y, p.owner);
+          }
           continue;
         }
-        if (s.h !== p.h && s.kind !== 'missile') this.ricochet(s.x, s.y, s.kind === 'piece' ? 2 : s.kind === 'gatling' ? 3 : 5);
+        if (s.h !== p.h && s.kind !== 'missile') {
+          const isPiece = s.kind === 'piece', isGat = s.kind === 'gatling';
+          const scale = isPiece ? 0.5 : isGat ? 0.65 : 1;
+          const count = isPiece ? 2 : isGat ? 3 : 5;
+          this.ricochet(s.x, s.y, count, s.owner, scale);
+        }
       }
       // missile smoke
       for (const s of state.shots) {
@@ -132,7 +144,7 @@ export class Stage {
         const d = Math.hypot(t.x - p.x, t.y - p.y);
         const fwd = (t.x - p.x) * COS[t.heading] + (t.y - p.y) * SIN[t.heading];
         fxs.odo += fwd >= 0 ? d : -d;
-        if (fx && d > 0.5 && Math.random() < 0.18) {
+        if (fx && !this.S && d > 0.5 && Math.random() < 0.18) {
           // dust behind the treads
           const bx = t.x - COS[t.heading] * HL, by = t.y - SIN[t.heading] * HL;
           this.particles.push({ k: 'dust', x: bx + rnd(-4, 4), y: by + rnd(-4, 4), vx: rnd(-0.15, 0.15), vy: rnd(-0.15, 0.15), life: 0, max: rnd(18, 30), size: rnd(2, 3.5), grow: 0.08, c: '#6d7a70' });
@@ -146,13 +158,15 @@ export class Stage {
   onEvent(state, e, fx) {
     switch (e.type) {
       case 'kill': {
-        this.decals.push({ kind: 'scorch', x: e.x, y: e.y, r: rnd(22, 28), rot: rnd(0, TAU), born: this.time });
+        this.decals.push({ kind: 'scorch', x: e.x, y: e.y, r: rnd(22, 28), rot: rnd(0, TAU), born: this.time, seat: e.victim });
         this.decals.push(wreckDecal(e.x, e.y, state.tanks[e.victim].heading, e.victim, this.time));
         // only deliberate shots count as trick shots: a gatling spray bouncing in is luck
         const nb = e.weapon === 'bullet' || e.weapon === 'laser' ? e.bounces || 0 : 0;
         const self = e.killer === e.victim;
         if (fx) {
           this.explode(e.x, e.y, e.victim, 1);
+          this.killPulse = 1;
+          this.killSpot = { x: e.x, y: e.y, seat: e.victim };
           const text = nb > 0 ? (self ? `自爆 · 反弹 ×${nb}` : `反弹 ×${nb} 击毁`) : self ? '自爆' : '击毁';
           this.floaters.push({ x: e.x, y: e.y - 20, text, color: SEAT_LIGHT[e.killer], s: e.killer, life: 0, max: nb > 1 ? 110 : 80, big: nb > 1 && !self });
         }
@@ -160,9 +174,19 @@ export class Stage {
       }
       case 'fizzle':
         if (fx) {
-          for (let k = 0; k < 4; k++) this.particles.push({ k: 'smoke', x: e.x, y: e.y, vx: rnd(-0.35, 0.35), vy: rnd(-0.35, 0.35), life: 0, max: rnd(16, 26), size: rnd(1.5, 2.5), grow: 0.1, c: '#9aa49c' });
-          this.ricochet(e.x, e.y, 3);
-          this.ring(e.x, e.y, '#c9d2ca', 7, 10);
+          const prev = this.prevShots.get(e.id);
+          const owner = prev ? prev.owner : (e.owner ?? -1);
+          // 导弹撞墙直接触发中号爆炸特效（普通子弹消散保持轻巧反弹火花）
+          if (prev && prev.kind === 'missile') {
+            this.explode(e.x, e.y, owner, 0.58);
+          } else if (this.S) {
+            const scale = prev && prev.kind === 'piece' ? 0.5 : prev && prev.kind === 'gatling' ? 0.65 : 0.85;
+            this.ricochet(e.x, e.y, 3, owner, scale);
+          } else {
+            for (let k = 0; k < 4; k++) this.particles.push({ k: 'smoke', x: e.x, y: e.y, vx: rnd(-0.35, 0.35), vy: rnd(-0.35, 0.35), life: 0, max: rnd(16, 26), size: rnd(1.5, 2.5), grow: 0.1, c: '#9aa49c' });
+            this.ricochet(e.x, e.y, 3, owner);
+            this.ring(e.x, e.y, '#c9d2ca', 7, 10, owner);
+          }
         }
         break;
       case 'mineBoom':
@@ -208,26 +232,63 @@ export class Stage {
 
   // ------------------------------------------------------------ effect kit
 
-  spark(x, y, color, speed = 2.5) {
-    const a = rnd(0, TAU), v = rnd(0.4, 1) * speed;
-    this.particles.push({ k: 'spark', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0, max: rnd(10, 22), size: rnd(1, 2), c: color, drag: 0.9 });
+  spark(x, y, color, speed = 2.5, seat = -1, hot = false) {
+    const a = rnd(0, TAU), v = rnd(0.45, 1) * speed;
+    this.particles.push({ k: 'spark', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0, max: rnd(10, 20), size: rnd(1.1, 2), c: color, s: seat, hot, drag: 0.89 });
   }
-  /** Wall hit: short white-hot sparks and a pinch of wall dust (no team colour: it's the wall reacting). */
-  ricochet(x, y, n) {
+  /** Wall hit: classic crisp thin sparks (sketch mode tints them to the bullet's own color and scales for gatling/piece). */
+  ricochet(x, y, n, seat = -1, scale = 1) {
+    if (this.S) {
+      for (let k = 0; k < n; k++) {
+        const a = rnd(0, TAU), v = rnd(0.4, 1) * 2.4 * scale;
+        this.particles.push({
+          k: 'spark', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v,
+          life: 0, max: rnd(10, 22) * (0.65 + 0.35 * scale),
+          size: rnd(1, 2) * (0.55 + 0.45 * scale), c: '#fff4d6', s: seat, drag: 0.9,
+        });
+      }
+      return;
+    }
     for (let k = 0; k < n; k++) this.spark(x, y, k % 2 ? '#fff4d6' : '#ffd29a', 2.4);
     this.particles.push({ k: 'dust', x, y, vx: rnd(-0.2, 0.2), vy: rnd(-0.2, 0.2), life: 0, max: rnd(14, 22), size: rnd(1.5, 2.5), grow: 0.09, c: '#aab5ac' });
   }
-  sparks(x, y, seat, n) { for (let k = 0; k < n; k++) this.spark(x, y, k % 2 ? '#fff4d6' : SEAT_LIGHT[seat] || '#fff', 2.8); }
+  sparks(x, y, seat, n) { for (let k = 0; k < n; k++) this.spark(x, y, k % 2 ? '#fff4d6' : SEAT_LIGHT[seat] || '#fff', 2.8, seat); }
   puff(x, y, seat) {
+    if (this.S) {
+      for (let k = 0; k < 3; k++) this.spark(x, y, '#fff4d6', 1.4, seat);
+      return;
+    }
     for (let k = 0; k < 4; k++) this.particles.push({ k: 'smoke', x, y, vx: rnd(-0.3, 0.3), vy: rnd(-0.3, 0.3), life: 0, max: rnd(14, 24), size: rnd(1.5, 3), grow: 0.1, c: SEAT_LIGHT[seat] || '#ccc' });
   }
   flash(x, y, seat, power) {
-    this.flashAt(x, y, SEAT_LIGHT[seat] || '#fff', 14 * power, 5);
-    for (let k = 0; k < 3; k++) this.particles.push({ k: 'smoke', x, y, vx: rnd(-0.4, 0.4), vy: rnd(-0.4, 0.4), life: 0, max: rnd(14, 22), size: rnd(2, 3), grow: 0.12, c: '#b8c0b8' });
+    this.flashAt(x, y, SEAT_LIGHT[seat] || '#fff', 14 * power, 5, seat);
+    if (!this.S) {
+      for (let k = 0; k < 3; k++) this.particles.push({ k: 'smoke', x, y, vx: rnd(-0.4, 0.4), vy: rnd(-0.4, 0.4), life: 0, max: rnd(14, 22), size: rnd(2, 3), grow: 0.12, c: '#b8c0b8' });
+    }
   }
-  flashAt(x, y, color, r, life) { this.particles.push({ k: 'flash', x, y, vx: 0, vy: 0, life: 0, max: life, size: r, c: color }); }
-  ring(x, y, color, r, life, s = -1) { this.particles.push({ k: 'ring', x, y, vx: 0, vy: 0, life: 0, max: life, size: r, c: color, s }); }
+  flashAt(x, y, color, r, life, s = -1) { this.particles.push({ k: 'flash', x, y, vx: 0, vy: 0, life: 0, max: life, size: r, c: color, s, seed: rnd(0, 10) }); }
+  ring(x, y, color, r, life, s = -1, dashed = false) { this.particles.push({ k: 'ring', x, y, vx: 0, vy: 0, life: 0, max: life, size: r, c: color, s, dashed }); }
   explode(x, y, seat, power) {
+    if (this.S) {
+      // 简笔慢放爆破：极短干脆的白热爆心闪 + 单主环带轻余波 + 坦克装甲碎裂飞散 + 高速火星 + 淡墨烟团
+      this.flashAt(x, y, '#fff2c6', 24 * power, 6, seat);
+      this.ring(x, y, '', 40 * power, 22, seat >= 0 ? seat : 1, false);
+      this.particles.push({ k: 'ring', x, y, vx: 0, vy: 0, life: 0, max: 28, size: 54 * power, c: '', s: -1, echo: true });
+      for (let k = 0; k < 6 * power; k++) {
+        const a = rnd(0, TAU), v = rnd(0.3, 1.1) * power;
+        this.particles.push({ k: 'puff', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0, max: rnd(26, 42), size: rnd(6, 11), grow: 0.22, drag: 0.93 });
+      }
+      for (let k = 0; k < 14 * power; k++) {
+        const a = (k * TAU) / (14 * power) + rnd(-0.16, 0.16), v = rnd(2.2, 5.2) * power;
+        this.particles.push({ k: 'fire', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0, max: rnd(14, 22), size: rnd(1.3, 2.2), s: k % 3 === 0 ? seat : -1, drag: 0.84 });
+      }
+      for (let k = 0; k < 12; k++) {
+        const a = k * 2.39996 + rnd(-0.18, 0.18), v = rnd(1.8, 4.8) * power;
+        this.particles.push({ k: 'debris', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0, max: rnd(30, 48), size: rnd(2.6, 5.2), c: '', s: k % 3 === 0 ? -1 : seat, drag: 0.87, rot: rnd(0, TAU), vr: rnd(-0.32, 0.32) });
+      }
+      this.shake = Math.max(this.shake, 10 * power);
+      return;
+    }
     this.flashAt(x, y, '#fff2c6', 46 * power, 9);
     this.ring(x, y, '#ffd28a', 54 * power, 24);
     this.ring(x, y, seat >= 0 ? SEAT_COLORS[seat] : '#ff9f43', 34 * power, 32, seat);
@@ -359,6 +420,20 @@ export class Stage {
     this.drawShots(g, state, alpha);
     this.drawBeams(g, state);
     this.drawParticles(g, k);
+    // 击杀瞬间的克制电影感聚焦：爆点一闪而过的极轻径向聚焦暗角（随慢放节奏退去）
+    if (this.S && this.killPulse > 0.01 && this.killSpot) {
+      const W = m.cols * m.cell, H = m.rows * m.cell;
+      const kp = this.killPulse;
+      g.save();
+      g.beginPath(); g.rect(0, 0, W, H); g.clip();
+      const rg = g.createRadialGradient(this.killSpot.x, this.killSpot.y, 26, this.killSpot.x, this.killSpot.y, Math.max(W, H) * 0.72);
+      rg.addColorStop(0, 'rgba(0,0,0,0)');
+      rg.addColorStop(1, hexA(this.S.ink, 0.14 * kp * kp));
+      g.fillStyle = rg;
+      g.fillRect(0, 0, W, H);
+      g.restore();
+      this.killPulse = Math.max(0, this.killPulse - dt * 2.1);
+    }
     if (this.labels) this.drawLabels(g, state, alpha);
     this.drawFloaters(g, k);
   }
@@ -715,12 +790,25 @@ export class Stage {
     const g = c.getContext('2d');
     g.translate(v.ox, v.oy); g.scale(v.scale, v.scale);
     const px = 1 / v.scale;
-    // 地面不铺色，只在格子交点点一个小点
+    const W = m.cols * m.cell, H = m.rows * m.cell;
+    // 迷宫底板用微提亮的绘图纸色，与坦克大战/将军棋共享同一套沙盘质感
+    g.fillStyle = S.bg;
+    g.fillRect(0, 0, W, H);
+    // 格子交点细微点阵
     g.fillStyle = S.grid;
     for (let r = 0; r <= m.rows; r++) for (let col = 0; col <= m.cols; col++) g.fillRect(col * m.cell - 1.5 * px, r * m.cell - 1.5 * px, 3 * px, 3 * px);
     // 墙：一块实心墨色，没有投影和斜面
     g.fillStyle = S.wall;
     for (const w of m.walls) g.fillRect(w[0], w[1], w[2] - w[0], w[3] - w[1]);
+    // 四角外侧图纸裁切短线
+    const gap = 3 * px, len = 5 * px;
+    g.strokeStyle = hexA(S.ink, 0.22); g.lineWidth = px;
+    g.beginPath();
+    g.moveTo(-gap - len, 0); g.lineTo(-gap, 0); g.moveTo(0, -gap - len); g.lineTo(0, -gap);
+    g.moveTo(W + gap, 0); g.lineTo(W + gap + len, 0); g.moveTo(W, -gap - len); g.lineTo(W, -gap);
+    g.moveTo(-gap - len, H); g.lineTo(-gap, H); g.moveTo(0, H + gap); g.lineTo(0, H + gap + len);
+    g.moveTo(W + gap, H); g.lineTo(W + gap + len, H); g.moveTo(W, H + gap); g.lineTo(W, H + gap + len);
+    g.stroke();
     this.bg = c;
     this.mazeRef = m;
   }
@@ -729,22 +817,28 @@ export class Stage {
     const S = this.S;
     for (const d of this.decals) {
       if (d.kind === 'scorch') {
-        // 焦痕：几笔放射的短线
-        g.strokeStyle = hexA(S.faint, 0.5); g.lineWidth = 1.2; g.lineCap = 'round';
-        g.beginPath();
-        for (let i = 0; i < 7; i++) {
-          const a = d.rot + i * TAU / 7, r0 = d.r * 0.4, r1 = d.r * (0.72 + 0.06 * (i % 3));
-          g.moveTo(d.x + Math.cos(a) * r0, d.y + Math.sin(a) * r0); g.lineTo(d.x + Math.cos(a) * r1, d.y + Math.sin(a) * r1);
-        }
-        g.stroke();
-      } else if (d.kind === 'wreck') {
+        // 坦克被炸碎后不留笨重灰残骸，只留一块干净克制的地面焦印 + 败方本色细叉与 3 粒静止碎屑
+        const col = Number.isInteger(d.seat) ? this.seatInk(d.seat) : S.faint;
         g.save();
-        g.translate(d.x, d.y);
-        drawTankSketch(g, d.h * TAU / 4096, d.seat, 0, 0, true, d, S);
-        g.restore();
-        if (this.time - d.born < 6 && Math.random() < 0.25) {
-          this.particles.push({ k: 'smoke', x: d.x + rnd(-5, 5), y: d.y + rnd(-5, 5), vx: rnd(-0.1, 0.25), vy: rnd(-0.35, -0.1), life: 0, max: rnd(40, 70), size: rnd(3, 5), grow: 0.12, c: '#4b524d', drag: 0.98 });
+        const rg = g.createRadialGradient(d.x, d.y, 1, d.x, d.y, d.r * 0.62);
+        rg.addColorStop(0, hexA(S.ink, 0.13));
+        rg.addColorStop(0.6, hexA(S.ink, 0.05));
+        rg.addColorStop(1, hexA(S.ink, 0));
+        g.fillStyle = rg;
+        g.beginPath(); g.arc(d.x, d.y, d.r * 0.62, 0, TAU); g.fill();
+        g.strokeStyle = hexA(col, 0.55); g.lineWidth = 1.25; g.lineCap = 'round';
+        const cr = 4.2;
+        g.beginPath();
+        g.moveTo(d.x - cr, d.y - cr); g.lineTo(d.x + cr, d.y + cr);
+        g.moveTo(d.x + cr, d.y - cr); g.lineTo(d.x - cr, d.y + cr);
+        g.stroke();
+        // 3 粒极小的静止焦炭微粒，交代爆点又不显得脏乱
+        g.fillStyle = hexA(col, 0.38);
+        for (let k = 0; k < 3; k++) {
+          const a = d.rot + k * 2.15, dist = 7.5 + (k % 2) * 3.5;
+          g.fillRect(d.x + Math.cos(a) * dist - 1, d.y + Math.sin(a) * dist - 1, 2, 2);
         }
+        g.restore();
       }
     }
   }
@@ -801,11 +895,11 @@ export class Stage {
       g.translate(x, y);
       g.scale(sc, sc);
       drawTankSketch(g, a, t.seat, fxs.odo, fxs.recoil, false, null, S);
-      // 带着武器：炮塔盖上一个朱色小点（不发光）
+      // 带着特殊武器：圆形炮塔正中点一枚高反差纸色小圆芯（黑车和红车上都一眼可见）
       const w = t.weapon || (t.burst > 0 ? 'gatling' : t.shellId ? 'frag' : null);
       if (w) {
-        const lx = Math.cos(a) * -4 - Math.sin(a) * -2.2, ly = Math.sin(a) * -4 + Math.cos(a) * -2.2;
-        g.fillStyle = S.accent; g.beginPath(); g.arc(lx, ly, 1.9, 0, TAU); g.fill();
+        const lx = Math.cos(a) * -1.0, ly = Math.sin(a) * -1.0;
+        g.fillStyle = S.bg; g.beginPath(); g.arc(lx, ly, 2.2, 0, TAU); g.fill();
       }
       g.restore();
     }
@@ -893,36 +987,58 @@ export class Stage {
     g.lineCap = 'round';
     for (const p of this.particles) {
       const f = 1 - p.life / p.max;
-      if (p.k === 'smoke' || p.k === 'dust') {
-        // 烟和尘：空心圈，越飘越大越淡
-        g.strokeStyle = hexA(S.faint, (p.k === 'dust' ? 0.35 : 0.55) * f); g.lineWidth = 1;
-        g.beginPath(); g.arc(p.x, p.y, p.size, 0, TAU); g.stroke();
+      if (p.k === 'puff' || p.k === 'smoke') {
+        // 柔墨烟雾：极淡的实心晕染云团，不再画空心肥皂泡
+        g.fillStyle = hexA(S.faint, (p.k === 'puff' ? 0.14 : 0.1) * f * f);
+        g.beginPath(); g.arc(p.x, p.y, p.size, 0, TAU); g.fill();
+      } else if (p.k === 'dust') {
+        // 微型方形尘粒
+        const s = Math.max(1, p.size * 0.55 * f);
+        g.fillStyle = hexA(S.faint, 0.35 * f);
+        g.fillRect(p.x - s / 2, p.y - s / 2, s, s);
       } else if (p.k === 'debris') {
+        const dCol = p.s >= 0 ? ((S.armors && S.armors[p.s]) || this.seatInk(p.s)) : (S.hardware || S.ink);
         g.save(); g.translate(p.x, p.y); g.rotate(p.rot);
-        g.fillStyle = hexA(p.s >= 0 ? this.seatInk(p.s) : S.ink, Math.min(1, f * 1.5));
+        g.fillStyle = hexA(dCol, Math.min(1, f * 1.45));
         g.fillRect(-p.size / 2, -p.size / 3, p.size, p.size * 0.66);
         g.restore();
       } else if (p.k === 'fire') {
-        // 火：顺着飞出去的方向一笔短线
-        g.strokeStyle = hexA(S.accent, 0.9 * f); g.lineWidth = 1.4;
-        g.beginPath(); g.moveTo(p.x, p.y); g.lineTo(p.x - p.vx * 2.5, p.y - p.vy * 2.5); g.stroke();
+        // 爆破弹片火线：顺速度拖尾，朱红与受害方装甲色交错
+        const col = p.s >= 0 ? ((S.armors && S.armors[p.s]) || this.seatInk(p.s)) : S.accent;
+        g.strokeStyle = hexA(col, 0.92 * f); g.lineWidth = Math.max(0.9, (p.size || 1.6) * f);
+        g.beginPath(); g.moveTo(p.x, p.y); g.lineTo(p.x - p.vx * 3.1, p.y - p.vy * 3.1); g.stroke();
       } else if (p.k === 'spark') {
-        g.strokeStyle = hexA(S.ink, f); g.lineWidth = Math.max(0.8, p.size * 0.7);
+        // 还原最开始那版干脆细火星，只是颜色随子弹本色（橙弹橙火星、黑弹墨火星）
+        const col = p.s >= 0 ? this.seatInk(p.s) : S.ink;
+        g.strokeStyle = hexA(col, f); g.lineWidth = Math.max(0.8, p.size * 0.7);
         g.beginPath(); g.moveTo(p.x, p.y); g.lineTo(p.x - p.vx * 2.2, p.y - p.vy * 2.2); g.stroke();
       } else if (p.k === 'flash') {
-        // 闪光：一圈放射线
-        const r = p.size * (0.6 + 0.4 * f);
-        g.strokeStyle = hexA(S.accent, f); g.lineWidth = 1.4;
-        g.beginPath();
-        for (let i = 0; i < 8; i++) {
-          const a = i * TAU / 8 + 0.2;
-          g.moveTo(p.x + Math.cos(a) * r * 0.35, p.y + Math.sin(a) * r * 0.35); g.lineTo(p.x + Math.cos(a) * r, p.y + Math.sin(a) * r);
+        // 炮口/爆炸瞬闪：干脆利落的白热核+本色边缘（去掉廉价的 16 角静止锯齿星）
+        const q = 1 - f;
+        const col = p.s >= 0 ? ((S.armors && S.armors[p.s]) || this.seatInk(p.s)) : S.accent;
+        if (p.size <= 18) {
+          const r = p.size * (0.45 + 0.55 * easeOut(q)) * (1 - q * 0.35);
+          g.fillStyle = hexA(col, 0.85 * f);
+          g.beginPath();
+          g.moveTo(p.x, p.y - r * 0.55); g.lineTo(p.x + r * 0.55, p.y);
+          g.lineTo(p.x, p.y + r * 0.55); g.lineTo(p.x - r * 0.55, p.y);
+          g.closePath(); g.fill();
+        } else {
+          const r = p.size * (0.35 + 0.65 * easeOut(q));
+          g.fillStyle = hexA(S.bg, 0.92 * f);
+          g.beginPath(); g.arc(p.x, p.y, r, 0, TAU); g.fill();
+          g.strokeStyle = hexA(col, 0.95 * f); g.lineWidth = Math.max(1.2, 3.2 * f);
+          g.stroke();
         }
-        g.stroke();
       } else if (p.k === 'ring') {
         const e = easeOut(1 - f);
-        g.strokeStyle = hexA(p.s >= 0 ? this.seatInk(p.s) : S.ink, 0.8 * f); g.lineWidth = 1 + 1.5 * f;
-        g.beginPath(); g.arc(p.x, p.y, p.size * e, 0, TAU); g.stroke();
+        const col = p.s >= 0 ? ((S.armors && S.armors[p.s]) || this.seatInk(p.s)) : S.ink;
+        if (p.echo) {
+          g.strokeStyle = hexA(col, 0.34 * f); g.lineWidth = Math.max(0.7, 1.1 * f);
+        } else {
+          g.strokeStyle = hexA(col, 0.88 * f); g.lineWidth = Math.max(0.7, 0.6 + 2.1 * f);
+        }
+        g.beginPath(); g.arc(p.x, p.y, Math.max(1, p.size * e), 0, TAU); g.stroke();
       }
     }
     g.restore();
@@ -1071,68 +1187,36 @@ function drawTurret(g, a, col, light, dark, recoil, wreck, mid = dark) {
   g.beginPath(); g.arc(tx - 1.6, -2.2, 2, 0, TAU); g.stroke();
 }
 
-/** 简笔皮肤的坦克：原版同样的轮廓（两条履带、斜切车头、发动机盖、炮塔、炮管），纯色加描边，没有阴影和渐变。 */
+/**
+ * 简笔皮肤坦克（极简坦克动荡 Tank Trouble 风格）：
+ * 只留 4 个干净利落的几何块——两侧实心窄履带 + 纯色圆角车体 + 直炮管 + 居中圆炮塔，
+ * 去掉琐碎齿缝、双层白边和多余小装饰，小尺寸下干净锐利、一眼像坦克动荡。
+ */
 function drawTankSketch(g, a, seat, odo, recoil, wreck, d, S) {
-  const col = wreck ? S.wreckFill : ((S.seats && S.seats[seat]) || S.ink);
-  const line = wreck ? S.faint : S.ink;
+  // 装甲色（石墨灰 vs 朱红）与机械深色件（履带/炮管/外描边）彻底分离，黑方与橙方同样精致利落
+  const col = (S.armors && S.armors[seat]) || (S.seats && S.seats[seat]) || S.ink;
+  const hw = S.hardware || S.ink;
   g.save();
   g.rotate(a);
-  const TW = 5.6;
-  for (const side of [-1, 1]) {
-    const y0 = side < 0 ? -HW : HW - TW;
-    g.fillStyle = S.bg; roundRect(g, -HL, y0, HL * 2, TW, 2.4); g.fill();
-    g.strokeStyle = line; g.lineWidth = 1; g.stroke();
-    g.save();
-    roundRect(g, -HL, y0, HL * 2, TW, 2.4); g.clip();
-    const off = ((odo % 3.2) + 3.2) % 3.2;
-    g.beginPath();
-    for (let xx = -HL - 3.2 + off; xx < HL; xx += 3.2) { g.moveTo(xx + 0.8, y0); g.lineTo(xx + 0.8, y0 + TW); }
-    g.lineWidth = 0.8; g.stroke();
-    g.restore();
-  }
-  const x0 = -HL + 1, x1 = HL - 1, y0 = -HW + 3.2, y1 = HW - 3.2, ch = 3.4;
-  g.beginPath();
-  g.moveTo(x0 + 2, y0);
-  g.lineTo(x1 - ch, y0); g.lineTo(x1, y0 + ch);
-  g.lineTo(x1, y1 - ch); g.lineTo(x1 - ch, y1);
-  g.lineTo(x0 + 2, y1); g.quadraticCurveTo(x0, y1, x0, y1 - 2);
-  g.lineTo(x0, y0 + 2); g.quadraticCurveTo(x0, y0, x0 + 2, y0);
-  g.closePath();
-  g.fillStyle = col; g.fill();
-  g.strokeStyle = line; g.lineWidth = 1; g.stroke();
-  if (wreck) {
-    g.strokeStyle = S.faint; g.lineWidth = 1.1;
-    g.beginPath(); g.moveTo(-5, -3); g.lineTo(1, 1); g.lineTo(-1, 5); g.moveTo(4, -5); g.lineTo(2, 0); g.stroke();
-    g.restore();
-    if (d) {
-      g.save();
-      g.translate(d.tx, d.ty); g.rotate(a + d.tr);
-      drawTurretSketch(g, S.wreckFill, S.faint, S.faint, 0);
-      g.restore();
-    }
-    return;
-  }
-  // 车头装甲线和发动机盖的格栅：在车身上用反差色画细线
-  const ed = col === S.ink ? S.bg : S.ink;
-  g.strokeStyle = hexA(ed, 0.45); g.lineWidth = 0.8;
-  g.beginPath(); g.moveTo(x1 - ch - 1.5, y0 + 1.2); g.lineTo(x1 - ch - 1.5, y1 - 1.2); g.stroke();
-  for (let i = 0; i < 3; i++) { const xx = x0 + 2.6 + i * 1.9; g.beginPath(); g.moveTo(xx, -4.6); g.lineTo(xx, 4.6); g.stroke(); }
+  // 1. 两侧实心窄履带
+  const TW = 3.8;
+  g.fillStyle = hw;
+  roundRect(g, -HL + 0.5, -HW + 0.5, HL * 2 - 1, TW, 1.6); g.fill();
+  roundRect(g, -HL + 0.5, HW - TW - 0.5, HL * 2 - 1, TW, 1.6); g.fill();
+  // 2. 纯色圆角车体
+  const bx = -HL + 1.6, bw = HL * 2 - 3.2, by = -HW + 2.8, bh = (HW - 2.8) * 2;
+  g.fillStyle = col;
+  roundRect(g, bx, by, bw, bh, 2.8); g.fill();
+  g.strokeStyle = hw; g.lineWidth = 1.25; g.stroke();
+  // 3. 直炮管（随开火轻微后坐）+ 居中圆形炮塔
+  const rec = recoil * 2.8, bl = RULES.barrelLength;
+  const tx = -0.8, tr = 5.4;
+  g.fillStyle = hw;
+  roundRect(g, tx + 1 - rec, -2.0, bl - tx - 0.6, 4.0, 1.2); g.fill();
+  g.fillStyle = col;
+  g.beginPath(); g.arc(tx, 0, tr, 0, TAU); g.fill();
+  g.strokeStyle = hw; g.lineWidth = 1.25; g.stroke();
   g.restore();
-  g.save();
-  g.rotate(a);
-  drawTurretSketch(g, col, ed, S.ink, recoil);
-  g.restore();
-}
-
-function drawTurretSketch(g, col, edge, barrel, recoil) {
-  const rec = recoil * 3.2, bl = RULES.barrelLength;
-  g.fillStyle = barrel;
-  roundRect(g, 2 - rec, -2.1, bl - 1.5, 4.2, 1.2); g.fill();
-  roundRect(g, bl - 3.2 - rec, -2.7, 3.6, 5.4, 1); g.fill();
-  const tx = -2.4, tw = 12.6, th = 11.4;
-  g.fillStyle = col; roundRect(g, tx - tw / 2, -th / 2, tw, th, 3.6); g.fill();
-  g.strokeStyle = edge; g.lineWidth = 1; g.stroke();
-  g.beginPath(); g.arc(tx - 1.6, -2.2, 2, 0, TAU); g.stroke();
 }
 
 function roundRect(g, x, y, w, h, r) {

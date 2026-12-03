@@ -195,10 +195,18 @@
       const waits = imgs.map((img) => track('img', imageReady(img)));
       close('img');
       // 首屏排版完成后，浏览器只会为实际出现的字符发起字体子集下载。
+      // 本机跑批压测可能短暂阻塞静态文件，字体最多等 1.2 秒，超时直接揭幕让字库后台 swap，绝不卡死首页。
       await frame();
-      for (const face of document.fonts) if (face.status === 'loading') waits.push(track('font', face.loaded));
+      const fontWaits = [];
+      for (const face of document.fonts) if (face.status === 'loading') fontWaits.push(track('font', face.loaded));
       close('font');
-      await Promise.all([...waits, document.fonts.ready]);
+      await Promise.all([
+        ...waits,
+        Promise.race([
+          Promise.all([...fontWaits, document.fonts.ready]),
+          new Promise((r) => setTimeout(() => { steps.font.done = steps.font.total; kick(); r(); }, 1200)),
+        ]),
+      ]);
       if (phase !== 'settling') return;
       // 进度条已经露出来了，就让它走满再揭开；没露出来（缓存命中）就直接揭开。
       const visible = cover && performance.now() - mountedAt > 180;

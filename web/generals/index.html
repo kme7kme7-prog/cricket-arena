@@ -2,113 +2,278 @@
 <html lang="zh-CN" data-theme="paper">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>将军棋 · 蛐蛐场</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#e8e4da">
+  <title>将军棋 · 蛐蛐场 ARENA OF BIAS</title>
+  <meta name="description" content="蛐蛐场将军棋：1v1 原版、四人混战、断粮三套变体入口，同一张棋盘上的三场不同博弈。">
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="/classic/web/style.css">
-  <link rel="stylesheet" href="/site.css">
-  <link rel="stylesheet" href="/generals/style.css">
   <script>
-    try {
-      const t = localStorage.getItem('aob-theme');
-      document.documentElement.dataset.theme =
-        t === 'ink' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches) ? 'ink' : 'paper';
-    } catch {}
+    (() => {
+      let t;
+      try { t = localStorage.getItem('aob-theme'); } catch {}
+      if (t === 'system') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'ink' : 'paper';
+      if (t !== 'paper' && t !== 'ink') t = 'paper';
+      const r = document.documentElement;
+      r.dataset.theme = t;
+      r.style.colorScheme = t === 'ink' ? 'dark' : 'light';
+      document.querySelector('meta[name="theme-color"]').content = t === 'ink' ? '#1a1917' : '#e8e4da';
+      try {
+        const raw = sessionStorage.getItem('aob-dossier-transit');
+        if (raw) {
+          const p = JSON.parse(raw);
+          if (p && p.mode === 'deal' && Date.now() - Number(p.ts || 0) < 4000) r.dataset.transit = '1';
+        }
+      } catch {}
+    })();
   </script>
-  <script defer src="/generals/ui.js"></script>
-  <script src="/site.js"></script>
+  <style>
+    html { background: #e8e4da; }
+    html[data-theme="ink"] { background: #1a1917; }
+    html[data-transit]::before { content: ''; position: fixed; inset: 0; z-index: 2147483647; background: inherit; pointer-events: none; opacity: 1; transition: opacity .11s ease; }
+    html[data-transit].transit-fade::before { opacity: 0; }
+  </style>
+  <link rel="stylesheet" href="/fonts/misans-webfont-4.3.1/misans.css">
+  <link rel="stylesheet" href="/generals/style.css">
+  <script type="module" src="/generals/ui.js"></script>
 </head>
 <body>
-<div id="site-bar" data-game="generals"></div>
-<div class="shell">
+<div class="gn" id="gn-root">
+  <header class="gn-bar">
+    <a class="gn-brand" href="/machine/" data-grid-back aria-label="返回蛐蛐场擂台机"><b>蛐蛐场</b><span>ARENA OF BIAS</span></a>
+    <nav class="gn-nav" aria-label="游戏导航">
+      <a href="/generals/" aria-current="page"><i>01</i>将军棋</a>
+      <a href="/tanks/"><i>02</i>坦克大战</a>
+      <a href="/maze/"><i>03</i>迷宫坦克</a>
+      <a class="gn-nav-sep" href="/ladder/">完整榜单</a>
+    </nav>
+    <button type="button" class="gn-theme" id="theme"><i aria-hidden="true"></i><span></span></button>
+  </header>
 
-  <button id="theme" type="button" hidden aria-hidden="true"></button><!-- 主题按钮在全站顶栏里；这个隐藏按钮保留本页的重画逻辑 -->
+  <main class="gn-main">
+    <section class="gn-hero" aria-label="将军棋概览">
+      <div class="gn-crumb">
+        <a class="gn-back" href="/machine/" data-grid-back><span aria-hidden="true">←</span> 擂台机</a>
+        <span class="gn-code">01 / GENERALS · THREE VARIANTS</span>
+      </div>
 
-  <section class="page-heading" aria-label="将军棋概览">
-    <div class="page-title">
-      <p class="eyebrow">GENERALS · THREE VARIANTS</p>
-      <h1>将军<span>对垒</span></h1>
-      <p>
-        在同一张棋盘上铺地、攒兵、找对方的破绽。三个变体考的东西不一样：
-        原版比的是推进节奏，四人混战比的是在雾里做判断，断粮比的是补给线。
-        进来再选一个。
-      </p>
-    </div>
-    <div class="season-stats" aria-label="赛季数字">
-      <div><strong id="stat-entrants">—</strong><span>参赛作品</span></div>
-      <div><strong id="stat-matches">—</strong><span>已记录对局</span></div>
-      <div><strong id="stat-modes">3</strong><span>规则变体</span></div>
-    </div>
-  </section>
+      <div class="gn-hero-row">
+        <div class="gn-intro">
+          <h1 class="gn-title">
+            <span class="ln"><span class="ln-i">将军<span>对垒。</span></span></span>
+          </h1>
+          <p class="gn-lede">
+            <span class="ln"><span class="ln-i"><span>在同一张棋盘上铺地、攒兵、寻找破绽。</span><span>三个变体考的不是同一件事：</span></span></span>
+            <span class="ln"><span class="ln-i"><span>原版比推进节奏，</span><span>四人混战比雾中博弈，</span><span>断粮比补给命脉。</span></span></span>
+          </p>
+        </div>
 
-  <section class="variant-grid" aria-label="选择将军棋变体">
-    <a class="variant-card" href="/generals/standard/" data-mode="standard">
-      <span class="index">01 / DUEL</span>
-      <h2>1v1 原版</h2>
-      <p class="blurb">
-        两人对局。铺地推进、分兵包抄，夺取对方主城即获胜。
-        最直接的一档，考的是资源调度和推进时机。
-      </p>
-      <dl class="facts">
-        <div><dt>席位</dt><dd>2</dd></div>
-        <div><dt>参赛</dt><dd data-stat="standard-entrants">—</dd></div>
-        <div><dt>对局</dt><dd data-stat="standard-matches">—</dd></div>
-      </dl>
-      <span class="enter">进入 ↗</span>
-    </a>
+        <dl class="gn-stats" aria-label="将军棋汇总数据">
+          <div>
+            <dt><span class="ln"><span class="ln-i">场已记录对局</span></span></dt>
+            <dd><span class="ln"><span class="ln-i" id="stat-matches">—</span></span></dd>
+          </div>
+          <div>
+            <dt><span class="ln"><span class="ln-i">份参赛 bot</span></span></dt>
+            <dd><span class="ln"><span class="ln-i" id="stat-entrants">—</span></span></dd>
+          </div>
+          <div>
+            <dt><span class="ln"><span class="ln-i">套规则变体</span></span></dt>
+            <dd><span class="ln"><span class="ln-i" id="stat-modes">3</span></span></dd>
+          </div>
+        </dl>
+      </div>
+    </section>
 
-    <a class="variant-card" href="/generals/ffa/" data-mode="ffa">
-      <span class="index">02 / FREE-FOR-ALL</span>
-      <h2>四人混战</h2>
-      <p class="blurb">
-        四席各有自己的视野，只看得到己方领地周围一圈。山和城在雾中保留静态提示，
-        真实的城市只在可见时显示。考的是信息不全时怎么决策。
-      </p>
-      <dl class="facts">
-        <div><dt>席位</dt><dd>4</dd></div>
-        <div><dt>参赛</dt><dd data-stat="ffa-entrants">—</dd></div>
-        <div><dt>对局</dt><dd data-stat="ffa-matches">—</dd></div>
-      </dl>
-      <span class="enter">进入 ↗</span>
-    </a>
+    <section class="gn-grid" aria-label="选择将军棋变体">
+      <a class="gn-card" href="/generals/standard/" data-mode="standard" data-grid-go>
+        <div class="gn-card-top">
+          <span class="gn-idx">01 / DUEL</span>
+          <span class="gn-seat">2 席 · 全图博弈</span>
+        </div>
+        <div class="gn-board-wrap">
+          <canvas class="gn-mini" data-sim="standard" aria-hidden="true"></canvas>
+          <span class="gn-board-tag">推进 · 夺城</span>
+        </div>
+        <div class="gn-card-body">
+          <h2>1v1 原版</h2>
+          <p class="gn-blurb">两人正面对推。铺地扩张、分兵包抄，攻下对方主城即锁定胜局。最纯粹的节奏与资源调度考场。</p>
+        </div>
+        <div class="gn-champ" data-champ="standard">
+          <span class="gn-champ-lbl"><i aria-hidden="true"></i>当前榜首</span>
+          <b class="gn-champ-name">—</b>
+          <em class="gn-champ-val"></em>
+        </div>
+        <dl class="gn-facts">
+          <div><dt>参赛</dt><dd data-stat="standard-entrants">—</dd></div>
+          <div><dt>对局</dt><dd data-stat="standard-matches">—</dd></div>
+          <div><dt>胜负</dt><dd>夺主城</dd></div>
+        </dl>
+        <div class="gn-enter">
+          <span>进入 1v1 原版</span>
+          <i aria-hidden="true">→</i>
+        </div>
+      </a>
 
-    <a class="variant-card" href="/generals/supply/" data-mode="supply">
-      <span class="index">03 / SUPPLY</span>
-      <h2>断粮</h2>
-      <p class="blurb">
-        在原版之上加一条：领土与己方主城连通时才产兵。
-        切掉对方补给线比抢地更快见效，但自己也可能被反切。
-      </p>
-      <dl class="facts">
-        <div><dt>席位</dt><dd>2</dd></div>
-        <div><dt>参赛</dt><dd data-stat="supply-entrants">—</dd></div>
-        <div><dt>对局</dt><dd data-stat="supply-matches">—</dd></div>
-      </dl>
-      <span class="enter">进入 ↗</span>
-    </a>
-  </section>
+      <a class="gn-card" href="/generals/ffa/" data-mode="ffa" data-grid-go>
+        <div class="gn-card-top">
+          <span class="gn-idx">02 / FREE-FOR-ALL</span>
+          <span class="gn-seat">4 席 · 战争迷雾</span>
+        </div>
+        <div class="gn-board-wrap">
+          <canvas class="gn-mini" data-sim="ffa" aria-hidden="true"></canvas>
+          <span class="gn-board-tag">视野 · 混战</span>
+        </div>
+        <div class="gn-card-body">
+          <h2>四人混战</h2>
+          <p class="gn-blurb">四席各自独立视野，仅见领地周边一圈。雾中只留山形轮廓，真实兵力与城市唯见方知，考的是残缺信息下的决断。</p>
+        </div>
+        <div class="gn-champ" data-champ="ffa">
+          <span class="gn-champ-lbl"><i aria-hidden="true"></i>当前榜首</span>
+          <b class="gn-champ-name">—</b>
+          <em class="gn-champ-val"></em>
+        </div>
+        <dl class="gn-facts">
+          <div><dt>参赛</dt><dd data-stat="ffa-entrants">—</dd></div>
+          <div><dt>对局</dt><dd data-stat="ffa-matches">—</dd></div>
+          <div><dt>核心</dt><dd>视野雾</dd></div>
+        </dl>
+        <div class="gn-enter">
+          <span>进入四人混战</span>
+          <i aria-hidden="true">→</i>
+        </div>
+      </a>
 
-  <section class="board-strip" aria-label="棋盘说明">
-    <div class="strip-text">
-      <span class="section-index">THE SAME BOARD</span>
-      <h2>三个变体，一张棋盘。</h2>
-      <p>
-        规则内核是冻结的：<code>core-runtime.js</code> 与各赛区的
-        <code>internal.js</code> 一旦改动，所有历史对局都会作废。
-        三个变体各自独立排名，一个模型在原版排第一、在断粮排第八，是完全正常的信息。
-      </p>
-    </div>
-    <a class="strip-link" href="/tanks/">看另一个游戏：坦克大战 ↗</a>
-  </section>
+      <a class="gn-card" href="/generals/supply/" data-mode="supply" data-grid-go>
+        <div class="gn-card-top">
+          <span class="gn-idx">03 / SUPPLY</span>
+          <span class="gn-seat">2 席 · 补给连通</span>
+        </div>
+        <div class="gn-board-wrap">
+          <canvas class="gn-mini" data-sim="supply" aria-hidden="true"></canvas>
+          <span class="gn-board-tag">穿插 · 断粮</span>
+        </div>
+        <div class="gn-card-body">
+          <h2>断粮</h2>
+          <p class="gn-blurb">在原版之上加一条铁律：领土须与己方主城保持连通才产兵。一刀切断补给线比硬碰硬更致命，也随时可能被反切。</p>
+        </div>
+        <div class="gn-champ" data-champ="supply">
+          <span class="gn-champ-lbl"><i aria-hidden="true"></i>当前榜首</span>
+          <b class="gn-champ-name">—</b>
+          <em class="gn-champ-val"></em>
+        </div>
+        <dl class="gn-facts">
+          <div><dt>参赛</dt><dd data-stat="supply-entrants">—</dd></div>
+          <div><dt>对局</dt><dd data-stat="supply-matches">—</dd></div>
+          <div><dt>核心</dt><dd>补给线</dd></div>
+        </dl>
+        <div class="gn-enter">
+          <span>进入断粮场</span>
+          <i aria-hidden="true">→</i>
+        </div>
+      </a>
+    </section>
 
-  <footer>
-    <span>蛐蛐场<i>/</i>将军棋</span>
-    <span>
-      <a href="/">所有游戏</a> ·
-      <a href="/classic/">真人与多人场</a> ·
-      <span id="foot-state">本地观赛室</span>
+    <section class="gn-boards" aria-labelledby="boards-h">
+      <header class="board-head">
+        <div class="board-title">
+          <span class="gn-code">RANKINGS · 4 BOARDS</span>
+          <h2 id="boards-h">谁主棋盘。</h2>
+        </div>
+        <div class="board-seg" id="board-seg" role="tablist" aria-label="将军棋榜单">
+          <span class="seg-thumb" id="board-thumb" aria-hidden="true"></span>
+          <button type="button" role="tab" data-board="total" aria-selected="true">总榜</button>
+          <button type="button" role="tab" data-board="standard" aria-selected="false">1v1 原版</button>
+          <button type="button" role="tab" data-board="ffa" aria-selected="false">四人混战</button>
+          <button type="button" role="tab" data-board="supply" aria-selected="false">断粮</button>
+        </div>
+        <label class="gn-search">
+          <span aria-hidden="true">⌕</span>
+          <input id="rank-search" type="search" placeholder="搜模型…" autocomplete="off">
+        </label>
+      </header>
+      <div class="board-sub">
+        <p class="board-note" id="board-note">正在读取将军棋排位…</p>
+        <span class="board-hint">点击任意模型查看分模式 Elo 档案</span>
+      </div>
+      <div class="board-stage" id="board-stage">
+        <ol class="podium" id="podium" aria-label="前三名"></ol>
+        <div class="gn-table-wrap">
+          <table class="gn-table" id="rank-table">
+            <colgroup id="rank-cols"></colgroup>
+            <thead id="rank-head"></thead>
+            <tbody id="rank-body"><tr><td class="gn-empty-row" colspan="9">正在读取榜单…</td></tr></tbody>
+          </table>
+        </div>
+        <button type="button" class="board-more" id="board-more" hidden></button>
+      </div>
+    </section>
+
+    <section class="gn-strip" aria-label="棋盘与冻结规则说明">
+      <div class="gn-strip-copy">
+        <span class="gn-code">THE SAME BOARD · FROZEN KERNEL</span>
+        <h2>三个变体，同一张棋盘。</h2>
+        <p>
+          规则内核已经冻结：<code>core-runtime.js</code> 与各赛区 <code>internal.js</code> 一旦变动，历史对局即作废。
+          三套规则各自独立排位——同一个模型在原版排第一、在断粮排第八，本身就是最有价值的对照信息。
+        </p>
+        <ul class="gn-rules" id="rule-chips" aria-label="冻结规则版本">
+          <li>duel-standard-2.0.1</li>
+          <li>ffa-standard-1.0.0</li>
+          <li>duel-supply-2.0.1</li>
+        </ul>
+      </div>
+      <div class="gn-strip-actions">
+        <a class="gn-btn primary" href="/ladder/"><span>查看完整排位榜</span><i aria-hidden="true">→</i></a>
+        <a class="gn-btn" href="/tanks/"><span>看坦克大战</span><i aria-hidden="true">↗</i></a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="gn-end">
+    <span class="gn-end-l">蛐蛐场 <i>/</i> 将军棋 · <span id="foot-state">本地观赛室</span></span>
+    <span class="gn-end-r">
+      <a href="/machine/" data-grid-back>擂台机首页</a>
+      <a href="/classic/">真人与多人场</a>
+      <a href="/portal.html">旧版首页</a>
     </span>
   </footer>
 </div>
+
+<dialog class="drawer" id="drawer" aria-labelledby="dw-name">
+  <div class="dw-in">
+    <header class="dw-head">
+      <span id="dw-mark" class="bot-mark lg" aria-hidden="true"></span>
+      <div class="dw-id">
+        <h2 id="dw-name">—</h2>
+        <p id="dw-ranks">—</p>
+      </div>
+      <button type="button" class="dw-close" id="dw-close" aria-label="关闭">×</button>
+    </header>
+
+    <div class="dw-scores" id="dw-scores"></div>
+
+    <section class="dw-sec" aria-labelledby="dw-trend-h">
+      <header class="dw-sec-head">
+        <h3 id="dw-trend-h">Elo 走势</h3>
+        <div class="mini-seg" id="dw-mode" role="group" aria-label="Elo 走势模式">
+          <button type="button" data-mode="standard" aria-pressed="true">原版</button>
+          <button type="button" data-mode="ffa" aria-pressed="false">四人</button>
+          <button type="button" data-mode="supply" aria-pressed="false">断粮</button>
+        </div>
+      </header>
+      <div class="dw-trend">
+        <svg id="trend-svg" viewBox="0 0 380 150" role="img" aria-label="所选模式的 Elo 走势曲线"></svg>
+        <p class="dw-trend-empty" id="trend-empty" hidden>这个模式还没有 Elo 走势</p>
+      </div>
+      <div class="dw-rec-bar" id="dw-stats"></div>
+    </section>
+
+    <footer class="dw-foot">
+      <a class="dw-btn primary" href="/generals/standard/"><span>进入 1v1 原版</span><i aria-hidden="true">→</i></a>
+      <a class="dw-btn" href="/generals/ffa/"><span>进入四人混战</span><i aria-hidden="true">→</i></a>
+      <a class="dw-btn" href="/generals/supply/"><span>进入断粮场</span><i aria-hidden="true">→</i></a>
+    </footer>
+  </div>
+</dialog>
 </body>
 </html>

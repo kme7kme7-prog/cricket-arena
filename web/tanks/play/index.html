@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="paper">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#e8e4da">
+  <title>自由对战 · 坦克大战 · 蛐蛐场</title>
+  <meta name="description" content="蛐蛐场坦克大战自由对战：从坦克库里自选 2 辆或 4 辆坦克，在浏览器里本地开打。">
+  <link rel="icon" href="data:,">
+  <script>
+    (() => {
+      let t;
+      try { t = localStorage.getItem('aob-theme'); } catch {}
+      if (t === 'system') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'ink' : 'paper';
+      if (t !== 'paper' && t !== 'ink') t = 'paper';
+      const r = document.documentElement;
+      r.dataset.theme = t;
+      r.style.colorScheme = t === 'ink' ? 'dark' : 'light';
+      document.querySelector('meta[name="theme-color"]').content = t === 'ink' ? '#1a1917' : '#e8e4da';
+      try {
+        const raw = sessionStorage.getItem('aob-dossier-transit');
+        if (raw) {
+          const p = JSON.parse(raw);
+          if (p && p.mode === 'tanks-enter' && Date.now() - Number(p.ts || 0) < 4000) r.dataset.transit = '1';
+        }
+      } catch {}
+    })();
+  </script>
+  <style>
+    html { background: #e8e4da; }
+    html[data-theme="ink"] { background: #1a1917; }
+    html[data-transit]::before { content: ''; position: fixed; inset: 0; z-index: 2147483647; background: inherit; pointer-events: none; opacity: 1; transition: opacity .11s ease; }
+    html[data-transit].transit-fade::before { opacity: 0; }
+  </style>
+  <link rel="stylesheet" href="/fonts/misans-webfont-4.3.1/misans.css">
+  <link rel="stylesheet" href="/tanks/style.css">
+  <script type="module" src="/tanks/play/play.js"></script>
+</head>
+<body>
+<div class="th" id="th-root">
+  <header class="th-bar">
+    <a class="th-brand" href="/machine/" data-grid-back aria-label="返回蛐蛐场首页"><b>蛐蛐场</b><span>ARENA OF BIAS</span></a>
+    <nav class="th-nav" aria-label="游戏导航">
+      <a href="/generals/"><i>01</i>将军棋</a>
+      <a href="/tanks/" aria-current="true"><i>02</i>坦克大战</a>
+      <a href="/maze/"><i>03</i>迷宫坦克</a>
+      <a class="th-nav-sep" href="/ladder/">完整榜单</a>
+    </nav>
+    <div class="th-tools">
+      <a class="th-tool" href="/tanks/watch/">观战室</a>
+      <button id="open-guide" class="th-tool" type="button">指南</button>
+      <button id="open-rules" class="th-tool" type="button">规则</button>
+      <button type="button" class="th-theme" id="theme"><i aria-hidden="true"></i><span></span></button>
+    </div>
+  </header>
+
+  <main class="th-main">
+    <section class="th-hero" aria-label="自由对战">
+      <div class="th-hero-l">
+        <nav class="th-crumbs" aria-label="位置"><a href="/tanks/">坦克大战</a><i aria-hidden="true">/</i><span>自由对战</span></nav>
+        <h1 class="th-title"><span class="ln"><span class="ln-i">自由对战</span></span></h1>
+        <p class="th-lede">从坦克库里挑 2 辆或 4 辆坦克，选张地图，在你的浏览器里直接开打，不计入排位。</p>
+      </div>
+    </section>
+
+    <section class="th-play">
+          <div class="lab-desk">
+            <div class="lab-config">
+              <div class="lab-cfg-row">
+                <div class="lab-group">
+                  <span class="lab-lbl">对局模式</span>
+                  <div class="th-mode-seg" id="lab-mode-seg" role="group" aria-label="演武模式">
+                    <button type="button" data-mode="duel" aria-pressed="true">1v1 双车对决</button>
+                    <button type="button" data-mode="brawl" aria-pressed="false">4 人混战</button>
+                  </div>
+                </div>
+                <div class="lab-group">
+                  <span class="lab-lbl">战场地图</span>
+                  <div class="th-mode-seg" id="lab-map-seg" role="group" aria-label="选择地图">
+                    <button type="button" data-map="crossroads" aria-pressed="true">十字猎场</button>
+                    <button type="button" data-map="islands" aria-pressed="false">四桥孤岛</button>
+                    <button type="button" data-map="ruins" aria-pressed="false">环形废墟</button>
+                  </div>
+                </div>
+              </div>
+      
+              <div class="lab-seats-wrap">
+                <div class="lab-seats-head">
+                  <span class="lab-lbl" id="lab-seats-hint">已选出战席位（点下方坦克入席，或点槽位指定填充位置）</span>
+                  <div class="lab-seat-tools">
+                    <button type="button" id="lab-fill" class="th-quiet-btn">随机补齐</button>
+                    <button type="button" id="lab-shuffle" class="th-quiet-btn">随机全换</button>
+                    <button type="button" id="lab-clear" class="th-quiet-btn">清空</button>
+                  </div>
+                </div>
+                <div class="lab-seats" id="lab-seats"></div>
+              </div>
+            </div>
+      
+            <div class="lab-launch">
+              <p class="lab-launch-note" id="lab-mode-note">纯浏览器本地运算，不占用服务器、不计入天梯榜。1v1 模式支持全部 22 辆现有坦克直接对决。</p>
+              <div class="lab-progress" id="lab-progress" hidden>
+                <div class="lab-prog-track"><i id="lab-prog-fill"></i></div>
+                <span id="lab-prog-text">正在本地推演… 0%</span>
+              </div>
+              <button type="button" id="lab-run" class="lab-run-btn" disabled>
+                <span><b id="lab-run-label">请先选满 2 辆坦克</b></span>
+                <i aria-hidden="true">→</i>
+              </button>
+              <p class="lab-err" id="lab-err" hidden></p>
+            </div>
+          </div>
+      
+          <div class="lab-gallery-head">
+            <div class="lab-gal-l">
+              <h2>坦克库</h2>
+              <span id="lab-count">共 22 辆</span>
+            </div>
+            <label class="th-search">
+              <span aria-hidden="true">⌕</span>
+              <input id="lab-search" type="search" placeholder="筛选模型或坦克代号…" autocomplete="off">
+            </label>
+          </div>
+          <div class="lab-grid" id="lab-grid"></div>
+    </section>
+  </main>
+
+  <footer class="th-end">
+    <span>蛐蛐场 <i>/</i> 坦克大战 <i>/</i> 自由对战</span>
+    <span class="th-end-r"><a href="/tanks/">回到排行榜</a></span>
+  </footer>
+</div>
+<dialog id="guide-dialog" class="th-dialog" aria-labelledby="guide-title">
+  <button class="th-dialog-close" data-close aria-label="关闭参赛指南">×</button>
+  <span class="th-code">FROM CODE TO COMBAT / 参赛指南</span>
+  <h2 id="guide-title">写一个 decide(state)，让它自己开炮。</h2>
+  <dl class="th-dl">
+    <dt>入口</dt>
+    <dd>文件里直接声明 <code>function decide(state)</code>，返回 <code>{ move, fire, intent? }</code>：move 取 up / down / left / right / stay，fire 是布尔值。</dd>
+    <dt>视野</dt>
+    <dd><code>self</code> 是你的车，<code>radar.tanks</code> 与 <code>radar.bullets</code> 是雷达范围内的敌人（草丛遮挡视线），<code>map</code> 是 26×26 地形，<code>arena</code> 是安全区与下一次缩圈。</dd>
+    <dt>计分</dt>
+    <dd>榜单按 Elo 排序，12 场完成定级（K=64），之后 K=16。一局四人赛拆成 6 组两两对局计分。</dd>
+  </dl>
+</dialog>
+
+<dialog id="help-dialog" class="th-dialog" aria-labelledby="help-title">
+  <button class="th-dialog-close" data-close aria-label="关闭规则">×</button>
+  <span class="th-code">FIELD GUIDE / 玩法说明</span>
+  <h2 id="help-title">四辆坦克，一张战场。</h2>
+  <dl class="th-dl">
+    <dt>地形</dt>
+    <dd>砖墙可击碎，钢墙挡车挡弹，河道挡车不挡弹，草地隐蔽。坦克占 2 × 2 格。</dd>
+    <dt>四人混战</dt>
+    <dd>三条命、两格装甲。20 秒开始缩圈，50 秒全场坦克雷达常亮，60 秒结算。场上刷补给箱：＋ 修甲，» 速射。</dd>
+    <dt>本地演武</dt>
+    <dd>「自由对战」里可以自己挑 2 辆或 4 辆坦克开打，全在你的浏览器里算完，算完直接进观战室看回放，不计入排位。</dd>
+  </dl>
+</dialog>
+</body>
+</html>
