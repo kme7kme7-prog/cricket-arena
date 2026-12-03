@@ -47,7 +47,8 @@ const mountStateApi = require('./state-api.cjs');
 const ffaArena = require('./ffa-arena.cjs');
 const nodesApi = require('./nodes.cjs');
 const gamesApi = require('./games-api.cjs');
-const {writeFileAtomicSync} = require('./atomic-file.cjs');
+const {writeFileAtomicSync, renameSyncRetry} = require('./atomic-file.cjs');
+const {encodeDeltaFrames, expandDeltaFrames, hasDeltaFrames} = require(path.join(__dirname, '..', 'node-kit', 'lib', 'delta-frames.cjs'));
 const {duelMapForSeed, generateFallbackGrid} = require(path.join(__dirname, '..', 'node-kit', 'lib', 'duel-map-gen.cjs'));
 
 const ROOT = path.join(__dirname, '..');
@@ -1084,25 +1085,63 @@ function serveStatic(res, p) {
 
 // 大响应按浏览器的 Accept-Encoding 压一下：一场将军棋回放是逐回合的整盘快照，
 // 原样 15MB 上下，gzip 后两三百 KB。小响应不压，省得白耗 CPU。
+const JSON_RESPONSE_CACHE = new WeakMap();
+
 function json(res, code, body) {
-  const text = JSON.stringify(body);
   const head = {'Content-Type': 'application/json; charset=utf-8'};
   const accept = String(res.req?.headers?.['accept-encoding'] || '');
-  if (text.length < 32768 || !/\bgzip\b/.test(accept)) {
+  const cacheable = body && typeof body === 'object';
+  let cached = cacheable ? JSON_RESPONSE_CACHE.get(body) : null;
+  if (!cached && cacheable) {
+    cached = {};
+    JSON_RESPONSE_CACHE.set(body, cached);
+  }
+  if (!cached || !cached.raw) {
+    cached = cached || {};
+    cached.raw = Buffer.from(JSON.stringify(body), 'utf8');
+  }
+  if (cached.raw.length < 32768 || !accept.includes('gzip')) {
     res.writeHead(code, head);
-    res.end(text);
+    res.end(cached.raw);
     return;
   }
-  zlib.gzip(text, (error, buf) => {
-    if (res.headersSent || res.writableEnded) return;
-    if (error) {
-      res.writeHead(code, head);
-      res.end(text);
-      return;
-    }
+  if (cached.gzip) {
     res.writeHead(code, {...head, 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding'});
-    res.end(buf);
+    res.end(cached.gzip);
+    return;
+  }
+  const waiters = cached.gzipWaiters || [];
+  waiters.push([res, code]);
+  cached.gzipWaiters = waiters;
+  if (waiters.length > 1) return;
+  zlib.gzip(cached.raw, (error, buf) => {
+    if (!error) cached.gzip = buf;
+    const pending = cached.gzipWaiters || [];
+    delete cached.gzipWaiters;
+    for (const [out, outCode] of pending) {
+      if (out.headersSent || out.writableEnded) continue;
+      if (error) {
+        out.writeHead(outCode, head);
+        out.end(cached.raw);
+        continue;
+      }
+      out.writeHead(outCode, {...head, 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding'});
+      out.end(buf);
+    }
   });
+}
+
+const REPLAY_API_CACHE = new Map();
+function cachedGeneralsReplayResponse(id, build) {
+  const key = 'generals:' + String(id || '');
+  if (REPLAY_API_CACHE.has(key)) return REPLAY_API_CACHE.get(key);
+  const value = build();
+  REPLAY_API_CACHE.set(key, value);
+  while (REPLAY_API_CACHE.size > 2) {
+    const oldest = REPLAY_API_CACHE.keys().next().value;
+    REPLAY_API_CACHE.delete(oldest);
+  }
+  return value;
 }
 
 async function readBody(req, limit = 1 << 20) {
@@ -1216,12 +1255,39 @@ function computeElo(matches) {
     .map((r, i) => ({...r, rank: i + 1}));
 }
 
+const MAX_REPLAY_FILES = Number(process.env.ARENA_MAX_REPLAYS || 2000);
+const REPLAY_PRUNE_INTERVAL = 50;
+const MATCH_REPLAY_HEAVY_KEYS = new Set(['frames', 'frameBase', 'frameDeltas', 'events']);
+const SUMMARY_SEAT_KEYS = ['name', 'id', 'bot', 'seat', 'side', 'rank', 'points', 'kills', 'deaths', 'lives', 'status', 'faults'];
+
+function replayFrameCount(match) {
+  if (!match || typeof match !== 'object') return 0;
+  if (Array.isArray(match.frames) && match.frames.length) return match.frames.length;
+  if (Number.isInteger(match.frameCount) && match.frameCount > 0) return match.frameCount;
+  if (Array.isArray(match.frameDeltas)) return match.frameDeltas.length + (match.frameBase ? 1 : 0);
+  return 0;
+}
+
+function hasReplayFrames(match) {
+  return Boolean(match && ((Array.isArray(match.frames) && match.frames.length) || hasDeltaFrames(match)));
+}
+
 class ArenaStore {
   constructor(dir) {
     this.dir = dir;
     this.matches = [];
     this.submissions = [];
     this.saveTimers = new Map();
+    this.version = 0;
+    this.responseCache = new Map();
+    this.pendingMatchIds = new Set();
+    this.persistedMatchLines = new Map();
+    this.matchById = new Map();
+    this.replayWrites = 0;
+    this.replayCache = new Map();
+    this.maxReplayFiles = Math.max(1, MAX_REPLAY_FILES);
+    this.replaysDir = path.join(dir, 'replays');
+    fs.mkdirSync(this.replaysDir, {recursive: true});
     fs.mkdirSync(dir, {recursive: true});
     this.load();
     registerPersistenceFlusher('arena-store:' + dir, () => this.flush());
@@ -1232,45 +1298,217 @@ class ArenaStore {
   }
 
   load() {
-    for (const [name, key] of [['matches.json', 'matches'], ['submissions.json', 'submissions']]) {
-      const f = this.file(name);
-      if (!fs.existsSync(f)) continue;
+    const sf = this.file('submissions.json');
+    if (fs.existsSync(sf)) {
       try {
-        this[key] = JSON.parse(fs.readFileSync(f, 'utf8'));
+        this.submissions = JSON.parse(fs.readFileSync(sf, 'utf8'));
       } catch {}
     }
-    const mf = this.file('matches.json');
-    if (this.matches.length && fs.existsSync(mf) && fs.statSync(mf).size > 100 * 1024 * 1024) {
-      this.save('matches', 'matches.json');
+
+    const ndjson = this.file('matches.ndjson');
+    const legacy = this.file('matches.json');
+    if (fs.existsSync(ndjson)) {
+      this.matches = this.readMatchesNdjson(ndjson);
+    } else if (fs.existsSync(legacy)) {
+      this.matches = this.migrateLegacyMatches(legacy, ndjson);
+    }
+    this.reindexMatches();
+  }
+
+  reindexMatches() {
+    this.matchById = new Map();
+    for (const match of this.matches) {
+      if (match && match.id && !this.matchById.has(match.id)) this.matchById.set(match.id, match);
     }
   }
 
-  pruneFrames(maxOther = 16, maxTanks = 20) {
-    let keptTanks = 0;
-    let keptOther = 0;
-    for (const m of this.matches) {
-      if (!m || !m.frames) continue;
-      const isTank = typeof m.rules === 'string' && (m.rules.includes('tanks-brawl') || m.rules.includes('tank/brawl'));
-      if (isTank) {
-        if (++keptTanks > maxTanks) delete m.frames;
-      } else {
-        if (++keptOther > maxOther) delete m.frames;
+  readMatchesNdjson(file) {
+    const text = fs.readFileSync(file, 'utf8');
+    const lines = text.split(/\r?\n/);
+    if (lines.length && lines[lines.length - 1] === '') lines.pop();
+    const entries = [];
+    let corrupt = 0;
+    for (const line of lines) {
+      if (!line) continue;
+      try {
+        const row = JSON.parse(line);
+        if (!row || typeof row !== 'object' || typeof row.id !== 'string' || !row.id) throw new Error('missing id');
+        for (const key of MATCH_REPLAY_HEAVY_KEYS) delete row[key];
+        entries.push(row);
+      } catch {
+        corrupt++;
       }
+    }
+    const out = [];
+    const seen = new Set();
+    for (let i = entries.length - 1; i >= 0; i--) {
+      const row = entries[i];
+      if (seen.has(row.id)) continue;
+      seen.add(row.id);
+      out.push(row);
+    }
+    out.sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
+    for (const row of out) this.persistedMatchLines.set(row.id, sha256(JSON.stringify(row)));
+    if (corrupt) console.error('[arena] matches.ndjson skipped ' + corrupt + ' corrupt line(s)');
+    return out;
+  }
+
+  migrateLegacyMatches(legacyFile, ndjsonFile) {
+    const started = Date.now();
+    const legacy = JSON.parse(fs.readFileSync(legacyFile, 'utf8'));
+    if (!Array.isArray(legacy)) throw new Error('legacy matches.json is not an array');
+    const summaries = [];
+    let replayFiles = 0;
+    let replayRawBytes = 0;
+    let replayGzipBytes = 0;
+
+    for (const row of legacy) {
+      if (!row || typeof row !== 'object') continue;
+      const source = {...row};
+      const id = typeof source.id === 'string' && source.id ? source.id : this.matchIdFor(source);
+      source.id = id;
+      const frames = hasReplayFrames(source);
+      let archived = false;
+      if (frames) {
+        const written = this.writeReplayFile(id, source, {prune: false});
+        replayFiles++;
+        replayRawBytes += written.rawBytes;
+        replayGzipBytes += written.gzipBytes;
+        archived = true;
+      }
+      const summary = this.summaryForMatch(source, id, source.rated !== false);
+      if (archived) summary.hasReplay = true;
+      summaries.push(summary);
+    }
+
+    const lines = summaries.slice().reverse().map((row) => JSON.stringify(row)).join('\n') + (summaries.length ? '\n' : '');
+    writeFileAtomicSync(ndjsonFile, lines);
+    for (const row of summaries) this.persistedMatchLines.set(row.id, sha256(JSON.stringify(row)));
+
+    let backup = legacyFile + '.migrated-bak';
+    if (fs.existsSync(backup)) backup = legacyFile + '.migrated-bak-' + Date.now().toString(36);
+    try {
+      renameSyncRetry(legacyFile, backup);
+    } catch (error) {
+      console.error('[arena] legacy matches.json rename failed: ' + String((error && error.message) || error));
+    }
+    console.error('[arena] migrated ' + summaries.length + ' matches to matches.ndjson and ' + replayFiles + ' replay files in ' + (Date.now() - started) + ' ms'
+      + ' (replay raw ' + replayRawBytes + ' B, gzip ' + replayGzipBytes + ' B)');
+    return summaries;
+  }
+
+  summaryForMatch(match, id, rated) {
+    const summary = {};
+    for (const [key, value] of Object.entries(match || {})) {
+      if (!MATCH_REPLAY_HEAVY_KEYS.has(key)) summary[key] = value;
+    }
+    summary.id = id;
+    if (!summary.at) summary.at = new Date().toISOString();
+    if (summary.rated === undefined) summary.rated = rated;
+    if (!Number.isInteger(summary.turns)) {
+      const count = replayFrameCount(match);
+      summary.turns = Number.isInteger(match.turns) ? match.turns : Math.max(0, count - 1);
+    }
+    const count = replayFrameCount(match);
+    if (count && !Number.isInteger(summary.frameCount)) summary.frameCount = count;
+    if (Array.isArray(match.seats)) {
+      summary.seats = match.seats.map((seat) => {
+        if (!seat || typeof seat !== 'object') return seat;
+        const slim = {};
+        for (const key of SUMMARY_SEAT_KEYS) if (seat[key] !== undefined) slim[key] = seat[key];
+        return slim;
+      });
+    }
+    if (Array.isArray(match.events)) summary.eventCount = match.events.length;
+    delete summary.hasReplay;
+    delete summary.hasEventArchive;
+    return summary;
+  }
+
+  replayFileFor(id) {
+    if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(id)) return null;
+    return path.join(this.replaysDir, id + '.json.gz');
+  }
+
+  writeReplayFile(id, match, {prune = true} = {}) {
+    const file = this.replayFileFor(id);
+    if (!file) throw new Error('unsafe replay id');
+    const payload = {...match, id};
+    if (Array.isArray(payload.frames) && payload.frames.length && Array.isArray(payload.frames[0].cells)) {
+      const encoded = encodeDeltaFrames(payload.frames);
+      delete payload.frames;
+      Object.assign(payload, encoded);
+    }
+    const raw = Buffer.from(JSON.stringify(payload), 'utf8');
+    const gzip = zlib.gzipSync(raw);
+    writeFileAtomicSync(file, gzip);
+    this.replayWrites++;
+    if (prune && this.replayWrites % REPLAY_PRUNE_INTERVAL === 0) this.pruneReplayFiles();
+    return {file, rawBytes: raw.length, gzipBytes: gzip.length};
+  }
+
+  pruneReplayFiles() {
+    let rows = [];
+    try {
+      rows = fs.readdirSync(this.replaysDir, {withFileTypes: true})
+        .filter((ent) => ent.isFile() && ent.name.endsWith('.json.gz'))
+        .map((ent) => {
+          const file = path.join(this.replaysDir, ent.name);
+          const stat = fs.statSync(file);
+          return {file, id: ent.name.slice(0, -'.json.gz'.length), mtimeMs: stat.mtimeMs};
+        })
+        .sort((a, b) => b.mtimeMs - a.mtimeMs || a.id.localeCompare(b.id));
+    } catch {
+      return;
+    }
+    for (const row of rows.slice(this.maxReplayFiles)) {
+      try {
+        fs.rmSync(row.file, {force: true});
+      } catch {}
+      this.replayCache.delete(row.id);
+      REPLAY_API_CACHE.delete('generals:' + String(row.id));
+      const summary = this.match(row.id);
+      if (summary) {
+        let changed = false;
+        if (summary.hasReplay) {
+          summary.hasReplay = false;
+          changed = true;
+        }
+        if (summary.hasEventArchive) {
+          summary.hasEventArchive = false;
+          changed = true;
+        }
+        if (changed) {
+          this.pendingMatchIds.add(row.id);
+          this.scheduleSave('matches', 'matches.json');
+        }
+      }
+    }
+  }
+
+  appendMatchSummary(summary) {
+    const text = JSON.stringify(summary);
+    fs.appendFileSync(this.file('matches.ndjson'), text + '\n', 'utf8');
+    this.persistedMatchLines.set(summary.id, sha256(text));
+  }
+
+  flushMatchSummaryUpdates() {
+    if (!this.pendingMatchIds.size) return;
+    const ids = [...this.pendingMatchIds];
+    this.pendingMatchIds.clear();
+    for (const id of ids) {
+      this.replayCache.delete(id);
+      const summary = this.match(id);
+      if (!summary) continue;
+      const text = JSON.stringify(summary);
+      if (this.persistedMatchLines.get(id) === sha256(text)) continue;
+      this.appendMatchSummary(summary);
     }
   }
 
   save(key, name) {
-    if (name === 'matches.json') {
-      this.pruneFrames(16, 20);
-      let text;
-      try {
-        text = JSON.stringify(this[key]);
-      } catch {
-        // Fallback if very long replays still threaten V8's string limit.
-        this.pruneFrames(4, 10);
-        text = JSON.stringify(this[key]);
-      }
-      writeFileAtomicSync(this.file(name), text);
+    if (key === 'matches' && (name === 'matches.json' || name === 'matches.ndjson')) {
+      this.flushMatchSummaryUpdates();
       return;
     }
     writeFileAtomicSync(this.file(name), JSON.stringify(this[key], null, 2) + '\n');
@@ -1307,35 +1545,101 @@ class ArenaStore {
     }
   }
 
+  cachedResponse(key, compute, {ttlMs = 1000, version = null} = {}) {
+    const effectiveVersion = version === null ? String(this.version) : String(version);
+    const now = Date.now();
+    const hit = this.responseCache.get(key);
+    if (hit && hit.version === effectiveVersion) return hit.value;
+    if (hit && now - hit.computedAt < ttlMs) return hit.value;
+    const value = compute();
+    this.responseCache.set(key, {version: effectiveVersion, computedAt: now, value});
+    if (this.responseCache.size > 128) {
+      const oldest = this.responseCache.keys().next().value;
+      this.responseCache.delete(oldest);
+    }
+    return value;
+  }
+
   matchIdFor(match) {
-    return sha256(JSON.stringify([match.rules, match.seed, match.seats, match.frames.length])).slice(0, 16);
+    return sha256(JSON.stringify([match.rules, match.seed, match.seats, replayFrameCount(match)])).slice(0, 16);
   }
 
   addMatch(match, {rated = true} = {}) {
     const id = this.matchIdFor(match);
-    if (this.matches.some((m) => m.id === id)) return id;
-    // Keep the last 16 generals matches and 20 tank matches in full; older ones
-    // keep only the summary so matches.json stays compact and fast to save.
-    this.matches.unshift({
-      id,
-      rules: match.rules,
-      seed: match.seed,
-      seats: match.seats,
-      result: match.result,
-      turns: match.frames.length - 1,
-      at: new Date().toISOString(),
-      // A demo or a tutorial replay is a real game but must not move anybody's
-      // rating, so it is stored with rated:false and skipped by the ladder.
-      rated,
-      frames: match.frames,
-    });
-    this.pruneFrames(16, 20);
+    const existing = this.match(id);
+    if (existing) {
+      this.pendingMatchIds.add(id);
+      this.scheduleSave('matches', 'matches.json');
+      return id;
+    }
+
+    const source = {...match, id};
+    const frames = hasReplayFrames(source);
+    let archived = false;
+    if (frames) {
+      try {
+        this.writeReplayFile(id, source);
+        archived = true;
+      } catch (error) {
+        console.error('[arena] replay ' + id + ' 写盘失败：' + String((error && error.message) || error));
+      }
+    }
+
+    const summary = this.summaryForMatch(source, id, rated);
+    if (archived) summary.hasReplay = true;
+    this.matches.unshift(summary);
+    this.matchById.set(id, summary);
+    this.version++;
+    this.pendingMatchIds.add(id);
+    try {
+      this.appendMatchSummary(summary);
+    } catch (error) {
+      console.error('[arena] matches.ndjson 追加失败：' + String((error && error.message) || error));
+    }
     this.scheduleSave('matches', 'matches.json');
     return id;
   }
 
   match(id) {
-    return this.matches.find((m) => m.id === id) || null;
+    return this.matchById.get(id) || null;
+  }
+
+  markMatchDirty(id) {
+    if (!this.match(id)) return;
+    this.pendingMatchIds.add(id);
+    this.replayCache.delete(id);
+    REPLAY_API_CACHE.delete('generals:' + String(id));
+    this.scheduleSave('matches', 'matches.json');
+  }
+
+  loadReplay(id) {
+    const summary = this.match(id);
+    if (this.replayCache.has(id)) return this.replayCache.get(id);
+    let payload = null;
+    const file = this.replayFileFor(id);
+    if (file && fs.existsSync(file)) {
+      try {
+        payload = JSON.parse(zlib.gunzipSync(fs.readFileSync(file)).toString('utf8'));
+      } catch (error) {
+        console.error('[arena] replay ' + id + ' 读取失败：' + String((error && error.message) || error));
+      }
+    }
+    if (payload && hasDeltaFrames(payload)) {
+      payload.frames = expandDeltaFrames(payload.frameBase, payload.frameDeltas);
+      delete payload.frameBase;
+      delete payload.frameDeltas;
+    }
+    if (!payload && !summary) return null;
+    const merged = {...(summary || {}), ...(payload || {}), id};
+    if (!payload && summary && Array.isArray(summary.frames)) merged.frames = summary.frames;
+    if (Array.isArray(merged.frames) && merged.frames.length) {
+      this.replayCache.set(id, merged);
+      while (this.replayCache.size > 4) {
+        const oldest = this.replayCache.keys().next().value;
+        this.replayCache.delete(oldest);
+      }
+    }
+    return merged;
   }
 }
 
@@ -1463,28 +1767,38 @@ async function handleApi(req, res, url, store) {
 
   if (p === '/api/gallery/replay' || p === '/api/trial/replay' || p === '/api/elo/replay' || p === '/api/league/replay') {
     const id = url.searchParams.get('id') || url.searchParams.get('file');
-    const m = store.match(id);
+    const m = store.loadReplay(id);
     if (!m) return json(res, 404, {error: '找不到这份回放'});
-    if (!m.frames) return json(res, 410, {error: '这份回放的帧已被回收，请重新对局'});
-    return json(res, 200, {
+    if (!Array.isArray(m.frames) || !m.frames.length) return json(res, 410, {error: '这份回放的帧已被回收，请重新对局'});
+    return json(res, 200, cachedGeneralsReplayResponse(id, () => ({
       width: m.frames[0].cells.length === 0 ? 0 : Math.round(Math.sqrt(m.frames[0].cells.length)),
       height: Math.round(Math.sqrt(m.frames[0].cells.length)),
       rules: m.rules,
       title: m.seats.map((s) => s.name).join(' 对 '),
       result: m.result,
       seats: m.seats,
+      seed: m.seed,
+      turns: m.turns,
+      sampled: Boolean(m.sampled),
+      stride: m.stride || 1,
+      frameEncoding: m.frameEncoding,
+      frameCount: m.frameCount,
+      events: m.events || [],
       frames: m.frames,
-    });
+    })));
   }
 
   if (p === '/api/trial' || p === '/api/elo') {
     const rules = url.searchParams.get('rules') || 'standard';
-    // Only rated 2P duel games of the requested variant count (do not match ffa-standard).
-    const ruleRe = rules ? new RegExp('duel-' + rules.replace(/[^a-z0-9_-]/gi, '') + '-') : null;
-    const list = store.matches.filter((m) => m.rated !== false && Array.isArray(m.seats) && m.seats.length === 2 &&
-      (!ruleRe || ruleRe.test(String(m.rules || ''))));
-    const standings = computeElo(list);
-    return json(res, 200, {standings, note: '共 ' + standings.length + ' 位选手 · ' + list.length + ' 场已记录'});
+    const body = store.cachedResponse('elo-standings:' + rules, () => {
+      // Only rated 2P duel games of the requested variant count (do not match ffa-standard).
+      const ruleRe = rules ? new RegExp('duel-' + rules.replace(/[^a-z0-9_-]/gi, '') + '-') : null;
+      const list = store.matches.filter((m) => m.rated !== false && Array.isArray(m.seats) && m.seats.length === 2 &&
+        (!ruleRe || ruleRe.test(String(m.rules || ''))));
+      const standings = computeElo(list);
+      return {standings, note: '共 ' + standings.length + ' 位选手 · ' + list.length + ' 场已记录'};
+    });
+    return json(res, 200, body);
   }
 
   if (p === '/api/league') {
@@ -1631,3 +1945,5 @@ if (require.main === module) {
     }
   });
 }
+
+module.exports = {ArenaStore, computeElo, replayFrameCount, playDuel, loadRoster, fallbackGrid, BotRunner, ENGINE, sha256};

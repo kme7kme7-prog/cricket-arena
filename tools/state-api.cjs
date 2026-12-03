@@ -153,7 +153,7 @@ function buildMatches({store, computeElo, mode}) {
       rated: m.rated !== false,
       // 只有最近 40 场保留完整帧；更早的对局仍在榜上，但点开没有东西可看，
       // 所以这里先告诉页面，让它把“回放”标成“帧已回收”而不是给个死按钮。
-      playable: Boolean(m.frames && m.frames.length),
+      playable: Boolean(m.hasReplay || (m.frames && m.frames.length)),
       rows,
     });
   }
@@ -256,7 +256,8 @@ module.exports = function mountStateApi({json, res, url, store, computeElo, load
 
   if (p === '/api/preview') {
     // 老页面在还没有任何对局时会向这里要一张“战场预览”。本地能给的只有最近一场。
-    const latest = store.matches.find((m) => m.frames && m.seats?.length === 2);
+    const latestSummary = store.matches.find((m) => (m.hasReplay || m.frames) && m.seats?.length === 2);
+    const latest = latestSummary && typeof store.loadReplay === 'function' ? store.loadReplay(latestSummary.id) : latestSummary;
     if (!latest) {
       json(res, 200, {
         ok: false,
@@ -271,7 +272,8 @@ module.exports = function mountStateApi({json, res, url, store, computeElo, load
 
   const replay = /^\/api\/matches\/([^/]+)\/replay$/.exec(p);
   if (replay) {
-    const m = store.match(decodeURIComponent(replay[1]));
+    const id = decodeURIComponent(replay[1]);
+    const m = typeof store.loadReplay === 'function' ? store.loadReplay(id) : store.match(id);
     if (!m) {
       json(res, 404, {ok: false, error: '找不到这份回放。'});
       return true;
@@ -279,7 +281,7 @@ module.exports = function mountStateApi({json, res, url, store, computeElo, load
     if (!m.frames || !m.frames.length) {
       json(res, 200, {
         ok: false,
-        error: '这场对局的帧已被回收（只保留最近 40 场），比分仍在天梯里。',
+        error: '这场对局的回放文件已被回收，比分仍在天梯里。',
       });
       return true;
     }

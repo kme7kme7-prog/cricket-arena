@@ -1475,34 +1475,54 @@ function pump(state, deps = {}) {
 // 节点回报的对局物件要和竞技场自己跑出来的形状一致，否则天梯与观赛页读不了。
 // 这里只做结构校验，不重算任何分数：分数仍然由各赛道榜单函数从已记录对局算出来，
 // 节点无法直接把某人顶到榜首。
+function generalsReplayError(result) {
+  if (Array.isArray(result.frames) && result.frames.length) {
+    const cells = result.frames[0] && result.frames[0].cells;
+    if (!Array.isArray(cells) || !cells.length) return '回放帧没有棋盘';
+    const side = Math.round(Math.sqrt(cells.length));
+    if (side * side !== cells.length) return '棋盘格数不是平方数';
+    return null;
+  }
+  if (result.frameEncoding !== 'delta-v1') return '缺少逐帧回放';
+  if (!result.frameBase || !Array.isArray(result.frameBase.cells) || !result.frameBase.cells.length) return 'delta-v1 缺少基准帧棋盘';
+  if (!Array.isArray(result.frameDeltas)) return 'delta-v1 缺少增量帧列表';
+  const cells = result.frameBase.cells;
+  const side = Math.round(Math.sqrt(cells.length));
+  if (side * side !== cells.length) return '棋盘格数不是平方数';
+  for (const delta of result.frameDeltas) {
+    if (!delta || !Number.isFinite(delta.turn) || !Array.isArray(delta.changes)) return 'delta-v1 增量帧格式不正确';
+    for (const change of delta.changes) {
+      if (!Array.isArray(change) || change.length !== 2 || !Number.isInteger(change[0]) || change[0] < 0 || change[0] >= cells.length) {
+        return 'delta-v1 单元格增量格式不正确';
+      }
+    }
+  }
+  if (Number.isInteger(result.frameCount) && result.frameCount !== result.frameDeltas.length + 1) return 'delta-v1 frameCount 不一致';
+  return null;
+}
+
 function validateDuelResult(result) {
   if (!result || typeof result !== 'object') return '结果不是对象';
-  if (!Array.isArray(result.frames) || !result.frames.length) return '缺少逐帧回放';
+  const replayError = generalsReplayError(result);
+  if (replayError) return replayError;
   if (!Array.isArray(result.seats) || result.seats.length !== 2) return '双人局必须有 2 个席位';
   if (!result.seats.every((s) => s && typeof s.name === 'string' && s.name.trim())) return '席位名缺失';
   if (typeof result.rules !== 'string' || !result.rules) return '缺少规则标识';
   if (typeof result.result !== 'string' || !result.result) return '缺少比赛结论';
   if (!Number.isInteger(result.seed)) return '缺少种子';
-  const cells = result.frames[0] && result.frames[0].cells;
-  if (!Array.isArray(cells) || !cells.length) return '回放帧没有棋盘';
-  const side = Math.round(Math.sqrt(cells.length));
-  if (side * side !== cells.length) return '棋盘格数不是平方数';
   return null;
 }
 
 function validateFfaResult(result) {
   if (!result || typeof result !== 'object') return '结果不是对象';
-  if (!Array.isArray(result.frames) || !result.frames.length) return '缺少逐帧回放';
+  const replayError = generalsReplayError(result);
+  if (replayError) return replayError;
   if (!Array.isArray(result.seats) || result.seats.length !== 4) return '四人局必须有 4 个席位';
   if (!result.seats.every((s) => s && typeof s.name === 'string' && Number.isInteger(s.rank))) {
     return '席位名或名次缺失';
   }
   if (typeof result.rules !== 'string' || !result.rules.includes('ffa')) return '规则标识不是四人局';
   if (typeof result.result !== 'string' || !result.result) return '缺少比赛结论';
-  const cells = result.frames[0] && result.frames[0].cells;
-  if (!Array.isArray(cells) || !cells.length) return '回放帧没有棋盘';
-  const side = Math.round(Math.sqrt(cells.length));
-  if (side * side !== cells.length) return '棋盘格数不是平方数';
   return null;
 }
 
@@ -1646,7 +1666,6 @@ function recordMatch(store, task, result, nodeId) {
       if (result.winner) stored.winner = result.winner;
       if (Array.isArray(result.faults)) stored.faults = result.faults;
       if (result.title) stored.title = result.title;
-      if (Array.isArray(result.events)) stored.events = result.events.slice(0, 400);
       if (result.rotation !== undefined) stored.seatOrder = 'r' + result.rotation;
       touched = true;
     } else {
@@ -1656,7 +1675,8 @@ function recordMatch(store, task, result, nodeId) {
       fill('mode', task.mode);
     }
     if (touched) try {
-      if (typeof store.scheduleSave === 'function') store.scheduleSave('matches', 'matches.json');
+      if (typeof store.markMatchDirty === 'function') store.markMatchDirty(matchId);
+      else if (typeof store.scheduleSave === 'function') store.scheduleSave('matches', 'matches.json');
       else store.save('matches', 'matches.json');
     } catch {}
   }

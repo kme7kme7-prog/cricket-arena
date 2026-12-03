@@ -17,6 +17,7 @@ import {performance} from 'node:perf_hooks';
 
 const require = createRequire(import.meta.url);
 const {duelMapForSeed, generateFallbackGrid} = require('./duel-map-gen.cjs');
+const {DeltaFrameEncoder} = require('./delta-frames.cjs');
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ENGINES = path.join(HERE, '..', 'engines');
 const sha256 = (text) => crypto.createHash('sha256').update(String(text || ''), 'utf8').digest('hex');
@@ -26,7 +27,6 @@ const FFA_DIR = path.join(ENGINES, 'ffa');
 const TANKS_DIR = path.join(ENGINES, 'tanks');
 const MAZE_DIR = path.join(ENGINES, 'maze');
 
-const MAX_STORED_FRAMES = 120;
 const TANK_MAX_STORED_FRAMES = 1200;
 const MAX_FAULTS = 5;
 
@@ -318,7 +318,7 @@ const DUEL_RULES_ID = {
 };
 const DUEL_LABEL = {standard: '双人原版', supply: '双人断粮'};
 
-export function runDuelTask(task) {
+export function runDuelTask(task, hooks = {}) {
   const rules = task.mode === 'supply' || task.track === 'duel-supply' ? 'supply' : 'standard';
   const core = duelEngine(rules);
   const seats = Array.isArray(task.sources) ? task.sources : [];
@@ -328,15 +328,23 @@ export function runDuelTask(task) {
   const maxTurns = Number.isInteger(task.maxTurns) && task.maxTurns > 0 ? Math.min(task.maxTurns, 1800) : 1200;
   const state = core.createGame(duelMapFor(seed));
   const runners = seats.map((s) => makeRunner({...s, name: s.name || (task.seatNames || [])[seats.indexOf(s)] || s.id}, 'generals'));
-  const stride = Math.max(1, Math.ceil((maxTurns + 1) / MAX_STORED_FRAMES));
-  const frames = [];
+  const stride = 1;
+  let deltaEncoder = null;
+  let lastRecordedTurn = -1;
+  const recordFrame = (frame) => {
+    if (!frame || frame.turn === lastRecordedTurn) return;
+    if (typeof hooks.captureFrame === 'function') hooks.captureFrame(frame);
+    if (!deltaEncoder) deltaEncoder = new DeltaFrameEncoder(frame);
+    else deltaEncoder.push(frame);
+    lastRecordedTurn = frame.turn;
+  };
   const acted = [0, 0];
   const started = Date.now();
   let result = '';
   let turns = 0;
 
   for (;;) {
-    if (state.time === 0 || state.time % stride === 0) frames.push(core.frame(state));
+    recordFrame(core.frame(state));
     if (state.done || state.winner >= 0) {
       result = state.winner >= 0
         ? '第 ' + state.time + ' 回合，' + (state.winner === 0 ? '蓝方' : '红方') + '夺取对方主城'
@@ -371,10 +379,10 @@ export function runDuelTask(task) {
     turns = state.time;
   }
 
-  const last = frames.length ? frames[frames.length - 1].turn : -1;
-  if (state.time !== last) frames.push(core.frame(state));
+  recordFrame(core.frame(state));
   const elapsedMs = Date.now() - started;
   if (!turns) turns = state.time;
+  const replay = deltaEncoder.finish();
 
   return {
     width: state.W,
@@ -387,8 +395,9 @@ export function runDuelTask(task) {
     maxTurns,
     elapsedMs,
     msPerTurn: turns > 0 ? Math.round(elapsedMs / turns) : elapsedMs,
-    sampled: stride > 1,
+    sampled: false,
     stride,
+    ...replay,
     rotation: Number.isInteger(task.rotation) ? task.rotation : 0,
     seats: seats.map((s, i) => ({
       name: s.name || s.id,
@@ -400,7 +409,6 @@ export function runDuelTask(task) {
     })),
     faults: runners.map((r) => r.faults),
     acted,
-    frames,
   };
 }
 
@@ -534,7 +542,7 @@ function rankFfaSeats(state, eliminatedAt) {
   return ordered.map((s, i) => ({...s, rank: ranks[i]}));
 }
 
-export async function runFfaTask(task) {
+export async function runFfaTask(task, hooks = {}) {
   const seats = Array.isArray(task.sources) ? task.sources : [];
   if (seats.length !== 4) throw new Error('四人混战需要恰好四席');
   const seed = Number.isInteger(task.seed) ? task.seed : 11;
@@ -546,8 +554,16 @@ export async function runFfaTask(task) {
   const state = E.createGame({n: 4, size, seed: terrainSeed, maxTurns});
   const runners = seats.map((s) => makeRunner(s, 'generals'));
   const eliminatedAt = new Array(4).fill(Infinity);
-  const stride = Math.max(1, Math.ceil((maxTurns + 1) / MAX_STORED_FRAMES));
-  const frames = [];
+  const stride = 1;
+  let deltaEncoder = null;
+  let lastRecordedTurn = -1;
+  const recordFrame = (frame) => {
+    if (!frame || frame.turn === lastRecordedTurn) return;
+    if (typeof hooks.captureFrame === 'function') hooks.captureFrame(frame);
+    if (!deltaEncoder) deltaEncoder = new DeltaFrameEncoder(frame);
+    else deltaEncoder.push(frame);
+    lastRecordedTurn = frame.turn;
+  };
   const acted = new Array(4).fill(0);
   const started = Date.now();
   let result = '';
@@ -557,7 +573,7 @@ export async function runFfaTask(task) {
   for (;;) {
     const views = [];
     for (let seat = 0; seat < 4; seat++) views.push(E.viewFor(state, seat));
-    if (state.time === 0 || state.time % stride === 0) frames.push(buildFfaFrame(state, views));
+    recordFrame(buildFfaFrame(state, views));
 
     if (state.done || state.winner >= 0) {
       stopReason = state.reason || 'done';
@@ -603,15 +619,15 @@ export async function runFfaTask(task) {
     }
   }
 
-  const lastTurn = frames.length ? frames[frames.length - 1].turn : -1;
-  if (state.time !== lastTurn) {
+  {
     const views = [];
     for (let seat = 0; seat < 4; seat++) views.push(E.viewFor(state, seat));
-    frames.push(buildFfaFrame(state, views));
+    recordFrame(buildFfaFrame(state, views));
   }
 
   const elapsedMs = Date.now() - started;
   if (!turns) turns = state.time;
+  const replay = deltaEncoder.finish();
   const ranked = rankFfaSeats(state, eliminatedAt);
   const rankBySeat = new Array(4);
   for (const row of ranked) rankBySeat[row.seat] = row;
@@ -632,8 +648,9 @@ export async function runFfaTask(task) {
     turns,
     elapsedMs,
     msPerTurn: turns > 0 ? Math.round(elapsedMs / turns) : elapsedMs,
-    sampled: stride > 1,
+    sampled: false,
     stride,
+    ...replay,
     seats: seats.map((seat, i) => ({
       name: seat.name || seat.id,
       seat: i,
@@ -649,7 +666,6 @@ export async function runFfaTask(task) {
     faults: runners.map((r) => r.faults),
     acted,
     winner: state.winner >= 0 ? seats[state.winner].name || seats[state.winner].id : null,
-    frames,
   };
 }
 

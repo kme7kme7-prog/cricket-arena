@@ -11,6 +11,7 @@ import crypto from 'node:crypto';
 import {FastMatchPool} from './lib/fast-pool.mjs';
 import {ResourceGovernor} from './lib/governor.mjs';
 import {Outbox} from './lib/outbox.mjs';
+import {expandDeltaFrames} from './lib/delta-frames.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
@@ -71,12 +72,15 @@ async function verifyPool() {
     const t = tasks.find((x) => x.taskId === outcome.taskId).track;
     const r = outcome.result;
     if (t.startsWith('duel')) {
-      assert(Array.isArray(r.frames) && r.frames.length > 2, t + ' missing frames');
+      assert(r.frameEncoding === 'delta-v1' && r.frameCount > 2 && r.stride === 1 && r.sampled === false, t + ' missing delta-v1 frames');
+      const expanded = expandDeltaFrames(r.frameBase, r.frameDeltas);
+      assert(expanded.length === r.frameCount && Array.isArray(expanded[0].cells), t + ' delta-v1 expansion schema');
       assert(Array.isArray(r.seats) && r.seats.length === 2, t + ' seat schema');
       assert(r.rules.includes('duel'), t + ' rules');
     } else if (t === 'ffa') {
       assert(r.seats.length === 4 && r.seats.every((s) => Number.isInteger(s.rank)), 'ffa rank schema');
-      assert(Array.isArray(r.frames[0].cells), 'ffa frames schema');
+      assert(r.frameEncoding === 'delta-v1' && r.frameCount === r.frameDeltas.length + 1, 'ffa delta-v1 schema');
+      assert(Array.isArray(expandDeltaFrames(r.frameBase, r.frameDeltas)[0].cells), 'ffa delta expansion schema');
     } else if (t === 'tank-brawl') {
       assert(r.width === 26 && r.seats.length === 4, 'tank schema');
       assert(r.frames.some((f) => !f.map), 'tank sparse frames expected');
@@ -101,7 +105,7 @@ async function verifyPool() {
       }
       if (Number.isInteger(r.rotation) && Number.isInteger(srcTask.rotation)) assert(r.rotation === srcTask.rotation, t + ' rotation mismatch');
     }
-    byTrack[t] = {ok: true, elapsedMs: outcome.elapsedMs, engineMs: r.elapsedMs, turns: r.turns || r.ticks || (r.result && r.result.ticks), frames: r.frames ? r.frames.length : 0};
+    byTrack[t] = {ok: true, elapsedMs: outcome.elapsedMs, engineMs: r.elapsedMs, turns: r.turns || r.ticks || (r.result && r.result.ticks), frames: r.frameCount || (r.frames ? r.frames.length : 0)};
   }
   return {wallMs, tracks: byTrack, pool: pool.stats()};
 }

@@ -40,10 +40,8 @@ const MATCH_TIMEOUT_MS = 60000;
 const OLD_GEN_MB = 128;
 
 // 一帧 18×18 = 324 格 × N 席视野，原始体积约 30 KB。打满 600 回合就有
-// 18 MB，而 store 保留最近 40 局完整帧 —— 原样保存会把 artifacts 撑到
-// 几百 MB。所以按固定步长抽样记录，并在 match 里写明 sampled/stride，
-// 观赛页的回合号取自 frames[i].turn，仍然是真实回合号。
-const MAX_STORED_FRAMES = 120;
+// 四人局逐回合记录 stride=1 的完整帧；落盘时由 ArenaStore 转成 delta-v1
+//  gzip 回放，观赛页的回合号取自 frames[i].turn，仍然是真实回合号。
 // 一轮 24 个席位排列共用的地图种子起点。地图只在跑完一整轮后换一次。
 const BASE_SEED = 11;
 
@@ -476,7 +474,7 @@ async function playFfa({seats, seed = 11, maxTurns = DEFAULT_TURNS, size = 18, r
 
   const runners = seats.map((s) => new SeatRunner(s.name, s.code));
   const eliminatedAt = new Array(SEATS).fill(Infinity);
-  const stride = Math.max(1, Math.ceil((maxTurns + 1) / MAX_STORED_FRAMES));
+  const stride = 1;
   const frames = [];
   const started = performance.now();
   let result = '';
@@ -577,7 +575,7 @@ async function playFfa({seats, seed = 11, maxTurns = DEFAULT_TURNS, size = 18, r
     turns,
     elapsedMs,
     msPerTurn: turns > 0 ? Math.round(elapsedMs / turns) : elapsedMs,
-    sampled: stride > 1,
+    sampled: false,
     stride,
     seats: seats.map((seat, i) => ({
       name: seat.name,
@@ -725,7 +723,8 @@ function recordMatch(store, match) {
     stored.stopReason = match.stopReason;
     stored.seatOrder = `r${match.rotation}`;
     try {
-      store.save('matches', 'matches.json');
+      if (typeof store.markMatchDirty === 'function') store.markMatchDirty(id);
+      else store.save('matches', 'matches.json');
     } catch {}
   }
   return id;
@@ -744,18 +743,27 @@ function mountFfaApi({json, res, url, store, req}) {
   const method = req && req.method ? req.method : 'GET';
 
   if (p === '/api/ffa') {
-    const list = ffaMatches(store);
-    const standings = ffaStandings(list);
-    const played = list.filter((m) => m.rated !== false).length;
-    return json(res, 200, {
-      standings,
-      note: '共 ' + standings.length + ' 位选手 · ' + played + ' 场已记录的四人局',
-      rules: RULES,
-      seats: SEATS,
-      rotation: played % 24,
-      // 前端只读 standings，这里多给的字段是为了让「还没有对局」有据可查。
-      recorded: list.length,
-    }), true;
+    const body = typeof store.cachedResponse === 'function'
+      ? store.cachedResponse('ffa-standings', () => {
+        const list = ffaMatches(store);
+        const standings = ffaStandings(list);
+        const played = list.filter((m) => m.rated !== false).length;
+        return {
+          standings,
+          note: '共 ' + standings.length + ' 位选手 · ' + played + ' 场已记录的四人局',
+          rules: RULES,
+          seats: SEATS,
+          rotation: played % 24,
+          recorded: list.length,
+        };
+      })
+      : (() => {
+        const list = ffaMatches(store);
+        const standings = ffaStandings(list);
+        const played = list.filter((m) => m.rated !== false).length;
+        return {standings, note: '共 ' + standings.length + ' 位选手 · ' + played + ' 场已记录的四人局', rules: RULES, seats: SEATS, rotation: played % 24, recorded: list.length};
+      })();
+    return json(res, 200, body), true;
   }
 
   if (p === '/api/ffa/manifest') {
@@ -777,10 +785,10 @@ function mountFfaApi({json, res, url, store, req}) {
   if (p === '/api/ffa/replay') {
     const id = url.searchParams.get('id');
     const list = ffaMatches(store);
-    const withFrames = list.filter((m) => Array.isArray(m.frames) && m.frames.length);
+    const withFrames = list.filter((m) => m.hasReplay || (Array.isArray(m.frames) && m.frames.length));
     let m = null;
-    if (id) m = list.find((x) => x.id === id) || null;
-    else m = withFrames[0] || null;
+    if (id) m = list.find((x) => x.id === id) ? store.loadReplay(id) : null;
+    else m = withFrames[0] ? store.loadReplay(withFrames[0].id) : null;
 
     if (!m) {
       // 没有对局不是错误：观赛页要能看到「为什么还是空的」。
@@ -795,7 +803,7 @@ function mountFfaApi({json, res, url, store, req}) {
         frames: [],
         sample: false,
         message: list.length
-          ? '已记录的四人局都已被回收成摘要（只保留最近 40 局的完整帧）。'
+          ? '已记录的四人局回放文件已被回收，只剩摘要。'
           : '四人混战还没有记录的对局。选手库里有 ' + bots.length + ' 位四人稿（' +
             bots.map((b) => b.name).join('、') + '），用 POST /api/ffa/run 安排一局。',
       }), true;
@@ -809,7 +817,7 @@ function mountFfaApi({json, res, url, store, req}) {
         result: m.result,
         seats: m.seats,
         frames: [],
-        message: '这份回放的帧已被回收，只剩摘要：' + m.result,
+        message: '这份回放文件已被回收，只剩摘要：' + m.result,
       }), true;
     }
     const width = Math.round(Math.sqrt(m.frames[0].cells.length));
@@ -824,6 +832,9 @@ function mountFfaApi({json, res, url, store, req}) {
       turns: m.turns,
       sampled: Boolean(m.sampled),
       stride: m.stride || 1,
+      frameEncoding: m.frameEncoding,
+      frameCount: m.frameCount,
+      events: m.events || [],
       at: m.at,
       frames: m.frames,
     }), true;

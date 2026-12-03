@@ -196,7 +196,12 @@ async function main() {
       if (r.status !== 200 || missing.length) failures.push({kind: 'standings', track, status: r.status, missing});
     }
 
-    const matchRows = fs.existsSync(path.join(storeDir, 'matches.json')) ? readJson(path.join(storeDir, 'matches.json')) : [];
+    const ndjsonFile = path.join(storeDir, 'matches.ndjson');
+    const matchRows = fs.existsSync(ndjsonFile)
+      ? fs.readFileSync(ndjsonFile, 'utf8').trim().split('\n').filter(Boolean).map((line) => {
+        try { return JSON.parse(line); } catch { return null; }
+      }).filter(Boolean)
+      : (fs.existsSync(path.join(storeDir, 'matches.json')) ? readJson(path.join(storeDir, 'matches.json')) : []);
     const mazeRows = fs.existsSync(path.join(storeDir, 'maze-matches.json')) ? (readJson(path.join(storeDir, 'maze-matches.json')).matches || []) : [];
     const perTrack = {};
     for (const task of state.tasks) {
