@@ -23,6 +23,7 @@ export const CONTESTANTS = Object.freeze([
   Object.freeze({id: 'deepseek-v4.1-flash-1017', name: 'DeepSeek V4.1 Flash'}),
   Object.freeze({id: 'grok-4.7-xhigh', name: 'Grok 4.7'}),
   Object.freeze({id: 'swe-2-flash-max', name: 'SWE-2 Flash'}),
+  Object.freeze({id: 'minimax-m78-max', name: 'MiniMax M78 Max'}),
 ]);
 
 // maze-duel deliberately reuses the maze-tanks-ffa export: the authoring-v3

@@ -19,7 +19,8 @@ const seasonRoster = require('./season-roster.cjs');
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
 const TRACKS = ['duel-standard', 'duel-supply', 'ffa', 'tank-brawl', 'maze-duel', 'maze-ffa'];
-const IDS = ['gemini-4-hydrogen-xhigh', 'swe-2.1-max', 'swe-2-max', 'deepseek-v4.1-flash-1017', 'grok-4.7-xhigh', 'swe-2-flash-max'];
+const MINIMAX_ID = 'minimax-m78-max';
+const IDS = ['gemini-4-hydrogen-xhigh', 'swe-2.1-max', 'swe-2-max', 'deepseek-v4.1-flash-1017', 'grok-4.7-xhigh', 'swe-2-flash-max', MINIMAX_ID];
 const NAMES = new Map(IDS.map((id) => [id, seasonRoster.sourcesForTrack('ffa').find((x) => x.id === id)?.name || id]));
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -89,8 +90,9 @@ function sourceFor(track, id) {
   if (!row) throw new Error('missing season source: ' + track + ' / ' + id);
   return {id: row.id, name: row.name, api: apiFor(track), sha256: row.sha256, bytes: row.bytes, code: row.code};
 }
-function pairs() { return [[IDS[0], IDS[1]], [IDS[2], IDS[3]], [IDS[4], IDS[5]]]; }
-function quads() { return [[IDS[0], IDS[1], IDS[2], IDS[3]], [IDS[2], IDS[3], IDS[4], IDS[5]]]; }
+function lineup(indexes) { return indexes.map((i) => IDS[i]); }
+function pairs() { return [[0, 1], [2, 3], [4, 5], [6, 0]].map(lineup); }
+function quads() { return [[0, 1, 2, 3], [4, 5, 6, 0]].map(lineup); }
 function taskSpec(track, lineup, ordinal) {
   const mode = track === 'duel-supply' ? 'supply' : track === 'maze-ffa' ? 'ffa' : track === 'maze-duel' ? 'duel' : track === 'ffa' ? 'ffa' : track === 'tank-brawl' ? 'brawl' : 'standard';
   const game = track.startsWith('maze') ? 'maze' : track === 'tank-brawl' ? 'tanks' : 'generals';
@@ -159,7 +161,7 @@ async function main() {
     const deadlineMs = Number(process.env.SEASON1_E2E_TIMEOUT_MS || 10 * 60 * 1000);
     const started = Date.now();
     let lastLine = '';
-    await waitFor('15 verification matches', () => {
+    await waitFor(tasks.length + ' verification matches', () => {
       const state = readJson(stateFile);
       const done = state.tasks.filter((t) => t.status === 'done').length;
       const failed = state.tasks.filter((t) => t.status === 'failed').length;
@@ -198,23 +200,41 @@ async function main() {
     const mazeRows = fs.existsSync(path.join(storeDir, 'maze-matches.json')) ? (readJson(path.join(storeDir, 'maze-matches.json')).matches || []) : [];
     const perTrack = {};
     for (const task of state.tasks) {
+      const targetSeat = Array.isArray(task.seatIds) ? task.seatIds.indexOf(MINIMAX_ID) : -1;
       const row = {matchId: task.matchId, seats: task.seatIds};
       if (task.track.startsWith('maze')) {
         const match = mazeRows.find((m) => m.id === task.matchId);
         row.seatStats = match ? match.seats.map((s) => ({bot: s.bot, calls: s.calls, errors: s.errors, timeouts: s.timeouts, disabled: s.disabled})) : null;
+        if (targetSeat >= 0) row.target = row.seatStats ? row.seatStats[targetSeat] : null;
         if (!match || row.seatStats.some((s) => s.errors || s.timeouts || s.disabled || !(s.calls > 0))) failures.push({kind: 'maze-match', track: task.track, taskId: task.id, stats: row.seatStats});
+        if (targetSeat >= 0 && (!row.target || row.target.errors !== 0 || row.target.timeouts !== 0 || row.target.disabled || !(row.target.calls > 0))) {
+          failures.push({kind: 'target-maze-match', track: task.track, taskId: task.id, stats: row.target});
+        }
       } else {
         const match = matchRows.find((m) => m.id === task.matchId);
         row.faults = match && Array.isArray(match.faults) ? match.faults : (match && match.seats || []).map((s) => s.faults || 0);
         row.acted = match && Array.isArray(match.acted) ? match.acted : (match && match.seats || []).map((s) => s.acted || 0);
         row.result = match ? match.result : null;
+        row.turns = match ? (match.turns ?? match.ticks ?? null) : null;
+        if (targetSeat >= 0) row.target = {faults: row.faults[targetSeat], acted: task.track === 'tank-brawl' ? null : row.acted[targetSeat] || 0, turns: row.turns};
         if (!match) failures.push({kind: 'missing-match', track: task.track, taskId: task.id});
         else {
           if ((match.faults || row.faults || []).some((x) => x !== 0)) failures.push({kind: 'faults', track: task.track, taskId: task.id, faults: match.faults || row.faults});
           if (task.track !== 'tank-brawl' && row.acted.some((x) => !(x > 0))) failures.push({kind: 'no-action', track: task.track, taskId: task.id, acted: row.acted});
+          if (targetSeat >= 0 && (row.target.faults !== 0 || !(row.target.turns > 0) || (task.track !== 'tank-brawl' && !(row.target.acted > 0)))) {
+            failures.push({kind: 'target-match', track: task.track, taskId: task.id, target: row.target});
+          }
         }
       }
       (perTrack[task.track] ||= []).push(row);
+    }
+
+    const targetCoverage = {};
+    for (const track of TRACKS) {
+      const rows = (perTrack[track] || []).filter((row) => Array.isArray(row.seats) && row.seats.includes(MINIMAX_ID));
+      targetCoverage[track] = rows.map((row) => ({matchId: row.matchId, target: row.target || null}));
+      if (!rows.length) failures.push({kind: 'target-coverage', track, id: MINIMAX_ID});
+      if (!(standings[track] || []).includes(NAMES.get(MINIMAX_ID))) failures.push({kind: 'target-leaderboard', track, id: MINIMAX_ID, name: NAMES.get(MINIMAX_ID)});
     }
 
     const summary = {
@@ -224,6 +244,7 @@ async function main() {
       failedTasks: state.tasks.filter((t) => t.status === 'failed').length,
       elapsedSec: Math.round((Date.now() - started) / 1000),
       perTrack,
+      minimax: {id: MINIMAX_ID, coverage: targetCoverage},
       standings,
       failures,
     };
