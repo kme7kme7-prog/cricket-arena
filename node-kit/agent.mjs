@@ -300,8 +300,12 @@ export class CricketNodeAgent extends EventEmitter {
     this.shutdownRequested = false;
     this._stopPromise = null;
     this.heartbeatTimer = null;
+    this.heartbeatTimerDueAt = 0;
+    this.heartbeatTimerKind = null;
     this.sampleTimer = null;
     this.heartbeatInFlight = false;
+    this.lastHeartbeatAt = 0;
+    this.refillPending = false;
     this.firstHeartbeatDone = false;
     this.pendingTasks = [];
     this.runningTasks = new Map();
@@ -410,14 +414,35 @@ export class CricketNodeAgent extends EventEmitter {
     return this.governor.effectiveConcurrency > 0;
   }
 
+  freeSlots() {
+    return Math.max(0, this.pool.desiredConcurrency - this.pool.activeCount - this.pool.queuedCount - this.pendingTasks.length);
+  }
+
+  canRequestRefill() {
+    return !this.stopping && !this.revoked && this.acceptingWork() && this.hubOnline && this.freeSlots() > 0;
+  }
+
+  requestRefill() {
+    if (!this.canRequestRefill()) return false;
+    if (this.heartbeatInFlight) {
+      this.refillPending = true;
+      return true;
+    }
+    const sinceHeartbeat = this.lastHeartbeatAt ? Date.now() - this.lastHeartbeatAt : 250;
+    this.scheduleHeartbeat(Math.max(80, 250 - sinceHeartbeat), 'refill');
+    return true;
+  }
+
   syncPoolConcurrency() {
     const remoteCap = Number.isInteger(this.remoteControl.concurrencyOverride)
       ? Math.max(0, Math.min(32, this.remoteControl.concurrencyOverride))
       : null;
     const governorCap = this.governor.effectiveConcurrency;
     const cap = remoteCap === null ? governorCap : Math.min(governorCap, remoteCap);
+    const before = this.pool.desiredConcurrency;
     this.pool.setConcurrency(this.acceptingWork() ? cap : 0);
     this.pumpPendingTasks();
+    if (this.pool.desiredConcurrency > before) this.requestRefill();
     this.emitUi('control', this.controlState());
   }
 
@@ -504,21 +529,32 @@ export class CricketNodeAgent extends EventEmitter {
     return body;
   }
 
-  scheduleHeartbeat(delayMs) {
+  scheduleHeartbeat(delayMs, kind = 'normal') {
     if (this.stopping) return;
-    if (this.heartbeatTimer) clearTimeout(this.heartbeatTimer);
+    const delay = Math.max(0, Number.isFinite(delayMs) ? delayMs : this.heartbeatMs);
+    const dueAt = Date.now() + delay;
+    if (this.heartbeatTimer) {
+      if (this.heartbeatTimerDueAt && dueAt >= this.heartbeatTimerDueAt) return;
+      clearTimeout(this.heartbeatTimer);
+    }
+    this.heartbeatTimerDueAt = dueAt;
+    this.heartbeatTimerKind = kind;
     this.heartbeatTimer = setTimeout(() => {
+      this.heartbeatTimer = null;
+      this.heartbeatTimerDueAt = 0;
+      this.heartbeatTimerKind = null;
       this.heartbeatCycle().catch((error) => {
         this.log.error('心跳循环异常：' + String((error && error.stack) || error));
         this.scheduleHeartbeat(this.backoffMs);
       });
-    }, Math.max(100, delayMs));
+    }, delay);
   }
 
   async heartbeatCycle() {
     if (this.revoked || this.stopping || this.heartbeatInFlight) return;
     this.heartbeatInFlight = true;
     let nextDelay = this.heartbeatMs;
+    let tasksReceived = 0;
     const started = Date.now();
     try {
       if (!this.nodeId || !this.token) await this.register();
@@ -541,6 +577,7 @@ export class CricketNodeAgent extends EventEmitter {
       if ((wasOffline || this.outbox.count()) && this.nodeState() !== 'STOPPED') await this.flushOutbox({manual: false});
 
       const tasks = Array.isArray(body.tasks) ? body.tasks : [];
+      tasksReceived = tasks.length;
       if (tasks.length) {
         this.log.info('中心下发 ' + tasks.length + ' 个任务');
         for (const task of tasks) this.enqueueTask(task);
@@ -576,7 +613,17 @@ export class CricketNodeAgent extends EventEmitter {
       this.emitUi('hub', {online: false, error: detail});
     } finally {
       this.heartbeatInFlight = false;
-      if (!this.stopping && !this.revoked) this.scheduleHeartbeat(nextDelay);
+      this.lastHeartbeatAt = Date.now();
+      let delay = nextDelay;
+      let kind = 'normal';
+      if (this.refillPending) {
+        this.refillPending = false;
+        if (tasksReceived > 0 && this.canRequestRefill()) {
+          delay = Math.max(80, 250 - (Date.now() - this.lastHeartbeatAt));
+          kind = 'refill';
+        }
+      }
+      if (!this.stopping && !this.revoked) this.scheduleHeartbeat(delay, kind);
       this.emitUi('state', this.publicState());
       this.maybeFinishOnce();
     }
@@ -626,8 +673,12 @@ export class CricketNodeAgent extends EventEmitter {
     const entry = {task, startedAt: Date.now()};
     this.runningTasks.set(task.taskId, entry);
     entry.promise = this.pool.submit(task)
-      .then((outcome) => this.finishTask(task, outcome))
+      .then((outcome) => {
+        this.requestRefill();
+        return this.finishTask(task, outcome);
+      })
       .catch((error) => {
+        this.requestRefill();
         const outcome = error && error.outcome
           ? error.outcome
           : {taskId: task.taskId, ok: false, error: String((error && error.message) || error), elapsedMs: 0};
@@ -636,6 +687,7 @@ export class CricketNodeAgent extends EventEmitter {
       .finally(() => {
         this.runningTasks.delete(task.taskId);
         this.pumpPendingTasks();
+        this.requestRefill();
         this.maybeFinishOnce();
       });
     entry.promise.catch(() => {});
@@ -1054,7 +1106,7 @@ function help() {
   --tracks a,b,c        启用赛道（默认六赛道）
 
 资源：
-  --preset NAME         auto / i7-12500h / i5-9400 / i3-9100t / linux-server
+  --preset NAME         auto / i7-12700h / i7-12500h / i5-9400 / i3-9100t / linux-server
   --mode MODE           auto / half / fixed
   --priority PRI        low / below_normal / normal
   --concurrency N       maxConcurrency

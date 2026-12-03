@@ -54,7 +54,7 @@ const LEASE_MS = 180000; // 一个任务被领走后 3 分钟内必须回报，�
 // 上限对真实对局完全够用，对卡死的任务是个确切边界。
 const MAX_LEASE_TOTAL_MS = 2 * 60 * 60 * 1000;
 const MAX_ATTEMPTS = 3; // 同一任务最多被领走三次，之后判 failed
-const DEFAULT_TARGET_QUEUE = Number(process.env.NODE_QUEUE_TARGET || 16); // 预排多少任务
+const DEFAULT_TARGET_QUEUE = Number(process.env.NODE_QUEUE_TARGET || 32); // 预排多少任务
 const MAX_TASKS = 1200; // 状态文件里的任务上限
 const MAX_RESULT_BYTES = 24 << 20;
 const MAX_BATCH_BYTES = 32 << 20;
@@ -122,7 +122,7 @@ function defaultScheduler() {
   }
   return {
     enabled: true,
-    targetQueue: Number.isFinite(DEFAULT_TARGET_QUEUE) && DEFAULT_TARGET_QUEUE > 0 ? Math.floor(DEFAULT_TARGET_QUEUE) : 16,
+    targetQueue: Number.isFinite(DEFAULT_TARGET_QUEUE) && DEFAULT_TARGET_QUEUE > 0 ? Math.floor(DEFAULT_TARGET_QUEUE) : 32,
     placementGames: {duel: 12, ffa: 16},
     tracks,
   };
@@ -1048,6 +1048,23 @@ function queuedCount(state) {
   return state.tasks.filter((t) => t.status === 'queued').length;
 }
 
+function onlineEffectiveSlots(state) {
+  let total = 0;
+  for (const node of Object.values(state.nodes || {})) {
+    if (nodeStatus(node) !== 'online') continue;
+    if ((node.desiredState || 'running') !== 'running') continue;
+    const localState = String((node.telemetry || {}).localState || node.localState || 'running');
+    if (localState !== 'running') continue;
+    const telemetry = node.telemetry || {};
+    const effective = Number.isFinite(telemetry.effectiveConcurrency)
+      ? telemetry.effectiveConcurrency
+      : (Number.isFinite(node.effectiveConcurrency) ? node.effectiveConcurrency : 0);
+    const base = Number.isFinite(node.concurrency) ? node.concurrency : 0;
+    total += Math.max(0, Math.floor(effective || base));
+  }
+  return total;
+}
+
 // 按权重比例补队列：当前活跃数/权重最低的先补，长期看各赛道占比趋近 weight。
 function pickWeightedTrack(state, scheduler, excluded) {
   const tracks = enabledSchedulerTracks(scheduler).filter((track) => !excluded.has(track));
@@ -1082,10 +1099,11 @@ function pump(state, deps = {}) {
   // 假平局的稿子"。首次启动才有这段。
   if (probeState === 'running' && now() - probeStartedAt < PROBE_GATE_MS) return 0;
 
+  const effectiveTargetQueue = Math.min(128, Math.max(scheduler.targetQueue, onlineEffectiveSlots(state) * 2));
   let added = 0;
   const excluded = new Set();
   let guard = 0;
-  while (queuedCount(state) < scheduler.targetQueue && guard++ < scheduler.targetQueue * CANONICAL_TRACKS.length + 24) {
+  while (queuedCount(state) < effectiveTargetQueue && guard++ < effectiveTargetQueue * CANONICAL_TRACKS.length + 24) {
     const track = pickWeightedTrack(state, scheduler, excluded);
     if (!track) break;
     const task = makeTrackTask(track, state, deps);

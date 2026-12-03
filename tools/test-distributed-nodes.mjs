@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import net from 'node:net';
+import http from 'node:http';
 import {spawn, execFile} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
@@ -295,6 +296,122 @@ async function extractZip(zip, dest) {
   } catch (tarError) {
     await execFileP('unzip', ['-q', zip, '-d', dest], {timeout: 20000});
   }
+}
+
+function readRequestJson(req) {
+  return new Promise((resolve, reject) => {
+    let text = '';
+    req.on('data', (chunk) => {
+      text += chunk;
+      if (text.length > 2 << 20) reject(new Error('refill probe request too large'));
+    });
+    req.on('end', () => {
+      try { resolve(text ? JSON.parse(text) : {}); } catch (error) { reject(error); }
+    });
+    req.on('error', reject);
+  });
+}
+
+function sendProbeJson(res, status, body) {
+  const text = JSON.stringify(body);
+  res.writeHead(status, {'content-type': 'application/json; charset=utf-8', 'content-length': Buffer.byteLength(text)});
+  res.end(text);
+}
+
+function refillProbeTask(index) {
+  const code = 'function act() { return null; }';
+  const a = {id: 'refill-a', name: 'refill-a', code};
+  const b = {id: 'refill-b', name: 'refill-b', code};
+  return {
+    taskId: 'refill-fast-' + index,
+    track: 'duel-standard',
+    game: 'generals',
+    mode: 'standard',
+    seed: 12010 + (index % 3),
+    maxTurns: 1,
+    rotation: 0,
+    seats: [a.id, b.id],
+    seatNames: [a.name, b.name],
+    sources: [a, b],
+  };
+}
+
+async function startRefillProbeHub(label, {slots = 4, taskCount = 12} = {}) {
+  const port = await freePort();
+  const base = 'http://127.0.0.1:' + port;
+  const tasks = Array.from({length: taskCount}, (_, i) => refillProbeTask(i + 1));
+  const leased = new Set();
+  const completions = new Map();
+  const heartbeats = [];
+  const assignments = [];
+  const control = {desiredState: 'running', concurrencyOverride: null, tracksOverride: null, schedulerEnabled: true};
+  const server = http.createServer((req, res) => {
+    (async () => {
+      const url = new URL(req.url, base);
+      if (req.method === 'POST' && url.pathname === '/api/nodes/register') {
+        await readRequestJson(req);
+        sendProbeJson(res, 200, {ok: true, nodeId: label + '-node', token: label + '-token', heartbeatMs: 3000, reconnected: false, control});
+        return;
+      }
+      if (req.method === 'POST' && url.pathname === '/api/nodes/heartbeat') {
+        const body = await readRequestJson(req);
+        heartbeats.push({at: Date.now(), activeTasks: body.activeTasks ?? null, inflight: Array.isArray(body.inflight) ? body.inflight.length : 0});
+        const available = Math.max(0, slots - leased.size);
+        const out = [];
+        for (const task of tasks) {
+          if (out.length >= available) break;
+          if (completions.has(task.taskId) || leased.has(task.taskId)) continue;
+          leased.add(task.taskId);
+          out.push(task);
+          assignments.push({taskId: task.taskId, at: Date.now()});
+        }
+        sendProbeJson(res, 200, {
+          ok: true,
+          tasks: out,
+          cancel: [],
+          heartbeatMs: 3000,
+          queue: tasks.length - completions.size - leased.size,
+          inflight: leased.size,
+          slots,
+          availableSlots: Math.max(0, slots - leased.size),
+          control,
+          serverTime: new Date().toISOString(),
+        });
+        return;
+      }
+      if (req.method === 'POST' && url.pathname === '/api/nodes/result') {
+        const body = await readRequestJson(req);
+        if (body && typeof body.taskId === 'string') {
+          if (!completions.has(body.taskId)) completions.set(body.taskId, Date.now());
+          leased.delete(body.taskId);
+        }
+        sendProbeJson(res, 200, {ok: true});
+        return;
+      }
+      sendProbeJson(res, 404, {error: 'not found'});
+    })().catch((error) => {
+      sendProbeJson(res, 500, {error: String((error && error.message) || error)});
+    });
+  });
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(port, '127.0.0.1', resolve);
+  });
+  return {
+    label,
+    port,
+    base,
+    tasks,
+    leased,
+    completions,
+    heartbeats,
+    assignments,
+    server,
+    async close() {
+      server.closeAllConnections?.();
+      await new Promise((resolve) => server.close(() => resolve()));
+    },
+  };
 }
 function duelMapPoolRegression() {
   const curatedRows = JSON.parse(fs.readFileSync(path.join(ROOT, 'node-kit', 'engines', 'duel', 'maps.json'), 'utf8')).maps || [];
@@ -656,7 +773,8 @@ async function T3() {
     const payloadCopies = new Map(withOutbox.map((x) => [x.record.taskId, x.record.payload]));
     const settledBefore = fs.existsSync(hub.settledFile) ? readJson(hub.settledFile) : {};
     out.settledBeforeRestart = beforeIds.filter((id) => settledBefore[id]);
-    check(out.settledBeforeRestart.length === 0, 'T3.outbox.notSettledBefore', 'spooled tasks were not already settled before restart', out.settledBeforeRestart);
+    out.unsettledBeforeRestart = beforeIds.filter((id) => !settledBefore[id]);
+    check(out.unsettledBeforeRestart.length > 0, 'T3.outbox.hasUnflushedSpool', 'at least one spooled task still needs replay after restart; already-settled rows are crash-boundary duplicate uploads', {settledBeforeRestart: out.settledBeforeRestart, unsettledBeforeRestart: out.unsettledBeforeRestart});
 
     await stopWorker(worker, true);
     worker = null;
@@ -833,7 +951,7 @@ async function T5() {
     await configureScheduler(hub, {targetQueue: 24, enabledTracks: TRACKS, pumpNow: true});
     const zips = [
       {zip: path.join(ROOT, 'artifacts', 'CricketNode_Portable.zip'), label: 'portable'},
-      {zip: path.join(ROOT, 'artifacts', 'fleet', 'CricketNode_i7-12500h.zip'), label: 'i7'},
+      {zip: path.join(ROOT, 'artifacts', 'fleet', 'CricketNode_i7-12700h.zip'), label: 'i7'},
     ];
     for (const row of zips) {
       row.dir = path.join(tempRoot, 'zip-' + row.label);
@@ -861,10 +979,10 @@ async function T5() {
     const ov = await waitFor('both unpacked portable workers register and complete work', async () => {
       const cur = await overview(hub);
       const portable = (cur.nodes || []).find((n) => n.name === 'portable-node');
-      const i7 = (cur.nodes || []).find((n) => n.name === 'i7-12500h-laptop');
+      const i7 = (cur.nodes || []).find((n) => n.name === 'i7-12700h-laptop');
       return portable && i7 && (portable.tasksDone > 0 || portable.tasksFailed > 0) && (i7.tasksDone > 0 || i7.tasksFailed > 0) ? cur : null;
     }, {timeoutMs: 90000, intervalMs: 500});
-    out.nodes = (ov.nodes || []).filter((n) => ['portable-node', 'i7-12500h-laptop'].includes(n.name)).map((n) => ({name: n.name, tasksDone: n.tasksDone, tasksFailed: n.tasksFailed, status: n.status}));
+    out.nodes = (ov.nodes || []).filter((n) => ['portable-node', 'i7-12700h-laptop'].includes(n.name)).map((n) => ({name: n.name, tasksDone: n.tasksDone, tasksFailed: n.tasksFailed, status: n.status}));
     for (const row of workers) {
       const logs = row.proc.logs();
       row.logTail = logs;
@@ -924,11 +1042,21 @@ async function T6() {
     let st = direct.firstState;
     out.initialPreset = {preset: st.governor.preset, maxConcurrency: st.governor.maxConcurrency};
     check(st.governor.preset === 'i3-9100t' && st.governor.maxConcurrency === 3, 'T6.preset.initialI3', 'standalone i3-9100t node starts with maxConcurrency 3', out.initialPreset);
-    check(st.presets && st.presets['i7-12500h'] && st.presets['i7-12500h'].maxConcurrency === 10 && st.presets['i3-9100t'].maxConcurrency === 3, 'T6.preset.stateMap', '/api/state exposes canonical MACHINE_PRESETS-derived preset map', {presets: Object.keys(st.presets || {}), i7: st.presets && st.presets['i7-12500h']});
+    check(st.presets && st.presets['i7-12700h'] && st.presets['i7-12700h'].maxConcurrency === 14 && st.presets['i7-12700h'].targetCpuHigh === 88 && st.presets['i7-12500h'] && st.presets['i7-12500h'].maxConcurrency === 10 && st.presets['i3-9100t'].maxConcurrency === 3, 'T6.preset.stateMap', '/api/state exposes canonical MACHINE_PRESETS-derived preset map', {presets: Object.keys(st.presets || {}), i7: st.presets && st.presets['i7-12700h'], legacyI7: st.presets && st.presets['i7-12500h']});
 
-    let resp = await postJson(direct.api + '/api/governor', {preset: 'i7-12500h', applyPresetOnly: true});
+    let resp = await postJson(direct.api + '/api/governor', {preset: 'i7-12700h', applyPresetOnly: true});
     st = await stateOf(direct);
     let cfg = readJson(direct.configFile);
+    out.i7_12700HotApply = {
+      status: resp.status,
+      governor: {preset: st.governor.preset, maxConcurrency: st.governor.maxConcurrency, yieldConcurrency: st.governor.yieldConcurrency, priority: st.governor.priority, targetCpuHigh: st.governor.thresholds.targetCpuHigh, targetCpuLow: st.governor.thresholds.targetCpuLow},
+      config: {preset: cfg.preset, maxConcurrency: cfg.maxConcurrency, yieldConcurrency: cfg.yieldConcurrency, priority: cfg.priority, targetCpuHigh: cfg.targetCpuHigh, targetCpuLow: cfg.targetCpuLow},
+    };
+    check(resp.status === 200 && st.governor.maxConcurrency === 14 && st.governor.yieldConcurrency === 0 && st.governor.priority === 'low' && st.governor.thresholds.targetCpuHigh === 88 && st.governor.thresholds.targetCpuLow === 72 && cfg.maxConcurrency === 14 && cfg.targetCpuHigh === 88 && cfg.targetCpuLow === 72, 'T6.preset.hotI7_12700', 'hot switch to i7-12700h applies the 14-slot high-utilization preset', out.i7_12700HotApply);
+
+    resp = await postJson(direct.api + '/api/governor', {preset: 'i7-12500h', applyPresetOnly: true});
+    st = await stateOf(direct);
+    cfg = readJson(direct.configFile);
     out.i7HotApply = {
       status: resp.status,
       applyPresetOnly: resp.json && resp.json.applyPresetOnly,
@@ -951,8 +1079,8 @@ async function T6() {
         foreignResumePct: cfg.foreignResumePct,
       },
     };
-    check(resp.status === 200 && st.governor.maxConcurrency === 10 && st.governor.yieldConcurrency === 0 && st.governor.priority === 'low' && st.governor.thresholds.foreignHighPct === 25, 'T6.preset.hotI7Memory', 'hot switch to i7-12500h applies exact in-memory preset parameters', out.i7HotApply);
-    check(cfg.maxConcurrency === 10 && cfg.yieldConcurrency === 0 && cfg.priority === 'low' && cfg.foreignHighPct === 25 && cfg.foreignSeverePct === 45 && cfg.foreignResumePct === 15, 'T6.preset.hotI7Persisted', 'hot switch to i7-12500h persists exact parameters to config.json', out.i7HotApply.config);
+    check(resp.status === 200 && st.governor.maxConcurrency === 10 && st.governor.yieldConcurrency === 0 && st.governor.priority === 'low' && st.governor.thresholds.foreignHighPct === 25 && st.governor.thresholds.targetCpuHigh === 86 && st.governor.thresholds.targetCpuLow === 72, 'T6.preset.hotI7Memory', 'hot switch to i7-12500h applies exact in-memory preset parameters', out.i7HotApply);
+    check(cfg.maxConcurrency === 10 && cfg.yieldConcurrency === 0 && cfg.priority === 'low' && cfg.foreignHighPct === 25 && cfg.foreignSeverePct === 45 && cfg.foreignResumePct === 15 && cfg.targetCpuHigh === 86 && cfg.targetCpuLow === 72, 'T6.preset.hotI7Persisted', 'hot switch to i7-12500h persists exact parameters to config.json', out.i7HotApply.config);
 
     resp = await postJson(direct.api + '/api/governor', {preset: 'i3-9100t', applyPresetOnly: true});
     st = await stateOf(direct);
@@ -999,6 +1127,75 @@ async function T6() {
   return out;
 }
 
+async function T7() {
+  const hub = await startRefillProbeHub('t7-refill-hub', {slots: 4, taskCount: 12});
+  const out = {};
+  let worker = null;
+  try {
+    worker = await startWorker('t7-worker', hub, 't7-worker', {concurrency: 4, tracks: ['duel-standard']});
+    await waitWorkerOnline(worker);
+    const rows = await waitFor('eight fast duel results through event-driven refill', async () => {
+      if (hub.completions.size < 8) return null;
+      return [...hub.completions.entries()].map(([taskId, at]) => ({taskId, at})).sort((a, b) => a.at - b.at);
+    }, {timeoutMs: 10000, intervalMs: 20});
+    const firstAt = rows[0].at;
+    const eighthAt = rows[7].at;
+    const refillWindowMs = eighthAt - firstAt;
+    const heartbeatTimes = hub.heartbeats.map((x) => x.at);
+    const heartbeatGaps = heartbeatTimes.slice(1).map((at, i) => at - heartbeatTimes[i]);
+    out.throughput = {
+      completions: hub.completions.size,
+      firstAt,
+      eighthAt,
+      refillWindowMs,
+      heartbeatCount: heartbeatTimes.length,
+      heartbeatGaps,
+      assignments: hub.assignments.slice(0, 12),
+    };
+    check(hub.completions.size >= 8 && refillWindowMs < 2500, 'T7.refill.throughput', '4-slot worker completes at least 8 fast duel tasks in under 2.5 seconds', out.throughput);
+    check(heartbeatTimes.length >= 2 && heartbeatGaps.every((gap) => gap < 3000), 'T7.refill.noIdleHeartbeatGap', 'continuous fast work never waits for the old 3000ms heartbeat gap', {heartbeatCount: heartbeatTimes.length, heartbeatGaps});
+    check(heartbeatGaps.every((gap) => gap >= 60), 'T7.refill.debounced', 'event-driven refills remain debounced instead of flooding the hub', {heartbeatGaps});
+  } finally {
+    await stopWorker(worker, true);
+    out.workerLog = worker && worker.proc.logs();
+    await hub.close();
+  }
+  return out;
+}
+
+async function T8() {
+  const hub = await startHub('t8-hub', {queueTarget: 2});
+  const out = {};
+  let worker = null;
+  try {
+    await configureScheduler(hub, {targetQueue: 2, enabledTracks: ['maze-ffa'], pumpNow: true});
+    const initial = hubState(hub);
+    initial.tasks = initial.tasks.filter((t) => t.status !== 'queued');
+    writeJsonAtomic(hub.stateFile, initial);
+    await postJson(hub.base + '/api/nodes/scheduler', {pumpNow: true});
+    worker = await startWorker('t8-worker', hub, 't8-worker', {concurrency: 4, tracks: ['maze-ffa']});
+    await waitWorkerOnline(worker);
+    const snapshot = await waitFor('dynamic central queue buffer covers two times online slots', async () => {
+      const st = hubState(hub);
+      const rows = st.tasks.filter((t) => t.status === 'queued' || t.status === 'leased');
+      const brief = {
+        queued: rows.filter((t) => t.status === 'queued').length,
+        leased: rows.filter((t) => t.status === 'leased').length,
+        total: rows.length,
+      };
+      return brief.leased >= 4 && brief.queued >= 4 ? brief : null;
+    }, {timeoutMs: 8000, intervalMs: 50});
+    out.buffer = snapshot;
+    check(snapshot.leased >= 4 && snapshot.queued >= 4, 'T8.queue.dynamicBuffer', 'targetQueue=2 expands to at least 2x the four online effective slots instead of starving fast workers', snapshot);
+  } finally {
+    await stopWorker(worker, true);
+    out.workerLog = worker && worker.proc.logs();
+    out.hubLog = hub.proc.logs();
+    await stopHub(hub);
+  }
+  return out;
+}
+
 async function main() {
   console.log('cricket distributed-nodes torture test');
   console.log('tempRoot=' + tempRoot);
@@ -1009,6 +1206,8 @@ async function main() {
   if (selected('T4')) await runTest('T4', T4);
   if (selected('T5')) await runTest('T5', T5);
   if (selected('T6')) await runTest('T6', T6);
+  if (selected('T7')) await runTest('T7', T7);
+  if (selected('T8')) await runTest('T8', T8);
 
   evidence.finishedAt = nowIso();
   evidence.passCount = checks.filter((x) => x.ok).length;

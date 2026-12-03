@@ -18,6 +18,10 @@ const ARTIFACTS = path.join(ROOT, 'artifacts');
 const DEFAULT_COORDINATOR = 'http://26.146.121.209:8100';
 
 export const MACHINE_PRESETS = Object.freeze({
+  'i7-12700h': Object.freeze({
+    name: 'i7-12700h-laptop', preset: 'i7-12700h', priority: 'low', resourceMode: 'auto',
+    maxConcurrency: 14, minConcurrency: 1, yieldConcurrency: 0, foreignHighPct: 25,
+  }),
   'i7-12500h': Object.freeze({
     name: 'i7-12500h-laptop', preset: 'i7-12500h', priority: 'low', resourceMode: 'auto',
     maxConcurrency: 10, minConcurrency: 1, yieldConcurrency: 0, foreignHighPct: 25,
@@ -67,9 +71,9 @@ function help() {
 选项：
   --coordinator <url>   中心地址（默认 ${DEFAULT_COORDINATOR}）
   --secret <secret>     预烤节点口令（可选）
-  --preset <name>       auto / i7-12500h / i5-9400 / i3-9100t / linux-server
+  --preset <name>       auto / i7-12700h / i7-12500h / i5-9400 / i3-9100t / linux-server
   --out <zipPath>       通用包输出位置（默认 artifacts/CricketNode_Portable.zip）
-  --fleet               同时输出通用包与三台 Radmin 实机专用包
+  --fleet               同时输出通用包与 Radmin 实机/兼容机专用包
 
 示例：
   node tools/pack-node-kit.mjs --fleet

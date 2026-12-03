@@ -22,6 +22,8 @@ export const PRESET_OWNED_KEYS = Object.freeze([
   'foreignHighPct',
   'foreignSeverePct',
   'foreignResumePct',
+  'targetCpuHigh',
+  'targetCpuLow',
 ]);
 
 export const PRIORITY_CONSTANTS = Object.freeze({
@@ -51,6 +53,11 @@ export function hardwarePresets(logicalCores = os.cpus().length || 1) {
       preset: 'auto', priority: 'below_normal', resourceMode: 'auto',
       maxConcurrency: Math.max(1, Math.min(12, logicalCores - 1)), minConcurrency: 1, yieldConcurrency: 1,
       foreignHighPct: 30, foreignSeverePct: 45, foreignResumePct: 15,
+    },
+    'i7-12700h': {
+      preset: 'i7-12700h', priority: 'low', resourceMode: 'auto',
+      maxConcurrency: 14, minConcurrency: 1, yieldConcurrency: 0, foreignHighPct: 25,
+      foreignSeverePct: 45, foreignResumePct: 15, targetCpuHigh: 88, targetCpuLow: 72,
     },
     'i7-12500h': {
       preset: 'i7-12500h', priority: 'low', resourceMode: 'auto',
@@ -214,6 +221,8 @@ export class ResourceGovernor extends EventEmitter {
     const overrideKeys = Object.keys(patch).filter((key) => patch[key] !== undefined && key !== 'preset' && key !== 'applyPresetOnly');
     const applyPresetOnly = patch.applyPresetOnly === true || (presetName && overrideKeys.length === 0);
     if (presetName && (applyPresetOnly || presetName !== this.config.preset)) {
+      this.config.targetCpuHigh = DEFAULTS.targetCpuHigh;
+      this.config.targetCpuLow = DEFAULTS.targetCpuLow;
       Object.assign(this.config, presets[presetName]);
     }
     for (const [k, v] of Object.entries(patch)) {
