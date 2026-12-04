@@ -239,10 +239,10 @@ function loadTankRoster() {
   }
 
   // 四人坦克是用户指定保留旧阵容的赛道：22 份 legacy bot 全部保留，再追加
-  // season-1 的 6 份 v2.0 参赛稿。season-roster 已经重新核过 sha256。
+  // season-1 的 v2.0 参赛稿。season-roster 已经重新核过 sha256。
   const season = seasonRoster.sourcesForTrack('tank-brawl').map((bot) => ({
     ...bot,
-    model: 'v2.0 contestant',
+    model: bot.model || bot.name || bot.id,
     effort: '',
     kind: 'tank',
   }));

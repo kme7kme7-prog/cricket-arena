@@ -221,7 +221,8 @@ function mountGamesApi({
   // ---- /api/tanks/brawl/* -------------------------------------------------
   if (p === '/api/tanks/brawl/state' || p === '/api/tanks/brawl/replay'
       || p === '/api/tanks/brawl/matches' || p === '/api/tanks/brawl/manifest'
-      || p === '/api/tanks/brawl/match' || p === '/api/tanks/brawl/roster') {
+      || p === '/api/tanks/brawl/match' || p === '/api/tanks/brawl/roster'
+      || p === '/api/tanks/brawl/bot-source') {
     const tanks = loadTankModule();
     if (!tanks) {
       json(res, 503, {
@@ -290,14 +291,50 @@ function mountGamesApi({
       return true;
     }
 
-    if (p === '/api/tanks/brawl/matches') {
-      // 回放列表。之前只有「最近一局」一个端点，对局记录标签页就只能显示
-      // 一行 —— 这是真实的能力缺口，不是故意精简。这个端点只回摘要，
-      // 不回帧：40 局完整帧一次返回会有几 MB。
-      const mine = (store.matches || []).filter(tanks.isTankMatch);
+    if (p === '/api/tanks/brawl/bot-source') {
+      const want = url.searchParams.get('id') || '';
+      const b = tanks.loadTankRoster().find((x) => x.id === want || x.name === want);
+      if (!b) {
+        json(res, 404, {ok: false, error: '没有这个选手'});
+        return true;
+      }
       json(res, 200, {
         ok: true,
-        matches: mine.map((m) => ({
+        id: b.id,
+        name: b.name,
+        model: b.model || b.name,
+        sha256: b.sha256,
+        source: b.code,
+      });
+      return true;
+    }
+
+    if (p === '/api/tanks/brawl/matches') {
+      // 回放列表。支持 ?limit=N（默认 500，上限 2000）与 ?bot=<id|name> 过滤，
+      // 避免全量 5000+ 局一次回传数 MB JSON。
+      let mine = (store.matches || []).filter(tanks.isTankMatch);
+      const botParam = (url.searchParams.get('bot') || '').trim();
+      if (botParam) {
+        const roster = tanks.loadTankRoster();
+        const found = roster.find((x) => x.id === botParam || x.name === botParam);
+        const matchKeys = new Set([botParam]);
+        if (found) {
+          matchKeys.add(found.id);
+          matchKeys.add(found.name);
+        }
+        mine = mine.filter((m) => (m.seats || []).some((s) => matchKeys.has(s.name) || matchKeys.has(s.id)));
+      }
+      const total = mine.length;
+      const rawLimit = url.searchParams.get('limit');
+      const parsedLimit = rawLimit == null || rawLimit === '' ? 500 : Number(rawLimit);
+      const limit = Number.isFinite(parsedLimit) && parsedLimit > 0
+        ? Math.min(2000, Math.max(1, Math.floor(parsedLimit)))
+        : 500;
+      const page = mine.slice(0, limit);
+      json(res, 200, {
+        ok: true,
+        total,
+        matches: page.map((m) => ({
           id: m.id,
           at: m.at,
           title: m.title || (m.seats || []).map((s) => s.name).join(' / '),
