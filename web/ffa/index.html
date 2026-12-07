@@ -2,88 +2,42 @@
 <html lang="zh-CN" data-theme="paper">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>四人混战 · 蛐蛐场</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#e8e4da">
+  <title>四人混战 · 将军棋观战室 · 蛐蛐场 ARENA OF BIAS</title>
+  <meta name="description" content="蛐蛐场将军棋四人混战观战室：支持战争迷雾逐席视野、关键夺城战报定位与全图回放。">
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="/classic/web/style.css">
-  <link rel="stylesheet" href="/site.css">
-  <link rel="stylesheet" href="/style.css">
-  <link rel="stylesheet" href="/ffa/style.css">
   <script>
-    try {
-      const t = localStorage.getItem('aob-theme');
-      document.documentElement.dataset.theme =
-        t === 'ink' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches) ? 'ink' : 'paper';
-    } catch {}
+    (() => {
+      let t;
+      try { t = localStorage.getItem('aob-theme'); } catch {}
+      if (t === 'system') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'ink' : 'paper';
+      if (t !== 'paper' && t !== 'ink') t = 'paper';
+      const r = document.documentElement;
+      r.dataset.theme = t;
+      r.style.colorScheme = t === 'ink' ? 'dark' : 'light';
+      document.querySelector('meta[name="theme-color"]').content = t === 'ink' ? '#1a1917' : '#e8e4da';
+      try {
+        const raw = sessionStorage.getItem('aob-dossier-transit');
+        if (raw) {
+          const p = JSON.parse(raw);
+          if (p && Date.now() - Number(p.ts || 0) < 4000) r.dataset.transit = '1';
+        }
+      } catch {}
+    })();
   </script>
-  <script src="/site.js"></script>
+  <style>
+    html { background: #e8e4da; }
+    html[data-theme="ink"] { background: #1a1917; }
+    html[data-transit]::before { content: ''; position: fixed; inset: 0; z-index: 2147483647; background: inherit; pointer-events: none; opacity: 1; transition: opacity .11s ease; }
+    html[data-transit].transit-fade::before { opacity: 0; }
+  </style>
+  <link rel="stylesheet" href="/fonts/misans-webfont-4.3.1/misans.css">
+  <link rel="stylesheet" href="/generals/watch.css">
+  <script type="module" src="/generals/watch.js"></script>
 </head>
 <body>
-<div id="site-bar" data-game="generals"></div>
-<button id="theme" type="button" hidden aria-hidden="true"></button><!-- 主题按钮在全站顶栏里；这个隐藏按钮保留本页的重画逻辑 -->
-
-<main class="wrap">
-  <div class="page-head">
-    <h1>四人<span>混战</span></h1>
-    <p class="lede">
-      四席各有自己的观察，只看得到己方领地周围一圈。山和城在雾中保留静态结构提示，
-      真实的城市只在可见时显示。主城被占后变城，其余领地与各格兵力由夺城方继承。
-    </p>
-  </div>
-
-  <div class="seats" id="seats" aria-label="本场四席">
-    <article class="seat"><small>第一席</small><b id="seat0">—</b><div class="stats"><span><b id="land0">—</b>格</span><span><b id="army0">—</b>兵</span></div></article>
-    <article class="seat"><small>第二席</small><b id="seat1">—</b><div class="stats"><span><b id="land1">—</b>格</span><span><b id="army1">—</b>兵</span></div></article>
-    <article class="seat"><small>第三席</small><b id="seat2">—</b><div class="stats"><span><b id="land2">—</b>格</span><span><b id="army2">—</b>兵</span></div></article>
-    <article class="seat"><small>第四席</small><b id="seat3">—</b><b id="unused" hidden></b><div class="stats"><span><b id="land3">—</b>格</span><span><b id="army3">—</b>兵</span></div></article>
-  </div>
-
-  <section class="stage" aria-label="对局棋盘">
-    <div class="stage-head">
-      <div><span class="badge" id="rules-badge">四人原版 1.0.0</span> <span id="board-size"></span></div>
-      <output id="counter">等待对局</output>
-    </div>
-    <div class="mat">
-      <canvas id="board" width="480" height="480" tabindex="0" aria-label="四人混战棋盘"></canvas>
-    </div>
-    <div class="transport">
-      <button id="prev" type="button" aria-label="上一回合">‹</button>
-      <button id="play" type="button">播放</button>
-      <button id="next" type="button" aria-label="下一回合">›</button>
-      <input id="seek" type="range" min="0" max="0" value="0" aria-label="回合进度">
-      <select id="speed" aria-label="播放速度">
-        <option value="1000">1×</option>
-        <option value="250" selected>4×</option>
-        <option value="62.5">16×</option>
-      </select>
-      <select id="view" aria-label="棋盘视角">
-        <option value="-1">观众全图</option>
-        <option value="0">第一席视野</option>
-        <option value="1">第二席视野</option>
-        <option value="2">第三席视野</option>
-        <option value="3">第四席视野</option>
-      </select>
-    </div>
-    <div class="legend">
-      <span><i class="legend-mark command"></i>将军</span><span><i class="legend-mark castle"></i>城池</span><span><i class="legend-mark mountain"></i>山地</span><span>◆ 雾中障碍</span>
-    </div>
-  </section>
-
-  <div class="section-head">
-    <h2>四人榜</h2>
-    <button id="refresh" type="button">刷新战绩</button>
-  </div>
-  <div id="standings"></div>
-</main>
-
-<footer>
-  <div class="wrap">
-    <span id="foot-state">本地观赛室 · 四人混战</span>
-    <span>正式练习上限 1,800 回合</span>
-  </div>
-</footer>
-
-<script src="/show1-board.js"></script>
-<script src="/ffa/ui.js"></script>
+<div id="gw-root"></div>
+<noscript><p style="padding:24px">观战室需要 JavaScript。<a href="/generals/">返回将军棋大厅</a></p></noscript>
 </body>
 </html>

@@ -69,13 +69,13 @@ code {
   padding: 0 clamp(16px, 3.2vw, 48px);
 }
 .gn-bar, .gn-main, .gn-end {
-  width: min(1480px, 100%);
+  width: min(1460px, 100%);
   margin: 0 auto;
 }
 
-/* ---------------------------------------------------------------- 顶栏：与擂台机完全一致的骨架 */
+/* ---------------------------------------------------------------- 顶栏：与坦克大战、迷宫坦克完全一致的骨架 */
 .gn-bar {
-  height: 64px;
+  height: 58px;
   display: flex;
   align-items: center;
   gap: clamp(16px, 3vw, 36px);
@@ -117,7 +117,7 @@ code {
   position: absolute;
   left: 10px;
   right: 10px;
-  bottom: -14px;
+  bottom: -11px;
   height: 2px;
   background: var(--accent);
 }
@@ -159,10 +159,10 @@ code {
 /* ---------------------------------------------------------------- 概览区：档案眉 + 大标题 + 汇总数 */
 .gn-main {
   flex: 1;
-  padding: clamp(26px, 3.6vh, 42px) 0 clamp(36px, 5vh, 60px);
+  padding: clamp(20px, 2.6vh, 30px) 0 clamp(26px, 3.6vh, 42px);
   display: flex;
   flex-direction: column;
-  gap: clamp(24px, 3.2vw, 38px);
+  gap: clamp(18px, 2.2vh, 26px);
 }
 
 .gn-hero {

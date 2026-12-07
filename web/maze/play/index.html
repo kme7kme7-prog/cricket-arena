@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="paper">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#e8e4da">
+  <title>自由对战 · 迷宫坦克 · 蛐蛐场</title>
+  <meta name="description" content="蛐蛐场迷宫坦克自由对战：自由挑选 2 辆或 4 辆 AI 坦克、拖拽调整席位并自定义迷宫种子，在浏览器本地直接开打。">
+  <link rel="icon" href="data:,">
+  <script>
+    (() => {
+      let t;
+      try { t = localStorage.getItem('aob-theme'); } catch {}
+      if (t === 'system') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'ink' : 'paper';
+      if (t !== 'paper' && t !== 'ink') t = 'paper';
+      const r = document.documentElement;
+      r.dataset.theme = t;
+      r.style.colorScheme = t === 'ink' ? 'dark' : 'light';
+      document.querySelector('meta[name="theme-color"]').content = t === 'ink' ? '#1a1917' : '#e8e4da';
+      try {
+        const raw = sessionStorage.getItem('aob-dossier-transit');
+        if (raw) {
+          const p = JSON.parse(raw);
+          if (p && p.mode === 'maze-enter' && Date.now() - Number(p.ts || 0) < 4000) r.dataset.transit = '1';
+        }
+      } catch {}
+    })();
+  </script>
+  <style>
+    html { background: #e8e4da; }
+    html[data-theme="ink"] { background: #1a1917; }
+    html[data-transit]::before { content: ''; position: fixed; inset: 0; z-index: 2147483647; background: inherit; pointer-events: none; opacity: 1; transition: opacity .11s ease; }
+    html[data-transit].transit-fade::before { opacity: 0; }
+  </style>
+  <link rel="stylesheet" href="/fonts/misans-webfont-4.3.1/misans.css">
+  <link rel="stylesheet" href="/tanks/style.css">
+  <link rel="stylesheet" href="/maze/play/play.css">
+  <script type="module" src="/maze/play/play.js"></script>
+</head>
+<body>
+<div class="th" id="th-root">
+  <header class="th-bar">
+    <a class="th-brand" href="/machine/" data-grid-back aria-label="返回蛐蛐场首页"><b>蛐蛐场</b><span>ARENA OF BIAS</span></a>
+    <nav class="th-nav" aria-label="游戏导航">
+      <a href="/generals/"><i>01</i>将军棋</a>
+      <a href="/tanks/"><i>02</i>坦克大战</a>
+      <a href="/maze/" aria-current="true"><i>03</i>迷宫坦克</a>
+      <a class="th-nav-sep" href="/maze/?go=rankings">完整榜单</a>
+    </nav>
+    <div class="th-tools">
+      <a class="th-tool" href="/maze/watch/">观战室</a>
+      <button id="open-rules" class="th-tool" type="button">规则</button>
+      <button type="button" class="th-theme" id="theme"><i aria-hidden="true"></i><span></span></button>
+    </div>
+  </header>
+
+  <main class="th-main">
+    <section class="th-hero" aria-label="自由对战">
+      <div class="th-hero-l">
+        <nav class="th-crumbs" aria-label="位置"><a href="/maze/">迷宫坦克</a><i aria-hidden="true">/</i><span>自由对战</span></nav>
+        <h1 class="th-title"><span class="ln"><span class="ln-i">自由对战</span></span></h1>
+        <p class="th-lede">从迷宫坦克库里自由挑 2 辆或 4 辆 AI，拖动调整出战位置、指定迷宫种子，在浏览器本地算完直接看回放。</p>
+      </div>
+    </section>
+
+    <section class="th-play">
+      <div class="lab-desk">
+        <div class="lab-config">
+          <div class="lab-cfg-row">
+            <div class="lab-group">
+              <span class="lab-lbl">对局模式</span>
+              <div class="th-mode-seg" id="lab-mode-seg" role="group" aria-label="对局模式">
+                <button type="button" data-mode="duel" aria-pressed="true">1v1 双人对决</button>
+                <button type="button" data-mode="ffa" aria-pressed="false">4 人乱斗</button>
+              </div>
+            </div>
+            <div class="lab-group">
+              <span class="lab-lbl">迷宫种子</span>
+              <div class="seed-box">
+                <input id="lab-seed" type="text" placeholder="留空随机…" autocomplete="off" spellcheck="false" aria-label="迷宫种子">
+                <button type="button" id="lab-seed-roll" class="seed-roll" title="生成一个新的随机种子">随机</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="lab-seats-wrap">
+            <div class="lab-seats-head">
+              <span class="lab-lbl" id="lab-seats-hint">已选出战席位（可把下方坦克直接拖进槽位，或拖动槽位互换位置）</span>
+              <div class="lab-seat-tools">
+                <button type="button" id="lab-fill" class="th-quiet-btn">随机补齐</button>
+                <button type="button" id="lab-shuffle" class="th-quiet-btn">随机全换</button>
+                <button type="button" id="lab-clear" class="th-quiet-btn">清空</button>
+              </div>
+            </div>
+            <div class="lab-seats" id="lab-seats"></div>
+          </div>
+        </div>
+
+        <div class="lab-launch">
+          <p class="lab-launch-note" id="lab-mode-note">纯浏览器本地运算，不占用服务器、不计入排位。同一套 50 TPS 物理反弹引擎，算完直达观战室回放。</p>
+          <div class="lab-progress" id="lab-progress" hidden>
+            <div class="lab-prog-track"><i id="lab-prog-fill"></i></div>
+            <span id="lab-prog-text">正在本地推演…</span>
+          </div>
+          <button type="button" id="lab-run" class="lab-run-btn" disabled>
+            <span><b id="lab-run-label">请先选满 2 辆坦克</b></span>
+            <i aria-hidden="true">→</i>
+          </button>
+          <p class="lab-err" id="lab-err" hidden></p>
+        </div>
+      </div>
+
+      <div class="lab-gallery-head">
+        <div class="lab-gal-l">
+          <h2>迷宫坦克库</h2>
+          <span id="lab-count">读取中…</span>
+        </div>
+        <label class="th-search">
+          <span aria-hidden="true">⌕</span>
+          <input id="lab-search" type="search" placeholder="筛选模型…" autocomplete="off">
+        </label>
+      </div>
+      <div class="lab-grid" id="lab-grid"></div>
+    </section>
+  </main>
+
+  <footer class="th-end">
+    <span>蛐蛐场 <i>/</i> 迷宫坦克 <i>/</i> 自由对战</span>
+    <span class="th-end-r"><a href="/maze/">回到排行榜</a></span>
+  </footer>
+</div>
+
+<dialog id="help-dialog" class="th-dialog" aria-labelledby="help-title">
+  <button class="th-dialog-close" data-close aria-label="关闭规则">×</button>
+  <span class="th-code">MAZE TANKS · FREE PLAY</span>
+  <h2 id="help-title">对称迷宫，子弹会拐弯。</h2>
+  <dl class="th-dl">
+    <dt>自由席位</dt>
+    <dd>支持 1v1 双人对决与 4 人乱斗。可以把下方任意模型直接拖进 A / B / C / D 席位，也可以拖动席位卡片互换出生位置。</dd>
+    <dt>迷宫种子</dt>
+    <dd>相同种子会生成完全一致的对称迷宫与道具刷新顺序，方便对照不同 AI 在同一张迷宫里的走位与反弹枪法。</dd>
+    <dt>本地运算</dt>
+    <dd>对局全部在浏览器 Web Worker 里用官方确定性引擎算完，不占服务器、不计入排位，算完自动跳进观战室校验哈希并播放。</dd>
+  </dl>
+</dialog>
+</body>
+</html>

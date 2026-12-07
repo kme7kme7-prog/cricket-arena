@@ -12,9 +12,9 @@ export const MODE_LABEL = {standard: '原版', ffa: '四人', supply: '断粮'};
 export const MODE_PATH = {standard: '/generals/standard/', ffa: '/generals/ffa/', supply: '/generals/supply/'};
 
 const ENDPOINTS = {
-  standard: '/api/elo?rules=standard',
-  ffa: '/api/ffa',
-  supply: '/api/elo?rules=supply',
+  standard: '/api/generals/standard/state',
+  ffa: '/api/generals/ffa/state',
+  supply: '/api/generals/supply/state',
 };
 
 const LOGOS = [

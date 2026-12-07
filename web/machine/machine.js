@@ -438,7 +438,7 @@ window.addEventListener('keydown', (e) => {
 // 将军棋按胜率（打满定级局的才上榜）；坦克大战和迷宫坦克场次还少，按积分排，
 // 坦克大战都还在定级就照实写「定级中」。右侧和页签已写游戏名和赛制，这里只写补充条件，不重复
 const boards = {
-  generals: () => getJson('/api/elo?rules=standard').then((st) => {
+  generals: () => getJson('/api/generals/standard/state').then((st) => {
     const all = (st.standings || []).filter((r) => r.played > 0);
     const settled = all.filter((r) => !r.provisional);
     const pool = settled.length ? settled : all;
@@ -521,7 +521,7 @@ function buildLeftPage(id) {
 
     <div class="mx-actions-wrap"><div class="mx-actions">
       <a class="mx-start" href="${G.href}"><span>进入${esc(G.name)}</span><i aria-hidden="true">→</i></a>
-      <a class="mx-more" href="/ladder/">完整榜单 →</a>
+      <a class="mx-more" href="${G.href}?go=rankings">完整榜单 →</a>
     </div></div>`;
   return page;
 }
@@ -644,22 +644,33 @@ function nextQuote() {
 nextQuote();
 if (!reduced) setInterval(nextQuote, 9000);
 
-// 点击进入将军棋 / 坦克大战时触发极速克制退场，把焦点留给目标页入场
+// 点击进入将军棋 / 坦克大战 / 迷宫坦克（含完整榜单）时触发极速克制退场，把焦点留给目标页入场
 const mxShell = root.querySelector('.mx');
 leftStage.addEventListener('click', (e) => {
   if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-  const link = e.target.closest('a.mx-start');
+  const link = e.target.closest('a.mx-start, a.mx-more');
   if (!link) return;
-  const href = link.getAttribute('href');
-  if (href === '/generals/' || href === '/tanks/') {
+  const href = link.getAttribute('href') || '';
+  const path = href.split('?')[0].split('#')[0];
+  if (path === '/generals/' || path === '/tanks/' || path === '/maze/') {
     e.preventDefault();
-    const mode = href === '/generals/' ? 'deal' : 'tanks-enter';
+    const mode = path === '/generals/' ? 'deal' : path === '/tanks/' ? 'tanks-enter' : 'maze-enter';
     leaveWithDossier(href, {rootEl: mxShell, className: 'pulling-out', mode, duration: 165});
   }
 });
 
+// 左上角字标回 Hero 首页也走轻盈转场，不闪屏
+const brandLink = root.querySelector('.mx-brand');
+if (brandLink) {
+  brandLink.addEventListener('click', (e) => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    leaveWithDossier('/', {rootEl: mxShell, className: 'pulling-out', mode: 'hero-back', duration: 155});
+  });
+}
+
 window.ArenaEntry?.ready(root);
-if (consumeDossierTransit('tuck') && mxShell) {
+if ((consumeDossierTransit('tuck') || consumeDossierTransit('hero-enter')) && mxShell) {
   mxShell.classList.add('tucking-in');
   setTimeout(() => mxShell.classList.remove('tucking-in'), 360);
 }

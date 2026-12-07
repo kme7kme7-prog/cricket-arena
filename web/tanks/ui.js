@@ -476,6 +476,22 @@ function fillModeCards() {
   if (a && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) { e.preventDefault(); goWatch(a.dataset.mid); }
 });
 
+function scrollToRankings({delay = 0} = {}) {
+  const el = $('#rankings');
+  if (!el) return;
+  const run = () => {
+    const top = Math.max(0, el.getBoundingClientRect().top + window.scrollY - 20);
+    window.scrollTo({top, behavior: reduced ? 'auto' : 'smooth'});
+  };
+  if (delay > 0 && !reduced) setTimeout(run, delay); else run();
+}
+document.querySelectorAll('a[href="#rankings"]').forEach((a) => {
+  a.addEventListener('click', (e) => {
+    e.preventDefault();
+    scrollToRankings();
+  });
+});
+
 // ================================================================= 启动
 async function boot() {
   initRadar();
@@ -488,6 +504,15 @@ async function boot() {
   renderBoard();
   const m = /^#model=(.+)$/.exec(location.hash);
   if (m) openDrawer(decodeURIComponent(m[1]), {push: false});
+  const params = new URLSearchParams(location.search);
+  if (params.get('go') === 'rankings' || location.hash === '#rankings') {
+    if (params.get('go') === 'rankings') {
+      params.delete('go');
+      const qs = params.toString();
+      history.replaceState(null, '', location.pathname + (qs ? `?${qs}` : '') + location.hash);
+    }
+    scrollToRankings({delay: 220});
+  }
 
   // 第二阶段：后台共享拉取一次 matches，同时喂给四人卡预览和抽屉历史对局
   startPreview('duel');

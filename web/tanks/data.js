@@ -124,20 +124,43 @@ function rankBoards(list) {
 const matchesCache = {brawl: null, duel: null};
 export function getCachedMatches(mode = 'brawl') {
   if (!matchesCache[mode]) {
-    matchesCache[mode] = getJson(`/api/tanks/${mode}/matches`).catch(() => ({matches: []}));
+    matchesCache[mode] = getJson(`/api/tanks/${mode}/matches?limit=500`).catch(() => ({matches: []}));
   }
   return matchesCache[mode];
 }
 
 export async function loadTankData() {
-  // 首屏只等轻量的 state（~74 KB）和 roster（~6 KB），不被 2.3 MB 的历史对局阻塞
+  // 首屏只等轻量的 state（~74 KB）和本地镜像 roster（~6 KB），不被历史对局阻塞
   const [brawlState, roster, duelState] = await Promise.allSettled([
     getJson('/api/tanks/brawl/state'),
     getJson('/tanks/local/roster.json'),
     getJson('/api/tanks/duel/state'),
   ]).then((rs) => rs.map((r) => (r.status === 'fulfilled' ? r.value : null)));
 
-  const entries = (roster?.entries || []).length ? roster.entries : (brawlState?.roster || []);
+  const localList = Array.isArray(roster?.entries) ? roster.entries : [];
+  const localById = new Map(localList.map((e) => [String(e.id).toLowerCase(), e]));
+  const liveList = Array.isArray(brawlState?.roster) ? brawlState.roster : [];
+  // 优先用中心服在线 roster（含 22 个旧款 + Season-1 实名新选手），用本地 roster 补全 reasoningEffort 与本地可玩标记
+  const merged = [];
+  const seen = new Set();
+  for (const e of [...liveList, ...localList]) {
+    const k = String(e.id || '').toLowerCase();
+    if (!k || seen.has(k)) continue;
+    seen.add(k);
+    const loc = localById.get(k);
+    merged.push({
+      ...(loc || {}),
+      ...e,
+      id: e.id || loc?.id,
+      name: e.name || loc?.name || e.id,
+      model: (e.model && !/^v\d+\./i.test(e.model) && !/contestant/i.test(e.model))
+        ? e.model
+        : (loc?.model || e.name || e.id),
+      effort: e.effort || loc?.reasoningEffort || loc?.effort || '',
+      localPlayable: Boolean(loc),
+    });
+  }
+  const entries = merged;
   const bStand = indexBy(brawlState?.standings), dStand = indexBy(duelState?.standings);
   const duelIsPlaceholder = !duelState;
   const find = (map, e) => map.get(String(e.id).toLowerCase()) || map.get(String(e.name || '').toLowerCase());
@@ -155,7 +178,7 @@ export async function loadTankData() {
       winRate: played ? (duel.wins + brawl.wins) / played : 0,
       matches: [],
     };
-    return {id: e.id, name: e.name || e.id, model, effort: cleanEffort(e.effort || e.reasoningEffort), logo: logoOf(model), duel, brawl, total};
+    return {id: e.id, name: e.name || e.id, model, effort: cleanEffort(e.effort || e.reasoningEffort), logo: logoOf(model), localPlayable: e.localPlayable !== false, duel, brawl, total};
   });
 
   const estBrawl = Math.round((brawlState?.standings || []).reduce((a, s) => a + (s.played || 0), 0) / 4);
@@ -196,8 +219,8 @@ export async function hydrateTankMatches(D) {
 
   D.league.brawl = radarFor(D.bots, 'brawl');
   if (!D.duelIsPlaceholder) D.league.duel = radarFor(D.bots, 'duel');
-  D.counts.brawl = bList.length || D.counts.brawl;
-  if (!D.duelIsPlaceholder) D.counts.duel = dList.length || D.counts.duel;
+  D.counts.brawl = brawlMatches?.total ?? (bList.length || D.counts.brawl);
+  if (!D.duelIsPlaceholder) D.counts.duel = duelMatches?.total ?? (dList.length || D.counts.duel);
   D.latest.brawl = bList.find((m) => m.playable) || null;
   D.latest.duel = dList.find((m) => m.playable) || null;
   D.matchesLoaded = true;

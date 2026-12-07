@@ -548,6 +548,22 @@ function paintChampions(data) {
   }
 }
 
+function scrollToRankings({delay = 0} = {}) {
+  const el = $('rankings');
+  if (!el) return;
+  const run = () => {
+    const top = Math.max(0, el.getBoundingClientRect().top + window.scrollY - 20);
+    window.scrollTo({top, behavior: reduced ? 'auto' : 'smooth'});
+  };
+  if (delay > 0 && !reduced) setTimeout(run, delay); else run();
+}
+document.querySelectorAll('a[href="#rankings"]').forEach((a) => {
+  a.addEventListener('click', (e) => {
+    e.preventDefault();
+    scrollToRankings();
+  });
+});
+
 async function bootRankings() {
   try {
     D = await loadGeneralsData();
@@ -555,6 +571,15 @@ async function bootRankings() {
     renderBoard();
     const m = /^#model=(.+)$/.exec(location.hash);
     if (m) openDrawer(decodeURIComponent(m[1]), {push: false});
+    const params = new URLSearchParams(location.search);
+    if (params.get('go') === 'rankings' || location.hash === '#rankings') {
+      if (params.get('go') === 'rankings') {
+        params.delete('go');
+        const qs = params.toString();
+        history.replaceState(null, '', location.pathname + (qs ? `?${qs}` : '') + location.hash);
+      }
+      scrollToRankings({delay: 220});
+    }
   } catch (e) {
     console.warn('将军棋排位数据读不出来', e);
     $('board-note').textContent = '排位接口暂时没有响应。';

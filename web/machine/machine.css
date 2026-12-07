@@ -45,7 +45,7 @@ button { font: inherit; color: inherit; }
 .mx-bar, .mx-slab, .mx-end { width: min(1480px, 100%); margin: 0 auto; }
 
 /* ---------------------------------------------------------------- 顶栏：字标 + 三个游戏 + 主题，别的都不要 */
-.mx-bar { height: 64px; display: flex; align-items: center; gap: 28px; flex: none; }
+.mx-bar { height: clamp(48px, 6.2svh, 64px); display: flex; align-items: center; gap: 28px; flex: none; }
 .mx-brand { display: flex; align-items: baseline; gap: 10px; white-space: nowrap; }
 .mx-brand b { font: 700 19px var(--sans); letter-spacing: .02em; }
 .mx-brand span { font: 500 11px var(--sans); letter-spacing: .16em; color: var(--faint); }
@@ -55,7 +55,7 @@ button { font: inherit; color: inherit; }
 .mx-theme i { width: 11px; height: 11px; border-radius: 50%; border: 1px solid currentColor; background: linear-gradient(90deg, currentColor 50%, transparent 50%); }
 
 /* ---------------------------------------------------------------- 舞台 */
-.mx-stage { flex: 1; display: grid; align-content: center; padding: clamp(46px, 7vh, 76px) 0 clamp(28px, 4vh, 48px); }
+.mx-stage { flex: 1; display: grid; align-content: center; padding: clamp(42px, 5.6svh, 68px) 0 clamp(16px, 2.8svh, 36px); }
 .mx-slab { position: relative; --dir: 1; --ox: 0%; --ox-out: 100%; }
 .mx-slab[data-dir='-1'] { --ox: 100%; --ox-out: 0%; }
 
@@ -76,11 +76,11 @@ button { font: inherit; color: inherit; }
 
 .mx-card { position: relative; z-index: 1; background: var(--sheet); border: 1px solid var(--rule); display: flex; flex-direction: column; }
 
-.mx-body { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); height: clamp(540px, calc(100svh - 250px), 680px); }
+.mx-body { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); min-height: clamp(480px, calc(100svh - 210px), 680px); }
 
 /* ---------------------------------------------------------------- 左栏：瑞士排版基线抽拉 + 制图划线 + 机械跳表 */
 .mx-left { position: relative; display: grid; overflow: hidden; min-width: 0; }
-.mx-page { grid-area: 1 / 1; position: relative; display: flex; flex-direction: column; justify-content: space-between; gap: 24px; padding: clamp(32px, 3vw, 52px) clamp(30px, 3vw, 52px) clamp(28px, 2.6vw, 44px); min-width: 0; background: var(--sheet); --swiss: cubic-bezier(.16, 1, .3, 1); --shut: cubic-bezier(.55, 0, 1, .45); }
+.mx-page { grid-area: 1 / 1; position: relative; display: flex; flex-direction: column; justify-content: space-between; gap: clamp(14px, 2.2svh, 24px); padding: clamp(22px, min(2.8vw, 3.6svh), 48px) clamp(26px, 3vw, 52px) clamp(20px, min(2.4vw, 3.2svh), 42px); min-width: 0; background: var(--sheet); --swiss: cubic-bezier(.16, 1, .3, 1); --shut: cubic-bezier(.55, 0, 1, .45); }
 .mx-page.out { z-index: 1; pointer-events: none; }
 .mx-page.in { z-index: 2; background: transparent; }
 
@@ -126,9 +126,9 @@ button { font: inherit; color: inherit; }
   from { transform: scaleY(0); }
   to { transform: scaleY(1); }
 }
-.mx-title { margin: 0; font: 700 clamp(36px, 3.6vw, 64px)/1.14 var(--sans); letter-spacing: -.02em; }
+.mx-title { margin: 0; font: 700 clamp(32px, min(3.4vw, 5.6svh), 60px)/1.12 var(--sans); letter-spacing: -.02em; }
 .mx-title .ln-i span { color: var(--accent); }
-.mx-sub { margin: 18px 0 0; max-width: 34em; min-height: 3.2em; color: var(--faint); font-size: clamp(15px, .95vw, 17px); }
+.mx-sub { margin: clamp(10px, 1.6svh, 18px) 0 0; max-width: 34em; min-height: 2.8em; color: var(--faint); font-size: clamp(14px, min(.95vw, 1.85svh), 16.5px); }
 /* 中文按词组断行：每个短语是一个不可拆的块，只在短语之间换行 */
 .mx-sub .ln-i > span { display: inline-block; }
 
@@ -157,7 +157,7 @@ button { font: inherit; color: inherit; }
 .mx-page.in .mx-board-head > * { animation: row-in .32s var(--swiss) 175ms both; }
 
 .mx-top { list-style: none; margin: 0; padding: 0; }
-.mx-top li { position: relative; display: grid; grid-template-columns: 2.2em minmax(0, 1fr) minmax(70px, 34%) 3.4em 3.8em; align-items: center; gap: 12px; padding: 9px 0; overflow: hidden; font-size: 14px; }
+.mx-top li { position: relative; display: grid; grid-template-columns: 2.2em minmax(0, 1fr) minmax(70px, 34%) 3.4em 3.8em; align-items: center; gap: 12px; padding: clamp(6px, .95svh, 9px) 0; overflow: hidden; font-size: 14px; }
 .mx-top li::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: var(--line); transform-origin: var(--ox) 50%; }
 .mx-page.out .mx-top li::after { transform-origin: var(--ox-out) 50%; animation: rule-out .14s var(--shut) both; }
 .mx-page.in .mx-top li::after { animation: rule-in .3s var(--swiss) 195ms both; }
@@ -202,7 +202,7 @@ button { font: inherit; color: inherit; }
 .mx-page.in .mx-stats div:nth-child(2)::before { animation: vrule-in .28s var(--swiss) 225ms both; }
 .mx-page.in .mx-stats div:nth-child(3)::before { animation: vrule-in .28s var(--swiss) 265ms both; }
 .mx-stats dt { order: 2; margin-top: 2px; font-size: 12.5px; color: var(--faint); }
-.mx-stats dd { margin: 0; font: 600 clamp(26px, 2.1vw, 36px)/1.1 var(--sans); font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.mx-stats dd { margin: 0; font: 600 clamp(24px, min(2.1vw, 3.6svh), 36px)/1.1 var(--sans); font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
 .mx-page.in .mx-stats div:nth-child(1) dd .ln-i { animation-delay: 215ms; animation-duration: .3s; }
 .mx-page.in .mx-stats div:nth-child(2) dd .ln-i { animation-delay: 250ms; animation-duration: .3s; }
 .mx-page.in .mx-stats div:nth-child(3) dd .ln-i { animation-delay: 285ms; animation-duration: .3s; }
@@ -212,15 +212,15 @@ button { font: inherit; color: inherit; }
 
 /* 按钮独占最后一行 */
 .mx-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
-.mx-start { display: inline-flex; align-items: center; gap: 12px; padding: 14px 24px; background: var(--ink); color: var(--sheet); border-radius: 2px; font: 600 16px var(--sans); letter-spacing: .04em; white-space: nowrap; transition: background-color .2s; }
+.mx-start { display: inline-flex; align-items: center; gap: 12px; padding: clamp(10px, 1.3svh, 14px) 24px; background: var(--ink); color: var(--sheet); border-radius: 2px; font: 600 clamp(14.5px, 1.6svh, 16px) var(--sans); letter-spacing: .04em; white-space: nowrap; transition: background-color .2s; }
 .mx-start i { font-style: normal; font-size: 17px; transition: transform .2s var(--ease); }
 .mx-start:hover { background: color-mix(in srgb, var(--ink) 86%, var(--accent)); }
 .mx-start:hover i { transform: translateX(3px); }
-.mx-more { display: inline-flex; align-items: center; padding: 13px 20px; border: 1px solid var(--rule); border-radius: 2px; font: 500 15px var(--sans); color: var(--ink); white-space: nowrap; transition: border-color .2s, background-color .2s; }
+.mx-more { display: inline-flex; align-items: center; padding: clamp(9px, 1.2svh, 13px) 20px; border: 1px solid var(--rule); border-radius: 2px; font: 500 clamp(14px, 1.5svh, 15px) var(--sans); color: var(--ink); white-space: nowrap; transition: border-color .2s, background-color .2s; }
 .mx-more:hover { border-color: var(--ink); background: color-mix(in srgb, var(--ink) 4%, transparent); }
 
 /* ---------------------------------------------------------------- 右栏：回放方框 */
-.mx-screen { position: relative; overflow: hidden; margin: 14px 14px 14px 0; background: var(--screen); border: 1px solid var(--line); min-height: 440px; }
+.mx-screen { position: relative; overflow: hidden; margin: 14px 14px 14px 0; background: var(--screen); border: 1px solid var(--line); min-height: 0; }
 .mx-screen canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; transition: opacity .42s ease; }
 .mx-screen canvas.on { opacity: 1; }
 .mx-screen canvas.snap { transition: none; }
@@ -300,15 +300,18 @@ button { font: inherit; color: inherit; }
 .mx-hud .prog.tug { position: relative; background: var(--accent); }
 .mx-hud .prog.tug i { background: var(--ink); transition: transform .35s ease; }
 .mx-hud .prog.tug::after { content: ''; position: absolute; left: 50%; top: -3px; width: 1px; height: 8px; background: var(--faint); }
-/* 图例自己永远一行：名字放不下就各自截断（省略号），悬停看全名；锁稳最小高度防切场时底部抖动 */
+/* 图例：2 人单行；3–4 人自动排成 2×2 两行，长模型名完整显示不裁剪；ResizeObserver 会自动为棋盘让出底高 */
 .mx-hud .row { display: flex; justify-content: space-between; align-items: center; flex-wrap: nowrap; gap: 4px 16px; min-height: 22px; }
-.mx-hud .bl { display: flex; flex-wrap: nowrap; gap: 4px 12px; min-width: 0; max-width: 100%; }
-.mx-hud .bl .k { min-width: 0; }
-/* 先给长名字封顶，短名字就不会被等比例一起压短 */
-.mx-hud .bl .k b { min-width: 2em; max-width: 6em; }
-.mx-hud .bl .k:only-child b, .mx-hud .bl .k:first-child:nth-last-child(2) b, .mx-hud .bl .k:last-child:nth-child(2) b { max-width: 14em; }
+.mx-hud .row:has(.bl .k:nth-child(3)) { align-items: flex-end; }
+.mx-hud .bl { display: flex; flex-wrap: nowrap; gap: 4px 14px; min-width: 0; max-width: 100%; }
+.mx-hud .bl:has(.k:nth-child(3)) { flex: 1 1 auto; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 16px; align-items: center; }
+.mx-hud .bl .k { min-width: 0; max-width: 100%; }
+.mx-hud .bl .k b { min-width: 2em; max-width: none; }
+.mx-hud .bl .k em { flex: none; }
 @media (max-width: 560px) {
-  .mx-hud .row, .mx-hud .bl { flex-wrap: wrap; }
+  .mx-hud .row { flex-wrap: wrap; }
+  .mx-hud .bl { flex-wrap: wrap; }
+  .mx-hud .bl:has(.k:nth-child(3)) { gap: 3px 10px; }
 }
 .mx-hud .br { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .mx-hud .msg { inset: 0; display: grid; place-items: center; }
@@ -333,13 +336,13 @@ button { font: inherit; color: inherit; }
 .k.win::after { content: '胜'; margin-left: 6px; padding: 0 4px; font-size: 11px; color: var(--accent); border: 1px solid var(--accent); border-radius: 2px; }
 
 /* ---------------------------------------------------------------- 卡片页脚：短句放在这里，轻轻地换 */
-.mx-foot { min-height: 44px; display: flex; align-items: center; padding: 0 24px; border-top: 1px solid var(--line); }
+.mx-foot { min-height: clamp(38px, 4.4svh, 44px); display: flex; align-items: center; padding: 0 24px; border-top: 1px solid var(--line); }
 .mx-quote { margin: 0; font-size: 13px; color: var(--faint); opacity: 0; transition: opacity .45s ease; }
 .mx-quote.on { opacity: 1; }
 
 /* ---------------------------------------------------------------- 页脚：旧版首页缩在角落 */
 /* 页脚不再印招牌（左上角已经有了），只留旧版首页的入口 */
-.mx-end { display: flex; justify-content: flex-end; gap: 16px; padding: 4px 0 22px; font-size: 12px; color: var(--faint); }
+.mx-end { display: flex; justify-content: flex-end; gap: 16px; padding: 4px 0 clamp(10px, 1.8svh, 20px); font-size: 12px; color: var(--faint); }
 .mx-end a { opacity: .75; border-bottom: 1px solid transparent; transition: opacity .2s, border-color .2s; }
 .mx-end a:hover { opacity: 1; border-color: currentColor; }
 

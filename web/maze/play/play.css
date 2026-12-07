@@ -1,0 +1,63 @@
+/* 迷宫坦克 · 自由对战补充样式（种子输入框 + 拖拽席位视觉反馈） */
+
+.seed-box {
+  display: inline-flex;
+  align-items: center;
+  height: 31px;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: var(--screen);
+  overflow: hidden;
+  transition: border-color .16s;
+}
+.seed-box:focus-within { border-color: var(--ink); }
+.seed-box input {
+  width: 148px;
+  min-width: 0;
+  height: 100%;
+  padding: 0 9px;
+  border: 0;
+  background: transparent;
+  font: 12.5px var(--mono);
+  color: var(--ink);
+  outline: none;
+}
+.seed-box input::placeholder { font-family: var(--sans); color: var(--faint); opacity: .75; }
+.seed-roll {
+  height: 100%;
+  padding: 0 10px;
+  border: 0;
+  border-left: 1px solid var(--line);
+  background: var(--sheet);
+  font: 500 12px var(--sans);
+  color: var(--faint);
+  white-space: nowrap;
+  transition: color .16s, background-color .16s;
+}
+.seed-roll:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 4%, var(--sheet)); }
+
+/* 席位拖拽与互换状态 */
+.lab-slot[draggable='true'] { cursor: grab; }
+.lab-slot[draggable='true']:active { cursor: grabbing; }
+.lab-slot.dragging { opacity: .45; border-style: dashed; }
+.lab-slot.drag-over {
+  border-style: solid;
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 9%, var(--sheet));
+  box-shadow: inset 0 0 0 1px var(--accent);
+  transform: translateY(-1px);
+}
+.lab-slot-grip {
+  flex: none;
+  font: 12px/1 var(--mono);
+  letter-spacing: -1px;
+  color: var(--faint);
+  opacity: .42;
+  user-select: none;
+}
+.lab-slot:hover .lab-slot-grip { opacity: .85; }
+
+/* 坦克库卡片可拖入席位 */
+.tank-card[draggable='true'] { cursor: grab; }
+.tank-card[draggable='true']:active { cursor: grabbing; }
+.tank-card.dragging { opacity: .45; transform: scale(.98); }

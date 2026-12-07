@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="paper">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#dfe3dd">
+<meta name="theme-color" content="#e8e4da">
 <script>
   // 主题先于一切：与全站共用 localStorage['aob-theme']（paper / ink / system）。
   (() => {
@@ -14,17 +14,28 @@
     const r = document.documentElement;
     r.dataset.theme = t;
     r.style.colorScheme = t === 'ink' ? 'dark' : 'light';
-    document.querySelector('meta[name="theme-color"]').content = t === 'ink' ? '#121211' : '#dfe3dd';
+    document.querySelector('meta[name="theme-color"]').content = t === 'ink' ? '#1a1917' : '#e8e4da';
+    try {
+      const raw = sessionStorage.getItem('aob-dossier-transit');
+      if (raw) {
+        const p = JSON.parse(raw);
+        if (p && p.mode === 'hero-back' && Date.now() - Number(p.ts || 0) < 4000) r.dataset.transit = '1';
+      }
+    } catch {}
   })();
 </script>
 <style>
-  /* 首帧：遮罩挂上之前先用纯色盖住，避免闪出没排版的页面。 */
-  html { background: #dfe3dd; } html[data-theme="ink"] { background: #191918; }
-  html[data-entry]::after { content: ''; position: fixed; inset: 0; z-index: 2147483646; background: inherit; }
+  html { background: #e8e4da; }
+  html[data-theme="ink"] { background: #1a1917; }
+  html[data-entry]::after { content: ''; position: fixed; inset: 0; z-index: 2147483646; background: inherit; pointer-events: none; }
+  html[data-transit]::before { content: ''; position: fixed; inset: 0; z-index: 2147483647; background: inherit; pointer-events: none; opacity: 1; transition: opacity .12s ease; }
+  html[data-transit].transit-fade::before { opacity: 0; }
+  html[data-transit] #site-entry-cover { display: none !important; }
 </style>
 <script src="/home/boot.js"></script>
-<title>蛐蛐场 ARENA OF BIAS · AI 对战评测</title>
-<meta name="description" content="让不同的 AI 模型各写一个对战程序，自动对局、排榜、看回放。将军棋、坦克大战、迷宫坦克。">
+<title>蛐蛐场 ARENA OF BIAS · AI 对战擂台</title>
+<meta name="description" content="蛐蛐场：同一份规则，不同 AI 模型各写一份程序，自动对局、排榜、看回放。将军棋、坦克大战、迷宫坦克。">
+<link rel="icon" href="data:,">
 <link rel="stylesheet" href="/fonts/misans-webfont-4.3.1/misans.css">
 <link rel="stylesheet" href="/home/hero.css">
 <link rel="stylesheet" href="/home/home.css">
@@ -32,6 +43,6 @@
 </head>
 <body>
 <div id="home"></div>
-<noscript><p style="padding:24px">首页需要 JavaScript。也可以直接去 <a href="/portal.html">旧版首页</a>。</p></noscript>
+<noscript><p style="padding:24px">首页需要 JavaScript。也可以直接进入 <a href="/machine/">擂台机菜单</a> 或 <a href="/portal.html">旧版首页</a>。</p></noscript>
 </body>
 </html>

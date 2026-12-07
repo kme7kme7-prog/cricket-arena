@@ -18,19 +18,16 @@
       const raw = sessionStorage.getItem('aob-dossier-transit');
       if (raw) {
         const p = JSON.parse(raw);
-        if (p && p.mode === 'tuck' && Date.now() - Number(p.ts || 0) < 4000) r.dataset.transit = '1';
+        if (p && (p.mode === 'tuck' || p.mode === 'hero-enter') && Date.now() - Number(p.ts || 0) < 4000) r.dataset.transit = '1';
       }
     } catch {}
   })();
 </script>
 <style>
   html { background: #e8e4da; } html[data-theme="ink"] { background: #1a1917; }
-  html[data-entry]::after { content: ''; position: fixed; inset: 0; z-index: 2147483646; background: inherit; pointer-events: none; }
   html[data-transit]::before { content: ''; position: fixed; inset: 0; z-index: 2147483647; background: inherit; pointer-events: none; opacity: 1; transition: opacity .11s ease; }
   html[data-transit].transit-fade::before { opacity: 0; }
-  html[data-transit] #site-entry-cover { display: none !important; }
 </style>
-<script src="/home/boot.js"></script>
 <title>擂台机 · 蛐蛐场 ARENA OF BIAS</title>
 <meta name="description" content="蛐蛐场：同一份规则，不同模型各写一个 bot，自动对局。不比跑分，比打架。">
 <link rel="stylesheet" href="/fonts/misans-webfont-4.3.1/misans.css">

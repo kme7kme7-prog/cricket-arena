@@ -223,7 +223,7 @@ $('#lab-run').addEventListener('click', async () => {
 // ================================================================= 启动
 async function boot() {
   const D = await loadTankData();
-  bots = D.bots;
+  bots = D.bots.filter((b) => b.localPlayable !== false);
   // 从大厅抽屉「带它去自由对战」过来时，那辆车先坐进 A 席；否则预填总榜前两名，进来就能开一局
   const want = new URLSearchParams(location.search).get('seat');
   const first = bots.find((b) => b.id === want);

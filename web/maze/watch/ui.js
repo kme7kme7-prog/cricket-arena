@@ -6,6 +6,7 @@ import { ReplayPlayer } from '../player.js';
 import { Stage, SEAT_COLORS, WEAPON_INFO } from '../stage.js';
 import { RULES } from '/maze-engine/engine/engine.js';
 import { listShowcase, loadShowcase } from '/showcase/showcase.js';
+import { loadLocalMazeReplay } from '../play/runner.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -41,14 +42,30 @@ const app = {
 // ------------------------------------------------------------------ data
 
 // ?replay=<示例 id>（首页回放方框、大厅预览卡点进来）：第一次进页面时先放那一场，用过就清掉
+// ?local=1（/maze/play/ 自由对战跑完跳进来）：从 IndexedDB 读最新一场本地回放直接开播
 let wantReplay = new URLSearchParams(location.search).get('replay');
+let wantLocal = new URLSearchParams(location.search).get('local') === '1';
 
 async function refresh({ keepPlaying = true } = {}) {
+  // 若带 ?local=1 进来，先从 IndexedDB 取本地回放并同步模式
+  if (wantLocal) {
+    const local = await loadLocalMazeReplay().catch(() => null);
+    if (local && local.replay && local.match) {
+      app.localData = { match: { ...local.match, isLocal: true, playable: true, modeLabel: '本地演武' }, replay: local.replay };
+      if (local.match.mode === 'duel' || local.match.mode === 'ffa') {
+        app.mode = local.match.mode;
+        for (const x of document.querySelectorAll('.mode-seg button')) x.setAttribute('aria-pressed', String(x.dataset.mode === app.mode));
+      }
+    }
+  }
   // 榜单读实时接口；对局列表只放这个模式的示例对局（文件都很小，一次取齐拿到比分和每回合结果）
   const mode = app.mode === 'ffa' ? 'maze-ffa' : 'maze-duel';
   const [st, list] = await Promise.all([api(`/api/maze/${app.mode}/state`), listShowcase('maze', [mode])]);
   app.state = st;
-  app.matches = await Promise.all(list.map((e) => loadShowcase(e).then((d) => ({ ...d.match, modeLabel: e.modeLabel, playable: true }))));
+  const showcaseMatches = await Promise.all(list.map((e) => loadShowcase(e).then((d) => ({ ...d.match, modeLabel: e.modeLabel, playable: true }))));
+  app.matches = (app.localData && app.localData.match.mode === app.mode)
+    ? [app.localData.match, ...showcaseMatches]
+    : showcaseMatches;
   app.roster = st.roster || [];
   renderTiles();
   renderRanking();
@@ -56,10 +73,17 @@ async function refresh({ keepPlaying = true } = {}) {
   renderRoster();
   renderSeatPick();
   if (!keepPlaying || !app.current || app.current.mode !== app.mode) {
-    const want = wantReplay && app.matches.find((m) => m.id === wantReplay && m.playable);
-    wantReplay = null;
-    const first = want || playlist()[0]; // 没指定就先放最好看的一局
-    if (first) playMatch(first.id); else showEmpty(true);
+    if (wantLocal && app.localData && app.localData.match.mode === app.mode) {
+      wantLocal = false;
+      wantReplay = null;
+      startPlayback(app.localData);
+    } else {
+      wantLocal = false;
+      const want = wantReplay && app.matches.find((m) => m.id === wantReplay && m.playable);
+      wantReplay = null;
+      const first = want || playlist()[0]; // 没指定就先放最好看的一局
+      if (first) playMatch(first.id); else showEmpty(true);
+    }
   }
   // seeding still running on a fresh server: poll until it settles
   if (st.queue && st.queue.pending > 0) setTimeout(() => refresh({ keepPlaying: true }), 8000);
@@ -149,12 +173,14 @@ function renderMatches() {
   const grid = $('match-grid');
   if (!app.matches.length) { grid.innerHTML = '<div class="empty">示例对局暂时读不出来。</div>'; return; }
   grid.innerHTML = app.matches.slice(0, 24).map((m) => {
-    const rows = m.seats.map((s, i) => `<div class="mc-row${m.winner === i ? ' win' : ''}"><i style="background:${SEAT_COLORS[i]}"></i><span>${esc(s.name)}</span><b>${m.scores[i]}</b></div>`).join('');
-    const timeouts = m.roundResults.filter((r) => r.reason === 'timeout').length;
+    const rows = (m.seats || []).map((s, i) => `<div class="mc-row${m.winner === i ? ' win' : ''}"><i style="background:${SEAT_COLORS[i]}"></i><span>${esc(s.name)}</span><b>${m.scores[i]}</b></div>`).join('');
+    const rr = Array.isArray(m.roundResults) ? m.roundResults : [];
+    const timeouts = rr.filter((r) => r.reason === 'timeout').length;
+    const roundCount = rr.length || (m.scores ? m.scores.reduce((a, b) => a + b, 0) : 0);
     return `<button type="button" class="mcard${app.current && app.current.id === m.id ? ' playing' : ''}" data-id="${m.id}" ${m.playable ? '' : 'disabled title="回放已回收"'}>
-      <div class="mc-top"><span>示例 · ${esc(m.modeLabel || '')}</span><span class="num">#${esc(String(m.seed))}</span></div>
+      <div class="mc-top"><span>${m.isLocal ? '本地演武' : `示例 · ${esc(m.modeLabel || '')}`}</span><span class="num">#${esc(String(m.seed))}</span></div>
       ${rows}
-      <div class="mc-foot"><span>${m.roundResults.length} 回合</span>${cardKills(m)}<span>${(m.ticks / TPS).toFixed(0)} 秒</span>${timeouts ? `<span>${timeouts} 超时</span>` : ''}</div>
+      <div class="mc-foot"><span>${roundCount} 回合</span>${cardKills(m)}<span>${(m.ticks / TPS).toFixed(0)} 秒</span>${timeouts ? `<span>${timeouts} 超时</span>` : ''}</div>
     </button>`;
   }).join('');
   for (const b of grid.querySelectorAll('.mcard')) b.addEventListener('click', () => { playMatch(b.dataset.id); $('stage-wrap').scrollIntoView({ behavior: 'smooth', block: 'center' }); });
@@ -196,10 +222,8 @@ $('sd-close').addEventListener('click', () => $('source-dialog').close());
 
 function showEmpty(on) { $('stage-empty').hidden = !on; }
 
-async function playMatch(id) {
-  let data;
-  try { data = await loadShowcase(id); } catch (e) { flashStatus(e.message); return; }
-  if (!data.replay) { flashStatus(data.error || '回放不可用'); return; }
+function startPlayback(data) {
+  if (!data || !data.replay) { flashStatus('回放不可用'); return; }
   showEmpty(false);
   const player = new ReplayPlayer(data.replay);
   app.player = player;
@@ -212,15 +236,26 @@ async function playMatch(id) {
   renderMatchPanel();
   renderScrubber();
   renderHud(true);
-  banner('ROUND 1', `${data.match.seats.map((s) => s.name).join('  vs  ')}`, 1600);
-  for (const c of document.querySelectorAll('.mcard')) c.classList.toggle('playing', c.dataset.id === id);
+  banner(data.match.isLocal ? 'LOCAL · ROUND 1' : 'ROUND 1', `${data.match.seats.map((s) => s.name).join('  vs  ')}`, 1600);
+  for (const c of document.querySelectorAll('.mcard')) c.classList.toggle('playing', c.dataset.id === data.match.id);
+}
+
+async function playMatch(id) {
+  if (app.localData && app.localData.match.id === id) {
+    startPlayback(app.localData);
+    return;
+  }
+  let data;
+  try { data = await loadShowcase(id); } catch (e) { flashStatus(e.message); return; }
+  if (!data.replay) { flashStatus(data.error || '回放不可用'); return; }
+  startPlayback(data);
 }
 
 function renderMatchPanel() {
   const m = app.current, p = app.player;
   $('mp-title').textContent = m.seats.map((s) => s.name).join(' vs ');
   const res = m.winner === null ? '平局' : `${m.seats[m.winner].name} 胜`;
-  $('mp-meta').textContent = `${m.scores.join(' : ')} · ${res} · 种子 ${m.seed} · ${(m.ticks / TPS).toFixed(0)} 秒`;
+  $('mp-meta').textContent = `${m.isLocal ? '本地演武 · ' : ''}${m.scores.join(' : ')} · ${res} · 种子 ${m.seed} · ${(m.ticks / TPS).toFixed(0)} 秒`;
   const v = $('verify');
   v.hidden = false;
   v.classList.toggle('bad', !p.timeline.verified);
